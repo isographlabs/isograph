@@ -22,4 +22,4 @@ The plugin also adds a `log` to the start and the end of each `fn` and of each r
 
 ## What the demo adds
 
-The demo declares fields of its own on `SillyPet`, which are `greeting`, `mood` and `Wish`. The enum `SillyMood<T> @unwrappable` is in [`sillyMood.iso`](./src/sillyMood.iso), and [`Wish`](./src/Wish.tsx) has `SillyMood*` in front of its selection set.
+The demo declares fields of its own on `SillyPet`, which are `greeting`, `mood` and `Wish`. The enum `SillyMood<T> @unwrappable` is in [`sillyMood.iso`](./src/sillyMood.iso), and [`Wish`](./src/Wish.tsx) has the unwrap `SillyMood*`.

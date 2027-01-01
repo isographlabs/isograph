@@ -23,12 +23,12 @@ The PR is built and on `i2` (PR 2521, commit c736db078e).
 ### What changes for an author
 
 - Hover, the graph of the demo and each message show the type with its `Cell`, as in ``Field `Cell<Async<Result<Option<Pet>>>>.name` is not defined.``
-- Braces and a `match` on a field with a function go through each `Cell` at the outside of its declared type, with and without `Cell*` in front of the selection set. `=> { match pet(id) { Pending => {} Ready => {} } }` and `=> Cell* { match pet(id) { Pending => {} Ready => {} } }` are both valid and give the same reader. [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md) makes the first one an error.
+- Braces and a `match` on a field with a function go through each `Cell` at the outside of its declared type, with and without `Cell*`. `=> { match pet(id) { Pending => {} Ready => {} } }` and `=> Cell* { match pet(id) { Pending => {} Ready => {} } }` are both valid and give the same reader. [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md) makes the first one an error.
 - A member of a struct with a `Cell` keeps its type, because its cell is a part of the value. Braces on it are on the `Cell`.
 - `iso` demands a `ConstructedField<R>` from the function of a field, where `R` is the type inside those `Cell` layers. For `to Cell<Async<Result<String>>>` that is `ConstructedField<Async<Result<string>>>`, so `latestRecord(…)` and `readField(…)` type check as before. The type of a `_` is inferred from the same type.
 - `President.funFact`, which declared its `Cell` since [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) and returned `applyDirectly(loaded(wrapper))`, returns `latestRecord(loaded(wrapper))` again.
 - A field of the GraphQL plugin with a list of objects, such as `Root.pets`, keeps the type `Pet` of one item.
-- No type in front of a selection set acts before [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), so a reader with `Cell*` gets what it got before, and each component keeps every `useCell`.
+- No unwrap acts before [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md), so a reader with `Cell*` gets what it got before, and each component keeps every `useCell`.
 
 ### The types and signatures
 
@@ -58,7 +58,7 @@ impl FieldType {
 
 ## Why
 
-`Cell*` in front of a selection set will remove a cell. The compiler can only do this if the type of the field says that there is a cell.
+`Cell*` will remove a cell. The compiler can only do this if the type of the field says that there is a cell.
 
 ## Changes
 
@@ -93,5 +93,5 @@ No question of this PR needs the owner. The owner decided that the function of a
 
 ### Built as written
 
-- The fields declare `Cell` in this PR, and `Cell*` acts in [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md). Between the two, the compiler resolves braces and a `match` on the type without its `Cell` layers, and at run time the cell is still at the field. The other option is one PR that declares the cells and makes `Cell*` act.
+- The fields declare `Cell` in this PR, and `Cell*` acts in [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md). Between the two, the compiler resolves braces and a `match` on the type without its `Cell` layers, and at run time the cell is still at the field. The other option is one PR that declares the cells and makes `Cell*` act.
 - A `match` and braces on such a field are valid without `Cell*` after this PR. The error comes with [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md).

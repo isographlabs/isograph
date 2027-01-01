@@ -1,14 +1,14 @@
-# No type in front of a selection set can introduce the name `_`
+# No unwrap can introduce the name `_`
 
 not behavior-preserving
 
-A literal in which a type in front of a selection set introduces the name `_`, as in `Async(*_)`, gets one new error. Every other literal compiles as before. No generated file, no plan and no run-time behavior changes.
+A literal in which an unwrap introduces the name `_`, as in `Async(*_)`, gets one new error. Every other literal compiles as before. No generated file, no plan and no run-time behavior changes.
 
 ## What
 
 ### What is enforced
 
-`*_` before a field is the entry for a layer that stays, and it refers to no introduced name. So a type that introduces the name `_` introduces a name that no entry can use.
+`*_` before a field is the entry for a layer that stays, and it refers to no introduced name. So an unwrap that introduces the name `_` introduces a name that no entry can use.
 
 ```tsx
 // Pet.name: Async<String>
@@ -21,16 +21,16 @@ The `*_` before `name` in the second literal is an entry for the `Async` layer, 
 
 ### Where the error is reported
 
-`check_types_in_front` of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) reports it. Its signature does not change, and the PR adds no memo, struct, enum, variant or function.
+`check_unwraps` of [pr-unwrap-validation.md](./pr-unwrap-validation.md) reports it. Its signature does not change, and the PR adds no memo, struct, enum, variant or function.
 
 ```rust
 // crates/isograph_compiler/src/validation.rs
-fn check_types_in_front<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, parsed: &ParsedIsoLiteral, report: &mut impl FnMut(Diagnostic<LiteralSpan>));
+fn check_unwraps<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, parsed: &ParsedIsoLiteral, report: &mut impl FnMut(Diagnostic<LiteralSpan>));
 ```
 
 - For each name `_` in the parentheses of a type, it reports the message at that name, whose span contains the `*`.
 - A name `_` does not count for rule 4 of that file, which is the error of a name that is introduced twice. `=> Async(*_) Result(*_) { name }` gets this error at each `*_`, and no error of rule 4.
-- The walk of `check_types_in_front` covers the types after the `=>` of a field declaration, after the `=>` of a `fn` and after an alias, so the error is reported in all three places.
+- The walk of `check_unwraps` covers the unwraps after the `=>` of a field declaration, after the `=>` of a `fn` and after an alias, so the error is reported in all three places.
 
 ## Why
 
@@ -38,9 +38,9 @@ Without the error, `Async(*_) { *_ name }` compiles and reads as if the entry us
 
 ## Changes
 
-1. [validation.rs](../../../crates/isograph_compiler/src/validation.rs): `check_types_in_front` reports the message for each name `_` of a `TypeInFront`, and does not add such a name to its list for rule 4.
-2. `crates/isograph_compiler/src/iso_type_tests/types_in_front.rs` gets the two tests below.
-3. The section about types in front of a selection set in [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) gets one rule: a type in front of a selection set cannot introduce the name `_`.
+1. [validation.rs](../../../crates/isograph_compiler/src/validation.rs): `check_unwraps` reports the message for each name `_` of an `Unwrap`, and does not add such a name to its list for rule 4.
+2. `crates/isograph_compiler/src/iso_type_tests/unwraps.rs` gets the two tests below.
+3. The section about unwraps in [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) gets one rule: an unwrap cannot introduce the name `_`.
 4. `./scripts/regenerate-lsp-fixtures.sh` writes the new error into `responses.expected` of each fixture whose literal has a `(*_)`. The PR adds no fixture.
 
 No file of a demo and no generated file changes. The API for plugins does not change, so `plugin-api.md` and `writing-a-plugin.md` stay as they are. The PR adds and deletes no line of `~/code/pico/plan-iso/i2/known-bugs.md`.
@@ -66,7 +66,7 @@ target/debug/isograph-test-plugin compile --config demos/presidents/isograph.con
 
 ## Depends on
 
-- [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md), for `check_types_in_front`, its list for rule 4 and the test file `types_in_front.rs`.
+- [pr-unwrap-validation.md](./pr-unwrap-validation.md), for `check_unwraps`, its list for rule 4 and the test file `unwraps.rs`.
 
 ## Approval
 
@@ -81,5 +81,5 @@ No question of this PR needs the owner before the build.
 ### Built as written
 
 - The message says "No type", because `Cell` can introduce a name and is no enum.
-- `Async(*_, *now)` gets this error at `*_` and the error of the parentheses of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) at `Async`.
+- `Async(*_, *now)` gets this error at `*_` and the error of the parentheses of [pr-unwrap-validation.md](./pr-unwrap-validation.md) at `Async`.
 - The text of the message is a proposal.

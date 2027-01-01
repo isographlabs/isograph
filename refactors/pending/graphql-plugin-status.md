@@ -349,7 +349,7 @@ It waits for the new forms of [#2471](https://github.com/isographlabs/isograph/p
 The three list changes remain pending on `i2`. Each builds on the previous one.
 
 1. [Braces select fields on each item](./async-enum/pr-braces-are-on-each-item-of-a-list.md), including the items in the payload of `Result.Ok`.
-2. [Unwraps reach fields inside lists](./async-enum/pr-types-in-front-go-through-lists.md), so each pet's `name` can become a string.
+2. [Unwraps reach fields inside lists](./async-enum/pr-unwraps-go-through-lists.md), so each pet's `name` can become a string.
 3. [The GraphQL plugin declares the list](./async-enum/pr-graphql-list-fields-declare-their-list.md) as `Cell<Async<Result<Array<Pet>>>>` for `[Pet!]!`. The reader can then get an array of objects. Nullable items and nested lists of objects still need changes to how the plugin stores a response.
 
 Several changes can proceed independently of the list work.

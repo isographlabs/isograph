@@ -1,8 +1,8 @@
-# Hover explains a type in front of a selection set, the name that it introduces and an entry before a field
+# Hover explains an unwrap, the name that it introduces and an entry before a field
 
 not behavior-preserving
 
-Only hover changes. The hover of a type in front of a selection set is built, as [PR 2541](https://github.com/isographlabs/isograph/pull/2541). The hovers of an introduced name, of an entry before a field and of `*_` are left to do.
+Only hover changes. The hover of an unwrap is built, as [PR 2541](https://github.com/isographlabs/isograph/pull/2541). The hovers of an introduced name, of an entry before a field and of `*_` are left to do.
 
 The examples use this literal:
 
@@ -18,7 +18,7 @@ export const PetDetails = iso(`
 
 Each text is the whole hover. A line that starts with `//` says where the cursor is and is no part of the text.
 
-## Built: a type in front of a selection set
+## Built: an unwrap
 
 ```text
 // on `Async` in `Async(*await)`
@@ -38,7 +38,7 @@ The result of an operation that can fail. It is `Ok` with a value of type `T`, o
 
 - The last paragraph is the same for every type, with the name of the type in it.
 - A type whose parentheses do not hold exactly one name shows no last paragraph. A name without an entity has no hover.
-- `type_in_front_hover_markdown` in [hover.rs](../../../crates/isograph_lsp/src/hover.rs) writes the text, and the fixture `lsp/name-before-a-field` shows it.
+- `unwrap_hover_markdown` in [hover.rs](../../../crates/isograph_lsp/src/hover.rs) writes the text, and the fixture `lsp/name-before-a-field` shows it.
 
 ## Left to do: an introduced name, an entry and `*_`
 
@@ -60,7 +60,7 @@ Here it is for the layer `Async<String>` of `Pet.microchip`, whose type is `Opti
 ```
 
 - A layer is shown as the part of the type of the field that starts at it. The type is the declared type with the type arguments of the selection put in.
-- The first line of an entry ends with the place of the type that introduced its name. After the `=>` of a field declaration, the end is `of this field`. After an alias, as in `later: Async(*await) { … }`, it is ``at `later` ``. After the `=>` of a nested `fn`, it is the same with the alias of the `fn`. After the `=>` of a top-level `fn`, it is ``of this `fn` ``.
+- The first line of an entry ends with the place of the unwrap that introduced its name. After the `=>` of a field declaration, the end is `of this field`. After an alias, as in `later: Async(*await) { … }`, it is ``at `later` ``. After the `=>` of a nested `fn`, it is the same with the alias of the `fn`. After the `=>` of a top-level `fn`, it is ``of this `fn` ``.
 - A name that no type introduces has no hover. A name without a layer, or before a field whose type has an error, shows only its first line. A `*_` without a layer has no hover.
 
 `hover.rs` gets two functions. The facts come from `selection_hover` and from `entry_layers` ([entry_layers.rs](../../../crates/isograph_compiler/src/entry_layers.rs)), which `isograph_compiler` does not export yet.
@@ -71,13 +71,13 @@ fn introduced_name_hover_markdown(name: LayerName, type_name: EntityName) -> Str
 fn entry_hover_markdown<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, selection: &SelectionPath<'_>, entry: usize) -> Option<String>;
 ```
 
-The test is the fixture `lsp/hover-types-in-front-and-entries`, with one request for each of the three texts, one for the end ``at `later` ``, one for a name that no type introduces and one for a name without a layer. `responses.expected` of `lsp/name-before-a-field` changes too.
+The test is the fixture `lsp/hover-unwraps-and-entries`, with one request for each of the three texts, one for the end ``at `later` ``, one for a name that no type introduces and one for a name without a layer. `responses.expected` of `lsp/name-before-a-field` changes too.
 
 ## Decisions needed before the build
 
 ### The owner decides
 
-1. Does the first line of an entry say where the type that introduced its name stands? This file is written with it. Without the place, the first line is ``name `*await` of `Async` ``. With it, `EnclosingType` ([enclosing_types.rs](../../../crates/isograph_compiler/src/enclosing_types.rs)) gets the alias of its selection set.
+1. Does the first line of an entry say where the unwrap that introduced its name stands? This file is written with it. Without the place, the first line is ``name `*await` of `Async` ``. With it, `EnclosingType` ([enclosing_types.rs](../../../crates/isograph_compiler/src/enclosing_types.rs)) gets the alias of its selection set.
 
 ### Built as written
 

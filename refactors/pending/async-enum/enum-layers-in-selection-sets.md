@@ -1,6 +1,6 @@
-# A type in front of a selection set removes layers from its fields
+# An unwrap removes layers from its fields
 
-This doc states how the type of a field says with layers that its value can be pending, failed or missing, or that it changes, and how a type in front of a selection set removes such layers from the fields, so that they are around `data` and the reader handles them once. [enum-block-prs.md](./enum-block-prs.md) lists the PRs that build it. The opaque type `_`, the syntax in front of a selection set and before a field, the type `Cell<T>` and the check of the types in front of a selection set are built, as the docs in `refactors/past/async-enum` say: [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md), [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md), [pr-no-type-introduces-underscore.md](../../past/async-enum/pr-no-type-introduces-underscore.md) and, for the `data` without a cell around it, [pr-data-without-a-constant-cell.md](../../past/async-enum/pr-data-without-a-constant-cell.md). The check of the entries before a field and the `Cell` in the type of each field whose value changes are on `i2` too ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) and [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md)). So is the removal of layers, in the generated types and in the values ([pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md), [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md) and [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md)), and `@unwrappable` ([pr-types-declare-that-they-stand-in-front.md](../../past/async-enum/pr-types-declare-that-they-stand-in-front.md)). Not on `i2` are the rules of the section "Lists" for types in front and entries, braces on the value in the `Cell` of a member or in a `Cell` inside an enum, and the sections "Hover" and "Quick fixes".
+This doc states how the type of a field says with layers that its value can be pending, failed or missing, or that it changes, and how an unwrap removes such layers from the fields, so that they are around `data` and the reader handles them once. [unwrap-prs.md](./unwrap-prs.md) lists the PRs that build it. The opaque type `_`, the syntax of unwraps and of the entries before a field, the type `Cell<T>` and the check of the unwraps are built, as the docs in `refactors/past/async-enum` say: [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md), [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), [pr-unwrap-validation.md](../../past/async-enum/pr-unwrap-validation.md), [pr-no-type-introduces-underscore.md](../../past/async-enum/pr-no-type-introduces-underscore.md) and, for the `data` without a cell around it, [pr-data-without-a-constant-cell.md](../../past/async-enum/pr-data-without-a-constant-cell.md). The check of the entries before a field and the `Cell` in the type of each field whose value changes are on `i2` too ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) and [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md)). So is the removal of layers, in the generated types and in the values ([pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md), [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md) and [pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md)), and `@unwrappable` ([pr-types-declare-that-they-are-unwrappable.md](../../past/async-enum/pr-types-declare-that-they-are-unwrappable.md)). Not on `i2` are the rules of the section "Lists" for unwraps and entries, braces on the value in the `Cell` of a member or in a `Cell` inside an enum, and the sections "Hover" and "Quick fixes".
 
 ## Types
 
@@ -49,12 +49,12 @@ struct Kennel {
 
 The `data` of a field is the object of its selection set, with one key for each selection. The executor builds this object once and puts no cell around it.
 
-- At the key of a selection, the reader gets a value of the field's declared type, with every layer of that type that no type in front of a selection set removes. The named type is the record, and at a `_` it is the value as the function returned it.
-- No layer is hidden from the author. The braces after a field, as in `favoritePet { name }`, are on the type that the field has at that place, which is its declared type without the layers that a type in front of a selection set removes. Nothing goes through a layer that stays.
-- A layer that stays is handled with a `match`, one for each enum layer. A `Cell` has no `match`, so the braces and a `match` inside a `Cell` need a `Cell` in front of a selection set that removes it ([pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md)).
+- At the key of a selection, the reader gets a value of the field's declared type, with every layer of that type that no unwrap removes. The named type is the record, and at a `_` it is the value as the function returned it.
+- No layer is hidden from the author. The braces after a field, as in `favoritePet { name }`, are on the type that the field has at that place, which is its declared type without the layers that an unwrap removes. Nothing goes through a layer that stays.
+- A layer that stays is handled with a `match`, one for each enum layer. A `Cell` has no `match`, so the braces and a `match` inside a `Cell` need an unwrap of `Cell` that removes it ([pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md)).
 - The braces after an arm of a `match` are on the payload of the variant as it is at that place.
 - The rule is the same for a field with a function and for a member of a struct, because a member is a field ([pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md)).
-- A reader that wants the object of the braces inside its layers as one value writes a block after an alias, as in `card: Cell* Async* Result* Option* { pet(id) { name } }`.
+- A reader that wants the object of the braces inside its layers as one value writes unwraps after an alias, as in `card: Cell* Async* Result* Option* { pet(id) { name } }`.
 - A field that is declared on a type with a layer, such as `field Option<Owner>.Profile`, is selected in the braces of a field of the type `Option<Owner>`, as today.
 
 ```text
@@ -66,7 +66,7 @@ The `data` of a field is the object of its selection set, with one key for each 
 data: { favoritePet: ReadonlyCell<Pet> }
 
 => { favoritePet { name } }
-An error. The braces are on the value in the `Cell` of `favoritePet`, and no `Cell` in front removes that cell.
+An error. The braces are on the value in the `Cell` of `favoritePet`, and no unwrap of `Cell` removes that cell.
 
 => Cell* { favoritePet { name } }
 data: ReadonlyCell<{ favoritePet: { name: Async<Result<string>> } }>
@@ -100,28 +100,28 @@ export const HomePage = iso(`
 });
 ```
 
-The block removes the cell of `favoritePet`, and `name` keeps the cell of its field, so the component subscribes to each of them by itself. The type of a selection set is a tree of objects, enums and cells, with the layers of each field at its key.
+`Cell*` removes the cell of `favoritePet`, and `name` keeps the cell of its field, so the component subscribes to each of them by itself. The type of a selection set is a tree of objects, enums and cells, with the layers of each field at its key.
 
 The types of `data` in this doc are written without `readonly` and with the keys in written order. The generated types have `readonly` and order the keys by name.
 
-## Blocks
+## Unwraps
 
-A block is a selection set with one or more types in front of it, as in `Cell* Async(*await) { … }`. A type in front has one of two forms.
+`Cell*` and `Async(*await)` before the braces in `Cell* Async(*await) { … }` are unwraps. They unwrap the fields in the braces. A selection set can have several unwraps, and an unwrap has one of two forms.
 
-- A starred type is the type with a star, as in `Cell*`.
-- A type that introduces a name is the type with the name in parentheses, as in `Async(*await)`. An entry is that name before a field, as in `*await name`. The author chooses the name, and this doc uses `*await`, `*catch`, `*nonNull` and `*live`.
+- A starred unwrap is the type with a star, as in `Cell*`.
+- An unwrap that introduces a name is the type with the name in parentheses, as in `Async(*await)`. An entry is that name before a field, as in `*await name`. The author chooses the name, and this doc uses `*await`, `*catch`, `*nonNull` and `*live`.
 
-A block can mix the two forms, and one type can stand in front of it starred and with a name. A name that a type introduces is an error if a type in front of the same selection set, or of a selection set around it, already introduces that name. Rule 4 of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) has the message. A name therefore refers to one type, and no rule says which of two types a name refers to.
+One selection set can have unwraps of both forms, also two unwraps of one type, one starred and one with a name. A name that an unwrap introduces is an error if an unwrap of the same selection set, or of a selection set around it, already introduces that name. Rule 4 of [pr-unwrap-validation.md](../../past/async-enum/pr-unwrap-validation.md) has the message. A name therefore refers to one unwrap, and no rule says which of two unwraps a name refers to.
 
-Which type can stand in front of a selection set is a fact of the entity definition, and one memo returns it for one entity name ([pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md)). An enum declares it with `@unwrappable`, as [pr-types-declare-that-they-stand-in-front.md](../../past/async-enum/pr-types-declare-that-they-stand-in-front.md) says, and the compiler knows it of `Cell`.
+Which type can be an unwrap is a fact of the entity definition, and one memo returns it for one entity name ([pr-unwrap-validation.md](../../past/async-enum/pr-unwrap-validation.md)). An enum declares it with `@unwrappable`, as [pr-types-declare-that-they-are-unwrappable.md](../../past/async-enum/pr-types-declare-that-they-are-unwrappable.md) says, and the compiler knows it of `Cell`.
 
-The starred form and the form with a name follow the same rules for every type that can stand in front. `Cell` is one of these types, and the section "`Cell`" has the two facts in which it differs from an enum.
+The starred form and the form with a name follow the same rules for every type that can be an unwrap. `Cell` is one of these types, and the section "`Cell`" has the two facts in which it differs from an enum.
 
-A block stands in three places, and in each of them the types stand directly before the braces.
+Unwraps stand directly before the braces, in three places.
 
-- A block stands after the `=>` of a field declaration. It is the whole selection set of the field, and its value is the `data` of the field.
-- A block stands after the `=>` of a `fn`, a top-level `fn` and a nested one. Its value is the value of the `fn`.
-- A block stands after an alias inside a selection set. The alias is needed there, because the value of the block needs a key in the object of the enclosing selection set. The selections of the block are on the current record.
+- They stand after the `=>` of a field declaration. The value of the selection set is then the `data` of the field.
+- They stand after the `=>` of a `fn`, a top-level `fn` and a nested one. The value of the selection set is then the value of the `fn`.
+- They stand after an alias inside a selection set. The alias is needed there, because the value of the inner selection set needs a key in the object of the enclosing one. The selections in the braces are on the current record.
 
 ```text
 field Pet.PetCard => Cell* Async* Result* { … }
@@ -129,11 +129,11 @@ loadDetails: fn() => Cell* Async* Result* { … }
 card: Async* Result* { … }
 ```
 
-## What a block removes
+## What an unwrap removes
 
 For each layer of the type of a field, exactly one of two things holds.
 
-- The block removes the layer. The layer is then around the value of the block, which is `data` for the block of a field, and no longer at the field.
+- An unwrap removes the layer. The layer is then around the value of the selection set of the unwrap, which is `data` for the selection set of a field, and no longer at the field.
 - The layer stays. The field keeps it, and the reader gets it at `data.name`.
 
 ```text
@@ -149,9 +149,9 @@ data: ReadonlyCell<{ name: Async<string> }>
 data: ReadonlyCell<Async<{ name: string }>>
 ```
 
-In the first literal, both layers of `name` stay. In the second, the block removes the `Cell`, and the `Async` stays. In the third, the block removes both.
+In the first literal, both layers of `name` stay. In the second, `Cell*` removes the `Cell`, and the `Async` stays. In the third, the two unwraps remove both.
 
-The types in front of each selection set around a field are in scope at that field, up to the nearest `fn`. Nothing is in scope past a `fn`, so no type in front of a selection set removes a layer of a field inside a nested `fn`, and no name is in scope there.
+The unwraps around a field are in scope at that field, up to the nearest `fn`. Nothing is in scope past a `fn`, so no unwrap removes a layer of a field inside a nested `fn`, and no name is in scope there.
 
 ```text
 // Pet.name: Cell<Async<String>>
@@ -161,9 +161,9 @@ The types in front of each selection set around a field are in scope at that fie
 data: ReadonlyCell<Async<{ name: string; loadAge: () => ItemCleanupPair<{ age: ReadonlyCell<Async<number>> }> }>>
 ```
 
-Two rules say what a type that is in scope can remove, one for a `Cell` and one for an enum.
+Two rules say what an unwrap that is in scope can remove, one for a `Cell` and one for an enum.
 
-1. A layer inside a `Cell` is removed only together with that `Cell`, by a `Cell` that is written before the type that removes the layer, in front of the same selection set or of one further out. `Cell* Async* { name }` above is valid for that reason.
+1. A layer inside a `Cell` is removed only together with that `Cell`, by an unwrap of `Cell` that is written before the unwrap that removes the layer, on the same selection set or on one further out. `Cell* Async* { name }` above is valid for that reason.
 
 ```text
 // Pet.name: Cell<Async<String>>
@@ -184,11 +184,11 @@ An error. `data` would be an Async<ReadonlyCell<…>>, so the `Async` would have
 data: ReadonlyCell<{ nickname: Option<string> }>
 ```
 
-The written order of the types in front of a selection set is the order of the layers around `data`, from the outside in. So `Cell*` is written before `Async*` above, and `data` is a `ReadonlyCell` exactly if `Cell` is the first type in front of the selection set of the field.
+The written order of the unwraps is the order of the layers around `data`, from the outside in. So `Cell*` is written before `Async*` above, and `data` is a `ReadonlyCell` exactly if `Cell` is the first unwrap of the field.
 
-## A starred type
+## A starred unwrap
 
-A starred type removes every layer of its type from the tree of its selection set, at any depth of the selections and at any depth of the types, and puts one such layer around the block. The sections "What a block removes", "Entries" and "Which block removes a layer" say which layers it does not remove.
+A starred unwrap removes every layer of its type from the tree of its selection set, at any depth of the selections and at any depth of the types, and puts one such layer around the selection set. The sections "What an unwrap removes", "Entries" and "Which unwrap removes a layer" say which layers it does not remove.
 
 ```tsx
 // Pet.name: Cell<Async<Result<String>>>
@@ -233,12 +233,12 @@ export const PetCard = iso(`
 });
 ```
 
-`Cell* Async* Result*` removes the `Cell`, the `Async` and the `Result` of every field, also of `phone` below `owner`. The `Option` of a nullable field stays, so `owner` has a `match`. With `Option*` as a fourth type, the `Option`s are removed as well, `owner` is written as `owner { phone }`, and one `None` anywhere in the selection set makes the block `None`.
+`Cell* Async* Result*` removes the `Cell`, the `Async` and the `Result` of every field, also of `phone` below `owner`. The `Option` of a nullable field stays, so `owner` has a `match`. With `Option*` as a fourth unwrap, the `Option`s are removed as well, `owner` is written as `owner { phone }`, and one `None` anywhere in the selection set makes the selection set `None`.
 
 - The position of a layer in the type has no effect. Under `Cell* Async* Result*`, `Cell<Async<Result<T>>>` and `Cell<Result<Async<T>>>` both give the reader `T`.
-- Several layers of one type are all removed, and they give the block one layer. `Cell<Async<Result<Cell<Async<Result<T>>>>>>` gives `T` as well.
-- A field without a layer of a starred type is unchanged by that type.
-- The same starred type a second time in one block finds no layer. In `Option* Option* { … }`, the layer of the second one is always `Some`, and in `Cell* Cell* { … }`, the cell of the second one never changes.
+- Several layers of one type are all removed, and they give the selection set one layer. `Cell<Async<Result<Cell<Async<Result<T>>>>>>` gives `T` as well.
+- A starred unwrap does not change a field that has no layer of its type.
+- The same starred unwrap a second time in one selection set finds no layer. In `Option* Option* { … }`, the layer of the second one is always `Some`, and in `Cell* Cell* { … }`, the cell of the second one never changes.
 
 ## Entries
 
@@ -248,12 +248,12 @@ An entry is `*name` or `*_`. The entries of a selection stand before its field, 
 alias: match *name *_ *name field(arguments) { selections }
 ```
 
-The entries before a field are for its enum layers and its `Cell` layers, one for one, from the outside in, without the layers that a starred type removes. The entry nearest to the field is for the outermost of these layers, and the next entry is for the layer inside that one.
+The entries before a field are for its enum layers and its `Cell` layers, one for one, from the outside in, without the layers that a starred unwrap removes. The entry nearest to the field is for the outermost of these layers, and the next entry is for the layer inside that one.
 
-- `*name` removes the layer that it is for, and the layer goes to the type that introduced the name. It is an error if the layer is of another type.
+- `*name` removes the layer that it is for, and the layer goes to the unwrap that introduced the name. It is an error if the layer is of another type.
 - The entries end at the last layer that an entry removes. Every layer inside that one stays, and nothing is written for it. An entry is an error if no layer is left for it.
 - An entry does not act on the selections in the braces of its field.
-- Two entries with one name before a field remove two layers, and both go to the one layer of the block. A block can also have one enum twice in front, with two names, as in `Option(*outer) Option(*inner)`. The two layers of the block then say which of the two removed layers was `None`.
+- Two entries with one name before a field remove two layers, and both go to the one layer of the selection set. A selection set can also have two unwraps of one enum, with two names, as in `Option(*outer) Option(*inner)`. The two layers of the selection set then say which of the two removed layers was `None`.
 - `*_` removes nothing. The layer that it is for stays, so that an entry further from the field can be for a layer inside that one. It can be for a layer of any type, also for a `Cell`, and no type can introduce the name `_`. It is never for a layer whose type is starred. A `*_` whose layer would stay without it changes nothing. It is valid, and nothing is reported for it ([pr-stays-entry.md](./pr-stays-entry.md)).
 
 ```ts
@@ -272,16 +272,16 @@ export const PetDetails = iso(`
 - In `*catch *await name`, `*await` is nearest to the field, so it is for the `Async`, and `*catch` is for the `Result`. `*await *catch name` is an error, because the `Async` is outside the `Result`.
 - The entries of `age` end at `*await`, so its `Result` stays.
 
-An entry with a name wins over a star. At a layer whose type is starred, an entry is for the layer only if it has a name that this type introduced. Otherwise the starred type removes the layer, and the entry is for a layer further in. In `=> Cell* Async* Async(*await) { *await name }`, `*await` takes the `Async` of `name`, and `Async*` removes only the `Async` layers that have no entry. With a field `name` of the type `Async<String>`, `=> Async* { *_ name }` is an error, because `Async*` removes the `Async` and no layer is left for `*_`. The section "Which layer an entry is for" of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#which-layer-an-entry-is-for) is the one place that says which layer each entry is for.
+An entry with a name wins over a star. At a layer whose type is starred, an entry is for the layer only if it has a name that an unwrap of this type introduced. Otherwise the starred unwrap removes the layer, and the entry is for a layer further in. In `=> Cell* Async* Async(*await) { *await name }`, `*await` takes the `Async` of `name`, and `Async*` removes only the `Async` layers that have no entry. With a field `name` of the type `Async<String>`, `=> Async* { *_ name }` is an error, because `Async*` removes the `Async` and no layer is left for `*_`. The section "Which layer an entry is for" of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#which-layer-an-entry-is-for) is the one place that says which layer each entry is for.
 
-## Which block removes a layer
+## Which unwrap removes a layer
 
-Several blocks can be around one selection, and the same type can stand in front of more than one of them. Every layer is removed at most once, and it goes to exactly one block.
+Several selection sets around one selection can have unwraps, also of the same type. Every layer is removed at most once, and it goes to exactly one selection set.
 
-1. The layer that an entry removes goes to the type that introduced the name of the entry, whatever stands in front of a nearer block.
-2. For a layer without an entry, only the nearest block around the selection that has the type of the layer in front counts. If the type is starred there, it removes the layer. If the type only introduces a name there, the layer stays, and a starred type of a block further out does not remove it.
-3. Different types never compete, because each removes only its own layers. Rule 1 of the section "What a block removes" is the one place where `Cell` and the other types depend on each other.
-4. The layer that a type puts around its block stays at that block. No type of a block further out removes it.
+1. The layer that an entry removes goes to the unwrap that introduced the name of the entry, whatever unwraps a nearer selection set has.
+2. For a layer without an entry, only the nearest selection set around the selection that has an unwrap of the layer's type counts. If that unwrap is starred, it removes the layer. If it introduces a name, the layer stays, and a starred unwrap further out does not remove it.
+3. Different types never compete, because each removes only its own layers. Rule 1 of the section "What an unwrap removes" is the one place where `Cell` and the other types depend on each other.
+4. The layer that an unwrap puts around its selection set stays there. No unwrap further out removes it.
 
 ```ts
 // Pet.name and Pet.age as above
@@ -304,23 +304,23 @@ export const PetProfile = iso(`
 `)(({ data }) => …);
 ```
 
-- `later` has no `Cell` and no `Result` in front, so the `Cell*` and the `Result*` of the field remove every `Cell` and every `Result`, also inside `later`.
-- The first `tagline` is outside `later`. The nearest block with `Option` in front is the field, and `Option` is starred there, so the field removes the `Option` of this `tagline`.
+- `later` has no unwrap of `Cell` and none of `Result`, so the `Cell*` and the `Result*` of the field remove every `Cell` and every `Result`, also inside `later`.
+- The first `tagline` is outside `later`. The nearest selection set with an unwrap of `Option` is the field, and `Option` is starred there, so the field removes the `Option` of this `tagline`.
 - The second `tagline` is inside `later`, where `Option` only introduces a name, and it has no entry with that name. Its `Option` stays, and the `Option*` of the field does not remove it.
 - `owner` has `*nonNull`, so its `Option` goes to `later`.
 - `age` is inside `later`, and it has the entry with the name of the field's `Async`. Its `Async` goes to the field, so the field waits for `age`, and `later` does not.
-- The `Async` and the `Option` around `later` are the layers of that block, and they stay at `later`.
+- The `Async` and the `Option` around `later` are the layers of that selection set, and they stay at `later`.
 
-## The value of a block
+## The value of an unwrapped selection set
 
-Each type in front of a block is one layer of the block. One rule gives the value of the layer for every enum.
+Each unwrap is one layer of the selection set. One rule gives the value of the layer for every enum.
 
-- If a layer that the type removed exists and is `Pending`, `Err` or `None`, the layer of the block has that variant.
-- Otherwise the layer of the block is `Ready`, `Ok` or `Some`. Its payload is what the later types of the block and the selection set give.
+- If a layer that the unwrap removed exists and is `Pending`, `Err` or `None`, the layer of the selection set has that variant.
+- Otherwise the layer of the selection set is `Ready`, `Ok` or `Some`. Its payload is what the later unwraps and the object of the selection set give.
 - A layer that is inside a `Pending`, an `Err` or a `None` does not exist.
-- The layer of the first type is decided first. Two orders of the same types remove the same layers.
-- The layer of a `Cell` is a cell. The layers of the types before a `Cell` are decided once, when the field is constructed. The layers of the types after it are decided again, from the current values, each time a removed cell holds a new value.
-- A layer of a block can therefore be `Ready`, `Ok` or `Some` while a layer that stays at a field is `Pending`, `Err` or `None`, and the layer of the block can change when the layer at the field changes.
+- The layer of the first unwrap is decided first. Two orders of the same unwraps remove the same layers.
+- The layer of a `Cell` is a cell. The layers of the unwraps before a `Cell` are decided once, when the field is constructed. The layers of the unwraps after it are decided again, from the current values, each time a removed cell holds a new value.
+- A layer that an unwrap puts around a selection set can therefore be `Ready`, `Ok` or `Some` while a layer that stays at a field is `Pending`, `Err` or `None`, and the layer of the selection set can change when the layer at the field changes.
 
 ```ts
 // Pet.name: Cell<Async<Result<String>>>
@@ -357,35 +357,35 @@ b: { kind: 'Result.Err', value: null }
 - While both are `Pending`, no `Result` exists, so the `Result` layer of `b` is `Ok`.
 - In `a`, a pending part comes before a known error. `a` is `Pending` while `name` is `Pending`, also when `age` has already failed.
 
-A failure goes to the nearest enclosing block with `Result` in front, also out of an inner block that has only `Async`. In `PetProfile` above, a failure of `age` makes the whole field `Err`. A block after an alias with `Async*` and `Result*` of its own keeps its waiting and its failure apart from the rest of the field.
+A failure goes to the nearest enclosing selection set with an unwrap of `Result`, also out of an inner selection set that has only an unwrap of `Async`. In `PetProfile` above, a failure of `age` makes the whole field `Err`. With `Async*` and `Result*` of its own, a selection set after an alias keeps its waiting and its failure apart from the rest of the field.
 
 ## `Cell`
 
-`Cell` is the normal type of the section "Types", and it stands in front of a selection set by the rules of every type there. `Cell*` removes every `Cell` layer of every selection of its block, and an author writes it to get one cell of plain values. `Cell(*live)` removes a `Cell` layer only where `*live` stands before a field. With `Cell(*live) { *live name, age }` and the fields of `PetDetails`, the reader gets a `ReadonlyCell<{ name: Async<Result<string>>; age: ReadonlyCell<Async<Result<number>>> }>` and calls `useCell` on `age` by itself. Exactly two facts differ from an enum.
+`Cell` is the normal type of the section "Types", and an unwrap of `Cell` follows the rules of every unwrap. `Cell*` removes every `Cell` layer of every selection of its selection set, and an author writes it to get one cell of plain values. `Cell(*live)` removes a `Cell` layer only where `*live` stands before a field. With `Cell(*live) { *live name, age }` and the fields of `PetDetails`, the reader gets a `ReadonlyCell<{ name: Async<Result<string>>; age: ReadonlyCell<Async<Result<number>>> }>` and calls `useCell` on `age` by itself. Exactly two facts differ from an enum.
 
-1. A `Cell` has no variants. The layer that `Cell` puts around its block is a cell, which holds a new value of the block each time a removed cell holds a new value. The braces and a `match` on a field whose outermost layer is a `Cell` that stays are an error.
-2. A layer can move into a cell and never out of one. Rule 1 of the section "What a block removes" states what that allows.
+1. A `Cell` has no variants. The layer that `Cell` puts around its selection set is a cell, which holds a new value of the selection set each time a removed cell holds a new value. The braces and a `match` on a field whose outermost layer is a `Cell` that stays are an error.
+2. A layer can move into a cell and never out of one. Rule 1 of the section "What an unwrap removes" states what that allows.
 
-The second fact follows from what the removal of a layer needs. A block that removes a layer `L` from a field moves `L` outward, past every layer that stays outside `L` and past every layer that the block puts inside `L`. Each such move needs a function from `A<L<X>>` to `L<A<X>>`.
+The second fact follows from what the removal of a layer needs. An unwrap that removes a layer `L` from a field moves `L` outward, past every layer that stays outside `L` and past every layer that a later unwrap puts inside `L`. Each such move needs a function from `A<L<X>>` to `L<A<X>>`.
 
-- `A` and `L` are enums, and the function exists. From `Async<Result<X>>` to `Result<Async<X>>`, it gives `Ok(Pending)` for `Pending`, `Err` for `Ready(Err)` and `Ok(Ready(x))` for `Ready(Ok(x))`. So two enums can stand in either order in front of a block.
+- `A` and `L` are enums, and the function exists. From `Async<Result<X>>` to `Result<Async<X>>`, it gives `Ok(Pending)` for `Pending`, `Err` for `Ready(Err)` and `Ok(Ready(x))` for `Ready(Ok(x))`. So the unwraps of two enums can stand in either order.
 - `A` is an enum and `L` is a `Cell`, and the function exists. From `Option<Cell<X>>` to `Cell<Option<X>>`, it gives a cell that always holds `None` for `None`, and for `Some(c)` a cell that holds `Some` of what `c` holds.
 - `A` is a `Cell` and `L` is an enum, and no function exists. From `Cell<Async<X>>` to `Async<Cell<X>>`, it would have to decide once whether the value is pending, from a cell whose content changes later.
 - `A` and `L` are `Cell`s. A function that exchanges the two exists, and the rule holds all the same, so a `Cell` inside a `Cell` has no rule of its own. For a field `motto` of the type `Cell<Cell<String>>`, `{ motto }`, `Cell* { motto }`, `Cell(*live) { *live motto }` and `Cell(*live) { *_ *live motto }` are valid. `Cell(*live) { *live *_ motto }` is an error, because the outer cell stays and the inner one is removed.
 
-A `Cell` is around a layer if it is a layer of the same field outside that layer, or a layer of a field whose braces the selection is inside. The `Cell` that a block inside a block puts around itself is no layer of a field, so the rule is not about it. With `Settings.theme` of the type `Async<String>` and `Settings.volume` of the type `Cell<Number>`, `Async(*await) { later: Cell* { *await theme, volume } }` is an `Async<{ later: ReadonlyCell<{ theme: string; volume: number }> }>`. The error of the rule is at the entry or at the field whose layer cannot be removed, and [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) has its message.
+A `Cell` is around a layer if it is a layer of the same field outside that layer, or a layer of a field whose braces the selection is inside. The `Cell` that an unwrap puts around a selection set inside another one is no layer of a field, so the rule is not about it. With `Settings.theme` of the type `Async<String>` and `Settings.volume` of the type `Cell<Number>`, `Async(*await) { later: Cell* { *await theme, volume } }` is an `Async<{ later: ReadonlyCell<{ theme: string; volume: number }> }>`. The error of the rule is at the entry or at the field whose layer cannot be removed, and [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) has its message.
 
 ## `match`
 
 `match` stands before the entries and the field. It replaces the selection set of the field with one arm for each variant, as today.
 
-- Starred types and entries act first. `match` handles the outermost enum that stays at the field. That enum is a layer, or the named type itself when no layer stays and the named type is an enum, such as `Stay`.
+- Starred unwraps and entries act first. `match` handles the outermost enum that stays at the field. That enum is a layer, or the named type itself when no layer stays and the named type is an enum, such as `Stay`.
 - `match` is the one form that handles a layer at its field. The reader gets the value at the field, with a `kind` and a `value`.
-- `match` on an enum that is not the outermost one that stays at the field is an error. That includes a layer that a starred type or an entry removed.
-- `match` on a field whose outermost layer that stays is a `Cell` is an error, because a cell has no variants. With `Cell` in front of the selection set, the cell is removed, and the `match` is on the layer inside it. [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md) has the message.
+- `match` on an enum that is not the outermost one that stays at the field is an error. That includes a layer that a starred unwrap or an entry removed.
+- `match` on a field whose outermost layer that stays is a `Cell` is an error, because a cell has no variants. With an unwrap of `Cell`, the cell is removed, and the `match` is on the layer inside it. [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md) has the message.
 - The braces after an arm are on the payload of the variant as it is at that place, and a `match` directly after `=>` is on the outermost enum of that payload.
 - A nested `match` stands directly after `=>`, as today.
-- The selections in the arms are part of the tree, so the starred types of a block remove their layers too.
+- The selections in the arms are part of the tree, so the starred unwraps around the `match` remove their layers too.
 - A pattern of a `match` that writes a layer, as in `Cell => { … }` and in the nested `Ready(Ok) => { … }`, is not designed.
 
 ```ts
@@ -404,7 +404,7 @@ export const Weight = iso(`
 `)(({ data }) => …);
 ```
 
-`Cell*` removes the cell of `chart`, `*await` removes its `Async`, and `match` is on the `Result` that stays. The block waits for `chart`, and the failure of `chart` is handled at `chart`. An author who handles the `Async` of one field at that field writes `Async` with a name, and writes no entry before that field.
+`Cell*` removes the cell of `chart`, `*await` removes its `Async`, and `match` is on the `Result` that stays. The selection set waits for `chart`, and the failure of `chart` is handled at `chart`. An author who handles the `Async` of one field at that field writes an unwrap of `Async` with a name, and writes no entry before that field.
 
 ## `when`
 
@@ -432,25 +432,25 @@ export const KennelNumber = iso(`
 ```
 
 - `when` works on an enum layer that stays, as on every enum. With `Pet.owner: Option<Owner>`, `owner { when Some { phone } }` gives the reader `{ owner: { Some: { phone: … } | null } }`.
-- A field with an `Option` that stays has two forms, `match owner` with the arms `None` and `Some`, and `owner { when Some { phone } }`. With `Option*` in front of the selection set, it is `owner { phone }`.
+- A field with an `Option` that stays has two forms, `match owner` with the arms `None` and `Some`, and `owner { when Some { phone } }`. With `Option*`, it is `owner { phone }`.
 
 ## Lists
 
-Three PRs build this section: [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md), [pr-types-in-front-go-through-lists.md](./pr-types-in-front-go-through-lists.md) and [pr-graphql-list-fields-declare-their-list.md](./pr-graphql-list-fields-declare-their-list.md).
+Three PRs build this section: [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md), [pr-unwraps-go-through-lists.md](./pr-unwraps-go-through-lists.md) and [pr-graphql-list-fields-declare-their-list.md](./pr-graphql-list-fields-declare-their-list.md).
 
 - `Array<T>` is a layer of a type, as an enum and `Cell` are.
 - A selection set after a field with a list applies to each item of the list, as today. The reader gets an array with the object for each item. No `match` and no other syntax is written for a list.
-- A starred type goes through a list as it goes through an enum. It removes the layer of each item, and the layers of the selections below each item. Under `Async* Result*`, a field of the type `Array<Async<Result<T>>>` gives the reader an `Array<T>`.
-- With `pets { name }` on a list of pets under `Async* Result*`, `name` exists once for each pet. The block is `Pending` while the `name` of one pet is `Pending`, and it is `Err` if the `name` of one pet is `Err`.
-- Under `Option*`, a block is `None` if one item of a list of the type `Array<Option<T>>` is `None`.
-- An empty list has no item and no layer to remove. The block is then `Ready`, `Ok` or `Some` with an empty array.
-- No entry is for a list. One entry can be for a layer around a list, and the next entry for a layer around each item. Before a field of the type `Option<Array<Option<Pet>>>` in a block with `Option(*outer) Option(*inner)` in front, the entries `*inner *outer` remove both `Option`s. The outer layer of the block is `None` if there is no list, and the inner layer is `None` if one item is `None`.
+- A starred unwrap goes through a list as it goes through an enum. It removes the layer of each item, and the layers of the selections below each item. Under `Async* Result*`, a field of the type `Array<Async<Result<T>>>` gives the reader an `Array<T>`.
+- With `pets { name }` on a list of pets under `Async* Result*`, `name` exists once for each pet. The selection set is `Pending` while the `name` of one pet is `Pending`, and it is `Err` if the `name` of one pet is `Err`.
+- Under `Option*`, the selection set is `None` if one item of a list of the type `Array<Option<T>>` is `None`.
+- An empty list has no item and no layer to remove. The selection set is then `Ready`, `Ok` or `Some` with an empty array.
+- No entry is for a list. One entry can be for a layer around a list, and the next entry for a layer around each item. Before a field of the type `Option<Array<Option<Pet>>>` under `Option(*outer) Option(*inner)`, the entries `*inner *outer` remove both `Option`s. The outer layer of the selection set is `None` if there is no list, and the inner layer is `None` if one item is `None`.
 
 ## Run time
 
-Nesting alone decides what is constructed, and when. The types in front of a block, entries, `match` and `when` decide only what the reader gets.
+Nesting alone decides what is constructed, and when. Unwraps, entries, `match` and `when` decide only what the reader gets.
 
-- All selections on one record are constructed together. The value of one selection never delays or prevents the construction of another selection on the same record, so their requests run in parallel. In a `Result*` block with two selections, the second one is constructed also when the first one is `Err`.
+- All selections on one record are constructed together. The value of one selection never delays or prevents the construction of another selection on the same record, so their requests run in parallel. Under `Result*` with two selections, the second one is constructed also when the first one is `Err`.
 - What is below a field is constructed only for the current variant of each of its enum layers, on the record that each of its cells holds. Below a value that is `Pending`, `Err` or `None`, the selection set of the field is not constructed, because there is no record to construct it on. The arms of a `match` and the selections under a `when` are constructed only for the current variant, as today.
 - When a value changes its variant, or a cell is set to a value that is not identical to the one that it holds, what was constructed before is cleaned up, and what belongs to the new value is constructed.
 
@@ -484,35 +484,35 @@ export const AdminPage = iso(`
 `)(({ data }) => …);
 ```
 
-`admin` is `Granted` with the record that it is on, or `Denied`. `pet` is constructed only when `admin` is `Granted`, so no request for it is sent before that. The types in front of the field remove the layers of `pet` and `name` inside the `Access` layer, which stays. With the type `Cell<Async<Access<Root>>>` for `admin`, everything below it waits for the answer.
+`admin` is `Granted` with the record that it is on, or `Denied`. `pet` is constructed only when `admin` is `Granted`, so no request for it is sent before that. The unwraps of the field remove the layers of `pet` and `name` inside the `Access` layer, which stays. With the type `Cell<Async<Access<Root>>>` for `admin`, everything below it waits for the answer.
 
-### The value of a block at run time
+### The value of an unwrapped selection set at run time
 
-The executor builds the object of a selection set once, from the values of its steps, and passes it on. It reads no cell and builds none. The generated plan computes the values of the blocks of a field from that object with `removeLayers` ([pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md)), and the values of those in a nested `fn` or in the braces of a list with `readWithoutLayers` ([pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md#the-generated-plan)). The cell of a block subscribes to the removed cells only while a caller is subscribed to it, and each `set` of one of them gives the block a new value. The value of a `fn` is the value of its selection, so it is a cell if the outermost layer of that value is a `Cell`, from a block or from the type of a field.
+The executor builds the object of a selection set once, from the values of its steps, and passes it on. It reads no cell and builds none. The generated plan computes the values of the unwrapped selection sets of a field from that object with `removeLayers` ([pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md)), and the values of those in a nested `fn` or in the braces of a list with `readWithoutLayers` ([pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md#the-generated-plan)). The cell that `Cell` puts around a selection set subscribes to the removed cells only while a caller is subscribed to it, and each `set` of one of them gives the selection set a new value. The value of a `fn` is the value of its selection, so it is a cell if the outermost layer of that value is a `Cell`, from an unwrap or from the type of a field.
 
 This is `PetDetails` of the section "Entries" on the record of Makayla.
 
-1. The executor constructs `name` and `age`. Their values are the cells N and A of the store, and both hold `Pending`. It builds the object `{ name: N, age: A }`, and `PetDetails` gets the cell of the block as `data`. The component calls `useCell(data)`, the cell of the block subscribes to N and A, and `data` holds `{ kind: 'Async.Pending', value: null }`.
-2. The store sets A to `Ready(Ok(3))`. The block computes its value again from what N and A hold. `name` is still `Pending`, so `data` holds a `Pending` value.
+1. The executor constructs `name` and `age`. Their values are the cells N and A of the store, and both hold `Pending`. It builds the object `{ name: N, age: A }`, and `PetDetails` gets the cell of the selection set as `data`. The component calls `useCell(data)`, the cell of the selection set subscribes to N and A, and `data` holds `{ kind: 'Async.Pending', value: null }`.
+2. The store sets A to `Ready(Ok(3))`. The selection set computes its value again from what N and A hold. `name` is still `Pending`, so `data` holds a `Pending` value.
 3. The store sets N to `Ready(Ok('Makayla'))`, and `data` holds `Ready(Ok({ name: 'Makayla', age: { kind: 'Result.Ok', value: 3 } }))`.
 
 ### The differences from upstream
 
 - Upstream gives every component a plain `data` and one subscription for its whole selection set ([useReadAndSubscribe.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/react/useReadAndSubscribe.ts#L103-L125), [useRerenderOnChange.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/react/useRerenderOnChange.ts#L21-L37)). Here the author writes `Cell*` for that, because a selection set without it lets a component subscribe to one field.
-- Upstream reads the whole fragment again after a write and compares the result ([subscribe.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/subscribe.ts#L111-L119)). Here a block reads only the cells that it removed, because the runtime has no store.
-- Upstream calls its subscribers once for one response ([subscribe.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/subscribe.ts#L63-L80)). Here each `set` of a removed cell gives the block a new value.
+- Upstream reads the whole fragment again after a write and compares the result ([subscribe.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/subscribe.ts#L111-L119)). Here an unwrap of `Cell` reads only the cells that it removed, because the runtime has no store.
+- Upstream calls its subscribers once for one response ([subscribe.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/subscribe.ts#L63-L80)). Here each `set` of a removed cell gives the selection set a new value.
 - Upstream calls the function of a client field without `@component` at each read ([read.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/read.ts#L567-L601)). Here the function runs once for each run of its plan, and a later value reaches the reader through a cell.
 
 ## Hover
 
-[pr-hover-explains-types-in-front-and-entries.md](./pr-hover-explains-types-in-front-and-entries.md) has the hover on a type in front of a selection set, on the name that it introduces and on an entry, and [pr-hover-shows-type-without-and-with.md](./pr-hover-shows-type-without-and-with.md) adds the type without and with the item under the cursor.
+[pr-hover-explains-unwraps-and-entries.md](./pr-hover-explains-unwraps-and-entries.md) has the hover on an unwrap, on the name that it introduces and on an entry, and [pr-hover-shows-type-without-and-with.md](./pr-hover-shows-type-without-and-with.md) adds the type without and with the item under the cursor.
 
 ## Quick fixes
 
 The language server offers two quick fixes.
 
-- A type that introduces a name does the same as its starred form if the entries with its name remove every layer of that type in the block. The quick fix replaces the type with its starred form and deletes these entries. It is not offered while another layer of that type in the block has no entry, because the starred form would remove that layer too. For `Cell* Async* Result* Option(*nonNull) { *nonNull owner { phone } }` it gives `Cell* Async* Result* Option* { owner { phone } }`, and the type of the block is the same.
-- A type in front of a block removes nothing in three cases, and the quick fix deletes it. The cases are a starred type that has no layer in the tree of its block, such as `Option*` in front of a selection set with only `name`, a type that introduces a name that no entry uses ([pr-unused-introduced-name-warning.md](./pr-unused-introduced-name-warning.md)), and the same starred type a second time in one block. This quick fix changes the type of the block, because it takes away a layer that is always `Ready`, `Ok` or `Some`, or a cell that never changes.
+- An unwrap that introduces a name does the same as its starred form if the entries with its name remove every layer of its type in the selection set. The quick fix replaces the unwrap with its starred form and deletes these entries. It is not offered while another layer of that type in the selection set has no entry, because the starred form would remove that layer too. For `Cell* Async* Result* Option(*nonNull) { *nonNull owner { phone } }` it gives `Cell* Async* Result* Option* { owner { phone } }`, and the type of the selection set is the same.
+- An unwrap removes nothing in three cases, and the quick fix deletes it. The cases are a starred unwrap that has no layer in the tree of its selection set, such as `Option*` with only `name`, an unwrap that introduces a name that no entry uses ([pr-unused-introduced-name-warning.md](./pr-unused-introduced-name-warning.md)), and the same starred unwrap a second time in one selection set. This quick fix changes the type of the selection set, because it takes away a layer that is always `Ready`, `Ok` or `Some`, or a cell that never changes.
 
 ## Not decided
 

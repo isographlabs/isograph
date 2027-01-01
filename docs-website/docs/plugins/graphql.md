@@ -103,7 +103,7 @@ export const HomePage = iso(`
 `)(({ data }) => {
 ```
 
-The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. The types `Async* Result* Option*` in front of the braces of `makayla` remove these three enums from `pet`, and put them around the braces, which select `PetCard` on the pet. The component of `HomePage` reads one cell with `useCell(data)` and gets the six pets. `Card` checks `Async.Pending`, `Result.Err` and `Option.None` on the value of each pet.
+The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. The unwraps `Async* Result* Option*` of `makayla` remove these three enums from `pet`, and put them around the braces, which select `PetCard` on the pet. The component of `HomePage` reads one cell with `useCell(data)` and gets the six pets. `Card` checks `Async.Pending`, `Result.Err` and `Option.None` on the value of each pet.
 
 `HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `pet`.
 
@@ -177,7 +177,7 @@ You pass arguments by position, in the order of the schema, so it's `pet(id)`. T
 iso(`fn(id: String) => PetPage(id)`)({ graphqlStore, graphqlFetch }, petId);
 ```
 
-In the schema, the type of this field is `Pet` without a `!`, so the server can return `null`. Isograph turns that into an `Option`: `Option*` in front of the braces removes it from `pet`, you select the fields of the pet in the braces, and the component checks `Option.None` on the value of the page. You can see that case at `http://localhost:5200/#/pets/pet-99`.
+In the schema, the type of this field is `Pet` without a `!`, so the server can return `null`. Isograph turns that into an `Option`: the unwrap `Option*` removes it from `pet`, you select the fields of the pet in the braces, and the component checks `Option.None` on the value of the page. You can see that case at `http://localhost:5200/#/pets/pet-99`.
 
 ## Load more after a click
 

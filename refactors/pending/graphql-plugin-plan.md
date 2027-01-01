@@ -9,7 +9,7 @@ The [plugin overview](./graphql-plugin.md) describes how a selection becomes a r
 The [objects fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/run.expected#L32-L77) has the right IDs in the store. The page gets the same object with undefined fields for zero pets and two pets. Three existing PR designs address different parts of that failure, in order.
 
 1. [Braces select fields on each item](./async-enum/pr-braces-are-on-each-item-of-a-list.md). This determines the receiver of `name`.
-2. [Unwraps reach fields inside lists](./async-enum/pr-types-in-front-go-through-lists.md). The generated reader and its TypeScript type must agree on where the array remains.
+2. [Unwraps reach fields inside lists](./async-enum/pr-unwraps-go-through-lists.md). The generated reader and its TypeScript type must agree on where the array remains.
 3. [The GraphQL field declares its list](./async-enum/pr-graphql-list-fields-declare-their-list.md). The declaration for `[Pet!]!` becomes `Cell<Async<Result<Array<Pet>>>>`. The plan can now visit the items instead of reading `name` on the container.
 
 All five [affected fixtures](./async-enum/async-enum-review.md#graphql-loses-both-empty-and-populated-lists) must preserve the selected data. In particular, the page must receive Henry followed by Makayla for `pets` and an empty array for `noPets`. The Pets detail page exercises the same path through `potentialBestFriends`.

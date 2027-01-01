@@ -13,7 +13,7 @@ Before this PR, an error at `name`: Field `Cell<Pet>.name` is not defined.
 After it, valid. `data.kennel.favorite` is a ReadonlyCell<{ name: … }>.
 ```
 
-A member is a field, so it gets what a field with a function has after the two PRs before this one: the braces and a `match` are on the value in the `Cell` layers at the outside of its type, and they need a `Cell` in front of a selection set that removes those layers.
+A member is a field, so it gets what a field with a function has after the two PRs before this one: the braces and a `match` are on the value in the `Cell` layers at the outside of its type, and they need an unwrap of `Cell` that removes those layers.
 
 ## What
 
@@ -28,11 +28,11 @@ A member is a field, so it gets what a field with a function has after the two P
    Valid. `data.sillyPet.mood` is a ReadonlyCell<{ Hungry: { wants: string } | null }>.
    ```
 
-2. Without a `Cell` in front that removes each of those layers, they are the error of [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md).
+2. Without an unwrap of `Cell` that removes each of those layers, they are the error of [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md).
 
    ```text
    => { sillyPet { mood { when Hungry { wants } } } }
-   An error at `mood`: The braces after `mood` are on the value in its `Cell`, and no `Cell` in front of a selection set around `mood` removes that cell.
+   An error at `mood`: The braces after `mood` are on the value in its `Cell`, and no unwrap of `Cell` around `mood` removes that cell.
    ```
 
 3. A member that is selected without braces and without a `match` gives the reader a `ReadonlyCell` of its value, as before.
@@ -75,7 +75,7 @@ The owner decided that the function of a field that declares `Cell` returns the 
 
 ## Tests and demo
 
-- A test in `crates/isograph_compiler/src/iso_type_tests/types_in_front.rs` asserts no error for the valid literal of item 1 and the message of item 2.
+- A test in `crates/isograph_compiler/src/iso_type_tests/unwraps.rs` asserts no error for the valid literal of item 1 and the message of item 2.
 - A test in `generate_artifacts.rs` asserts `constructOnCellValue(selectMember('favorite'))` in the plan and `ReadonlyCell<` around the object of the braces in `param_type.ts`, for `=> Cell* { kennel { favorite { name } } }`.
 
 `demos/presidents` shows the member with `SillyPet.mood`. No reader of a demo stops compiling with this PR.
@@ -111,6 +111,6 @@ No question of this PR needs the owner before the build.
 
 ### Built as written
 
-- A field that is declared on `Cell<T>`, such as `field<T> Cell<T>.describe`, cannot be selected in the braces after such a member any more. Before this PR, those braces are on the `Cell`, so it can. The owner decided that a reader can only remove a `Cell` for now, with a `Cell` in front of a selection set. Fields on `Cell<T>` are a postponed idea in `~/code/pico/plan-iso/i2/known-bugs.md`.
+- A field that is declared on `Cell<T>`, such as `field<T> Cell<T>.describe`, cannot be selected in the braces after such a member any more. Before this PR, those braces are on the `Cell`, so it can. The owner decided that a reader can only remove a `Cell` for now, with an unwrap of `Cell`. Fields on `Cell<T>` are a postponed idea in `~/code/pico/plan-iso/i2/known-bugs.md`.
 - The plan has `constructOnCellValue(…)` around `selectMember(…)` for every selection of such a member, also for one without braces. Its reader gets a `ReadonlyCell` of the value, which is another object than the cell that the struct holds.
 - The demo is `SillyPet.mood`, whose cell never changes.

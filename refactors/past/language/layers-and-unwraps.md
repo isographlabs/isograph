@@ -1,8 +1,8 @@
-# Layers, blocks and the star in selection sets
+# Layers, unwraps and the star in selection sets
 
 This doc is outdated. [enum-layers-in-selection-sets.md](../../pending/async-enum/enum-layers-in-selection-sets.md) replaces it.
 
-This doc states how a field declares that its value can be pending, failed, missing or a list, and how a selection set handles each of these: at the field with `match`, in a block with a name, or in a whole selection set with a star. Nothing in this doc is built.
+This doc states how a field declares that its value can be pending, failed, missing or a list, and how a selection set handles each of these: at the field with `match`, with an unwrap that introduces a name, or with an unwrap that has a star. Nothing in this doc is built.
 
 ## The fields of the examples
 
@@ -225,7 +225,7 @@ For a selection, the reader gets a value of the field's declared type, with the 
 
 Three things act on a selection, in this order:
 
-1. The names in the row before the field, and the starred keywords of the enclosing blocks.
+1. The names in the row before the field, and the starred unwraps of the enclosing selection sets.
 2. A `match` before the field.
 3. The selections in the braces of the field.
 
@@ -238,12 +238,12 @@ alias: match *name *name field(arguments) { arms }
 
 A name is an identifier with `*` in front of it. Names stand in a row before the field. The name nearest to the field takes the outermost layer, the next name takes the next layer, and so on.
 
-- The name of an `async` block takes an `Async` and moves it to that block.
-- The name of a `try` block takes a `Result` and moves it to that block.
-- The name of a `required` block takes an `Option` and moves it to that block.
+- The name of an `async` unwrap takes an `Async` and moves it to the selection set of that unwrap.
+- The name of a `try` unwrap takes a `Result` and moves it to the selection set of that unwrap.
+- The name of a `required` unwrap takes an `Option` and moves it to the selection set of that unwrap.
 - `*forEach` takes a list. It is built in, and no header introduces it.
 
-The header of a block introduces its name, and the author chooses the name. This doc uses `*await` for `async`, `*catch` for `try` and `*nonNull` for `required`. A name moves its layer to the block that introduced it, so with two `async` blocks around a selection, the name decides which block gets the layer.
+An unwrap introduces its name, and the author chooses the name. This doc uses `*await` for `async`, `*catch` for `try` and `*nonNull` for `required`. A name moves its layer to the selection set of the unwrap that introduced it, so with two `async` unwraps around a selection, the name decides which selection set gets the layer.
 
 A written name is an error if the layer at its turn is not the layer that it takes. The row mirrors the layers of the field.
 
@@ -283,7 +283,7 @@ data: ReadonlyCell<Async<{ name: Result<string> }>>;
 
 ### `*forEach`
 
-`*forEach` takes a list. The list is not moved to a block, because two lists do not combine into one. The list stays at the field, and the reader gets an array. The names to the left of `*forEach` act on each item of the list.
+`*forEach` takes a list. The list is not moved to a selection set, because two lists do not combine into one. The list stays at the field, and the reader gets an array. The names to the left of `*forEach` act on each item of the list.
 
 `Owner.pets` has the type `Async<Result<Option<Array<Option<Pet>>>>>`. One `Option` is outside the list, and one `Option` is around each item. The position of `*forEach` in the row says which one a name takes.
 
@@ -305,7 +305,7 @@ data: ReadonlyCell<
 >;
 ```
 
-The block is `None` if the owner has no list. An item that is `None` stays `None` in the array.
+The selection set is `None` if the owner has no list. An item that is `None` stays `None` in the array.
 
 This row takes the outer `Option`, then the list, then the `Option` of each item:
 
@@ -325,7 +325,7 @@ data: ReadonlyCell<
 >;
 ```
 
-The block is `None` if the owner has no list, or if one item of the list is `None`. An empty list moves no layer, so the block is `Some`.
+The selection set is `None` if the owner has no list, or if one item of the list is `None`. An empty list moves no layer, so the selection set is `Some`.
 
 This row takes the outer `Option` and the list, and a `match` handles the `Option` of each item:
 
@@ -411,9 +411,9 @@ data: ReadonlyCell<
 >;
 ```
 
-The block waits for `chart`, and the failure of `chart` is handled at `chart`.
+The selection set waits for `chart`, and the failure of `chart` is handled at `chart`.
 
-A nested `match` stands directly after `=>`, as today. Without a name, the `Async` of `chart` is handled at the field, and the block does not wait for it:
+A nested `match` stands directly after `=>`, as today. Without a name, the `Async` of `chart` is handled at the field, and the selection set does not wait for it:
 
 ```ts
 export const Weight = iso(`
@@ -481,7 +481,7 @@ data: ReadonlyCell<Async<Result<{ owner: Option<{ phone: string }> }>>>;
 
 The stars take the `Async` and the `Result` of `owner`. Nothing takes the `Option`, so it stays around `{ phone }`.
 
-Without a block, every layer stays:
+Without an unwrap, every layer stays:
 
 ```ts
 export const OwnerPhone = iso(`
@@ -565,13 +565,13 @@ owner:
 
 A field that is declared on a layered type, such as `field Option<User>.Profile`, can no longer be selected through a field of the type `Option<User>`, because the braces of that field are on `User`.
 
-## Blocks
+## Unwraps
 
-A block is a header in front of a selection set. The header has one or more keywords. The keywords are `async`, `try` and `required`.
+A header before the braces has one or more keywords, and each keyword is an unwrap. The keywords are `async`, `try` and `required`.
 
-- `async` gives an `Async` around the object of the block.
-- `try` gives a `Result` around the object of the block.
-- `required` gives an `Option` around the object of the block.
+- `async` gives an `Async` around the object of the selection set.
+- `try` gives a `Result` around the object of the selection set.
+- `required` gives an `Option` around the object of the selection set.
 
 ### The two forms of a keyword
 
@@ -584,9 +584,9 @@ required(*name) =>     required*
 ```
 
 - A named keyword is followed by `=>`. It takes a layer only from a selection that has its name in the row.
-- A starred keyword takes a layer from every selection in the block. The section about the star has the rule.
+- A starred keyword takes a layer from every selection in the selection set. The section about the star has the rule.
 
-A header can have several keywords. The layers of the block nest in the written order, with the first keyword outside.
+A header can have several keywords. The layers of the selection set nest in the written order, with the first keyword outside.
 
 ```text
 async(*await) => { … }                          // Async<{ … }>
@@ -599,9 +599,9 @@ async* try* required(*nonNull) => { … }         // Async<Result<Option<{ … }
 
 A header can mix starred and named keywords. The starred keywords act on every selection, and a written name then acts on the outer layer that they left.
 
-### The two places of a block
+### The two places of an unwrap
 
-A block stands after an alias inside a selection set. The alias is required. The value of the block is at that alias, and its selections are on the current record.
+A header stands after an alias inside a selection set. The alias is required. The value of the selection set is at that alias, and its selections are on the current record.
 
 ```ts
 export const PetPage = iso(`
@@ -621,7 +621,7 @@ data: ReadonlyCell<{
 }>;
 ```
 
-A block also stands directly in front of the selection set of a field. The header comes after the parameters and the `to` of the declaration, and before the braces. The value of the block is the object in `data`.
+A header also stands directly before the braces of a field. It comes after the parameters and the `to` of the declaration, and before the braces. The value of the selection set is the object in `data`.
 
 ```text
 field Pet.PetCard async* try* { … }
@@ -633,25 +633,25 @@ field Pet.PetCard async(*await) => try(*catch) => { … }
 data: ReadonlyCell<Async<Result<{ … }>>>;
 ```
 
-### The value of a block
+### The value of an unwrapped selection set
 
-Each keyword of a header is one layer of the block. The value of that layer follows from the layers that were moved to it.
+Each keyword of a header is one layer of the selection set. The value of that layer follows from the layers that were moved to it.
 
-- If every moved layer is `Ready`, `Ok` or `Some`, the layer of the block has that variant too. Its payload is what the later keywords of the header and the selection set give.
-- If one moved layer is `Pending`, `Err` or `None`, the layer of the block has that variant.
+- If every moved layer is `Ready`, `Ok` or `Some`, the layer of the selection set has that variant too. Its payload is what the later keywords of the header and the selection set give.
+- If one moved layer is `Pending`, `Err` or `None`, the layer of the selection set has that variant.
 - A layer that is inside a `Pending`, an `Err` or a `None` does not exist, and it does not count. For `name: Async<Result<String>>`, there is no `Result` while the `Async` is `Pending`.
 
 The same rule holds for all three keywords. No enum has a rule of its own.
 
-- An `async` block is `Pending` while one `Async` that was moved to it is `Pending`. Otherwise it is `Ready`.
-- A `try` block is `Err` if one `Result` that was moved to it is `Err`. Otherwise it is `Ok`.
-- A `required` block is `None` if one `Option` that was moved to it is `None`. Otherwise it is `Some`.
+- An `async` unwrap is `Pending` while one `Async` that was moved to it is `Pending`. Otherwise it is `Ready`.
+- A `try` unwrap is `Err` if one `Result` that was moved to it is `Err`. Otherwise it is `Ok`.
+- A `required` unwrap is `None` if one `Option` that was moved to it is `None`. Otherwise it is `Some`.
 
 The value is computed from the current values each time one of them changes.
 
 ### A pending part comes before a known error
 
-Under `async* try*`, the `Async` is outside the `Result`. While one part is `Pending`, the block is `Pending`, also when another part has already failed.
+Under `async* try*`, the `Async` is outside the `Result`. While one part is `Pending`, the selection set is `Pending`, also when another part has already failed.
 
 ```ts
 export const Summary = iso(`
@@ -681,7 +681,7 @@ data: ReadonlyCell<Async<Result<{ name: string; chart: { weight: number } }>>>;
 
 ### A `try` outside an `async`
 
-A `Result` that is inside an `Async` can be moved to a `try` block outside the `async` block that gets the `Async`. The `try` block is `Ok` while the part is pending, because the `Result` does not exist yet. It becomes `Err` when the part fails.
+A `Result` that is inside an `Async` can be moved to a `try` unwrap outside the `async` unwrap that gets the `Async`. The `try` unwrap is `Ok` while the part is pending, because the `Result` does not exist yet. It becomes `Err` when the part fails.
 
 ```ts
 export const Weight = iso(`
@@ -717,7 +717,7 @@ data: ReadonlyCell<{
 }
 ```
 
-With the keywords in the other order, the block makes no statement about the `Result` while the part is pending:
+With the keywords in the other order, the selection set makes no statement about the `Result` while the part is pending:
 
 ```text
 both: async(*await) => try(*catch) => {
@@ -731,7 +731,7 @@ both: Async<Result<{ chart: { weight: number } }>>;
 
 ### A failure goes to the nearest enclosing `try`
 
-A `Result` goes to the nearest enclosing block that has a `try`, also out of an inner `async` block.
+A `Result` goes to the nearest enclosing selection set that has a `try`, also out of an inner one that has only an `async`.
 
 ```ts
 export const PetProfile = iso(`
@@ -766,7 +766,7 @@ The `Async` of `tagline` goes to `later`. The `Result` of `tagline` goes to the 
 { kind: 'Async.Ready', value: { kind: 'Result.Err', value: error } }
 ```
 
-To keep the failure in its section, the inner block gets a `try` of its own:
+To keep the failure in its section, the inner selection set gets a `try` of its own:
 
 ```text
 later: async* try* {
@@ -780,7 +780,7 @@ later: Async<Result<{ tagline: Option<string> }>>;
 
 ## The star
 
-A starred keyword acts on every selection in its block, at any depth. It also acts on the selections inside other blocks that are written in its block.
+A starred keyword acts on every selection in its selection set, at any depth. It also acts on the selections inside other unwrapped selection sets that are written in its selection set.
 
 For each selection, the starred keywords act in the order of the header. Each keyword acts at most once, on the outer layer that is left. A keyword that does not fit that layer is skipped.
 
@@ -838,17 +838,17 @@ data: ReadonlyCell<
 >;
 ```
 
-- `records`, `vaccinations` and `claims` have the type `Result<Async<T>>`. Their `Result` goes to the block, and their `Async` stays at the field.
-- `insurance`, `lastVisit` and `provider` have the type `Async<Result<T>>`. Both layers go to the block.
-- The star also acts on the selections below `records`, although `records` kept its `Async`. `lastVisit` exists only when `records` is `Ready`. From then on its `Async` counts for the block, so the block is `Pending` again until `lastVisit` is `Ready`.
+- `records`, `vaccinations` and `claims` have the type `Result<Async<T>>`. Their `Result` goes to the selection set, and their `Async` stays at the field.
+- `insurance`, `lastVisit` and `provider` have the type `Async<Result<T>>`. Both layers go to the selection set.
+- The star also acts on the selections below `records`, although `records` kept its `Async`. `lastVisit` exists only when `records` is `Ready`. From then on its `Async` counts for the selection set, so the selection set is `Pending` again until `lastVisit` is `Ready`.
 
 ### `required*`
 
-`required*` takes the `Option` of every selection in the block, at any depth. One `None` anywhere in the selection set makes the whole block `None`.
+`required*` takes the `Option` of every selection in the selection set, at any depth. One `None` anywhere in the selection set makes the whole selection set `None`.
 
-### A star and other blocks
+### A star and other unwraps
 
-A star acts on the selections inside another block that is written in its block. A nearer block with a keyword of the same kind takes over for the selections inside it. The keywords of an enclosing header act before the keywords of a header inside it.
+A star acts on the selections inside another selection set that is written in its selection set. A nearer selection set with a keyword of the same kind takes over for the selections inside it. The keywords of an enclosing header act before the keywords of a header inside it.
 
 ```ts
 export const PetCard = iso(`
@@ -926,7 +926,7 @@ An author who handles the `Async` of one field at that field writes the header w
 
 ### A star and a nested `fn`
 
-A star does not go into a nested `fn`. A name of an enclosing block cannot be written in a nested `fn`.
+A star does not go into a nested `fn`. A name of an enclosing selection set cannot be written in a nested `fn`.
 
 ```ts
 export const PetPage = iso(`
@@ -949,7 +949,7 @@ The stars act on `pet` and on the `name` below it. They do not act on `pets` or 
 pets: Async<Result<ReadonlyArray<{ name: Async<Result<string>> }>>>;
 ```
 
-A name of the enclosing block in a nested `fn` is an error:
+A name of the enclosing selection set in a nested `fn` is an error:
 
 ```ts
 export const PetPage = iso(`
@@ -1119,7 +1119,7 @@ data: ReadonlyCell<
 
 The two stars take the `Async` and the `Result` of `owner`, and `*nonNull` takes the `Option` that is left. `tagline` has no name, so its `Option` stays.
 
-### A `required*` block inside the field
+### A `required*` unwrap inside the field
 
 A part of the selection set is required, and its value is at an alias.
 
@@ -1220,16 +1220,16 @@ data: ReadonlyCell<
 >;
 ```
 
-- `settings: Async<Settings>` and `theme: Async<String>` give their `Async` to the block. `try*` is skipped.
-- `pet: Async<Result<Option<Pet>>>` gives its `Async` and its `Result` to the block. The `Option` stays around `{ name }`.
-- `fooRest: Async<Foo>` gives its `Async` to the block.
-- `barRest: Result<Option<String>>` gives its `Result` to the block. `async*` is skipped. The `Option` stays.
+- `settings: Async<Settings>` and `theme: Async<String>` give their `Async` to the selection set. `try*` is skipped.
+- `pet: Async<Result<Option<Pet>>>` gives its `Async` and its `Result` to the selection set. The `Option` stays around `{ name }`.
+- `fooRest: Async<Foo>` gives its `Async` to the selection set.
+- `barRest: Result<Option<String>>` gives its `Result` to the selection set. `async*` is skipped. The `Option` stays.
 
 ## Lists
 
 A selection set after a field with a list applies to each item of the list, as today. The reader gets an array with the object for each item.
 
-A selection below a list exists once for each item. Each of these has its own layers, and a name or a star moves the layer of every item to the block.
+A selection below a list exists once for each item. Each of these has its own layers, and a name or a star moves the layer of every item to the selection set.
 
 ```ts
 export const PetList = iso(`
@@ -1245,7 +1245,7 @@ export const PetList = iso(`
 data: ReadonlyCell<Async<Result<{ pets: ReadonlyArray<{ name: string }> }>>>;
 ```
 
-`pets: Async<Result<Array<Pet>>>` gives its `Async` and its `Result` to the block, and the list stays at the field. `name` exists once for each pet. The block is `Pending` while the `name` of one pet is `Pending`, and it is `Err` if the `name` of one pet is `Err`.
+`pets: Async<Result<Array<Pet>>>` gives its `Async` and its `Result` to the selection set, and the list stays at the field. `name` exists once for each pet. The selection set is `Pending` while the `name` of one pet is `Pending`, and it is `Err` if the `name` of one pet is `Err`.
 
 A layer inside the list of the field's own type is taken with `*forEach`, as the section about `*forEach` shows.
 
@@ -1263,7 +1263,7 @@ In `HomePage` above, `settings`, `pet` and `fooRest` are on the same record, so 
 
 ### What the reader gets
 
-Blocks, names, stars, `match` and `when` decide only what the reader gets. They never change what is constructed or when. In a `try*` block with two selections, the second one is constructed also when the first one is `Err`, and the block is `Err`.
+Unwraps, names, stars, `match` and `when` decide only what the reader gets. They never change what is constructed or when. Under `try*` with two selections, the second one is constructed also when the first one is `Err`, and the selection set is `Err`.
 
 When a value changes, the cell in `data` holds a new object. The functions of the fields that are already constructed do not run again.
 
@@ -1337,5 +1337,5 @@ data: ReadonlyCell<
 - No syntax declares the layers of a scalar client field yet.
 - It is not decided whether a nested `fn` can have a header of its own, and whether a call of a `fn` returns a cell.
 - It is not decided whether a starred keyword takes a layer that is inside a list of the field's own type.
-- It is not decided which error a `try` block has when two of the values that were moved to it failed.
+- It is not decided which error a `try` unwrap has when two of the values that were moved to it failed.
 - An enum that a project or a plugin declares has no header keyword yet.

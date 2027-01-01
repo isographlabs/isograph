@@ -1,6 +1,6 @@
 # `Cell<T>` is a built-in type with a TypeScript type
 
-This PR declares the entity `Cell<T>` in `built_ins.iso`, next to `Array<T>`, and gives it the TypeScript type `ReadonlyCell<T>` of `@isograph/runtime`. `Cell` is an entity like every other one, so it can be written wherever a type can: after `to`, in the type of a parameter, of a member and of a payload, and as a type argument. `President.funFact` of the presidents demo declares its cell. It is PR 2 of [enum-block-prs.md](../../pending/async-enum/enum-block-prs.md).
+This PR declares the entity `Cell<T>` in `built_ins.iso`, next to `Array<T>`, and gives it the TypeScript type `ReadonlyCell<T>` of `@isograph/runtime`. `Cell` is an entity like every other one, so it can be written wherever a type can: after `to`, in the type of a parameter, of a member and of a payload, and as a type argument. `President.funFact` of the presidents demo declares its cell. It is PR 2 of [unwrap-prs.md](../../pending/async-enum/unwrap-prs.md).
 
 ```iso
 entity Cell<T> @readonly @provided @description(

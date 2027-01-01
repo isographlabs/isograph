@@ -2,7 +2,7 @@
 
 behavior-preserving addition
 
-This change adds tests and one section of a guide, and it changes no code of the compiler or of the runtime. It needs the PRs of the minimum in [enum-block-prs.md](./enum-block-prs.md) that remove layers. The error for a type that introduces the name `_` is a PR of its own, [pr-no-type-introduces-underscore.md](../../past/async-enum/pr-no-type-introduces-underscore.md). Nothing in this file is built, and nothing has run.
+This change adds tests and one section of a guide, and it changes no code of the compiler or of the runtime. It needs the PRs of the minimum in [unwrap-prs.md](./unwrap-prs.md) that remove layers. The error for an unwrap that introduces the name `_` is a PR of its own, [pr-no-type-introduces-underscore.md](../../past/async-enum/pr-no-type-introduces-underscore.md). Nothing in this file is built, and nothing has run.
 
 ## What
 
@@ -20,7 +20,7 @@ Each PR of the minimum already does its part for a `*_`, and this change touches
 
 - The parser stores it as `LayerEntry::Stays` ([pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md)).
 - `entry_layers` gives its layer `removed_by: None`. A `*_` without a layer gets the error ``No layer is left at `name` for `*_`.``, and a `*_` gets no other error ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md)).
-- `layered_type` writes a layer without a `removed_by` into the type of the field. `plan_block` writes a `Variants` for such a layer if a removed layer is inside it ([pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md)).
+- `layered_type` writes a layer without a `removed_by` into the type of the field. `selection_set_layers` writes a `Variants` for such a layer if a removed layer is inside it ([pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md)).
 - `removeLayers` reads only the `layers` of the plan ([pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md)).
 
 ### An example from start to end
@@ -39,15 +39,15 @@ data: ReadonlyCell<Async<{ readonly microchip: Option<string> }>>;
 ```
 
 1. The parser stores the entries of `microchip` in written order: `Name(await)` and `Stays`.
-2. `check_types_in_front` reports nothing for `Cell*` and `Async(*await)`.
+2. `check_unwraps` reports nothing for `Cell*` and `Async(*await)`.
 3. `entry_layers` gets the layers `Option`, `Cell` and `Async` from `type_layers`. `*_` is nearest to the field and is for the `Option`, which gets `removed_by: None`. `Cell*` removes the `Cell`, and `*await` is for the `Async`, whose `removed_by` is the `Async(*await)` of the declaration.
 4. `entry_errors` reports nothing. With `*await microchip`, `*await` is for the `Option`, and the author gets `` `*await` is introduced by `Async`, and the layer at its position is `Option`.``
 5. `layered_type` writes `Option<string>` for `microchip`, and `block_type` writes the type of `data` above.
 6. The generated plan of the field has two steps, shown without arguments and casts. The compiler has not written this plan.
 
    ```ts
-   const microchipBlock = {
-     typesInFront: ['Cell', 'Async.Ready'],
+   const microchipLayers = {
+     unwraps: ['Cell', 'Async.Ready'],
      selections: [
        {
          alias: 'microchip',
@@ -58,9 +58,9 @@ data: ReadonlyCell<Async<{ readonly microchip: Option<string> }>>;
                kind: 'Option.Some',
                payload: {
                  kind: 'Removed',
-                 block: 0,
+                 selectionSet: 0,
                  index: 0,
-                 payload: { kind: 'Removed', block: 0, index: 1, payload: null },
+                 payload: { kind: 'Removed', selectionSet: 0, index: 1, payload: null },
                },
              },
            ],
@@ -70,11 +70,11 @@ data: ReadonlyCell<Async<{ readonly microchip: Option<string> }>>;
    };
    steps: [
      /* 0 */ { kind: 'ConstructField', field: Pet__microchip, data: null, nested: wholeRecord },
-     /* 1 */ { kind: 'ConstructOpaqueField', field: removeLayers(microchipBlock, Pet__Microchip), data: [{ alias: 'microchip', valueIndex: 0 }] },
+     /* 1 */ { kind: 'ConstructOpaqueField', field: removeLayers(microchipLayers, Pet__Microchip), data: [{ alias: 'microchip', valueIndex: 0 }] },
    ],
    ```
 
-7. Makayla has no microchip, so the value of step 0 is `{ kind: 'Option.None', value: null }`. The `Variants` has no arm for `Option.None`, so the walk of `valueOfBlock` ends there and collects no cell. `data` holds `{ kind: 'Async.Ready', value: { microchip: { kind: 'Option.None', value: null } } }`.
+7. Makayla has no microchip, so the value of step 0 is `{ kind: 'Option.None', value: null }`. The `Variants` has no arm for `Option.None`, so the walk of `valueOfSelectionSet` ends there and collects no cell. `data` holds `{ kind: 'Async.Ready', value: { microchip: { kind: 'Option.None', value: null } } }`.
 8. Mimi has a microchip, so the value of step 0 is `{ kind: 'Option.Some', value: C }` with a cell `C`. The walk takes the arm of `Option.Some` and collects `C`. While `C` holds `Pending`, the walk records it for the entry `'Async.Ready'`, and `data` holds `{ kind: 'Async.Pending', value: null }`.
 9. `C` then holds `{ kind: 'Async.Ready', value: '900182' }`. Nothing is recorded, and `data` holds `{ kind: 'Async.Ready', value: { microchip: { kind: 'Option.Some', value: '900182' } } }`.
 
@@ -86,15 +86,15 @@ The PRs of the minimum give `*_` its effect in four separate parts, and no test 
 
 ## Changes
 
-1. [param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs) gets one test and [generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs) gets one, next to the tests that [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md) adds there.
-2. The guide `docs-website/docs/blocks.md`, which [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md) adds, gets a section about `*_` with the literal of `PetDetails` and the type of its `data`.
+1. [param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs) gets one test and [generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs) gets one, next to the tests that [pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md) adds there.
+2. The guide `docs-website/docs/unwrapping.md`, which [pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md) adds, gets a section about `*_` with the literal of `PetDetails` and the type of its `data`.
 
 No file of a demo, of the compiler, of the parser or of `libs` changes.
 
 ## Tests and demo
 
 - A test in `param_type.rs` asserts the `data` type of the `Microchip` of the example.
-- A test in `generated_plan.rs` asserts the text of step 1 of the example with `microchipBlock`.
+- A test in `generated_plan.rs` asserts the text of step 1 of the example with `microchipLayers`.
 
 The compile fixture `entries-before-a-field` of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) already has the error of a `*_` without a layer, for `=> { *_ id }` with `id` of the type `String` and for `=> Async* { *_ nickname }` with `nickname` of the type `Async<String>`.
 
@@ -113,7 +113,7 @@ pnpm run format-prettier
 ## Depends on
 
 - [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), for the layer of each entry in `entry_layers`. It says that a `*_` is never for a layer whose type is starred, which step 3 of the example follows. It is on `i2`.
-- [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md) and [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md), for the type and the plan of a block and for the guide `blocks.md`. Through the second one, this change depends on every other PR of the minimum in [enum-block-prs.md](./enum-block-prs.md).
+- [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md) and [pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md), for the type and the plan of an unwrapped selection set and for the guide `unwrapping.md`. Through the second one, this change depends on every other PR of the minimum in [unwrap-prs.md](./unwrap-prs.md).
 
 ## Approval
 

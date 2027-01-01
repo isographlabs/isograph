@@ -1,8 +1,8 @@
-# An enum with `@unwrappable` can stand in front of a selection set
+# An enum with `@unwrappable` can be an unwrap
 
 not behavior-preserving
 
-An enum declares with the directive `@unwrappable`, which has no arguments, that it can stand in front of a selection set.
+An enum declares with the directive `@unwrappable`, which has no arguments, that it can be an unwrap.
 
 ```iso
 // crates/isograph_compiler/src/built_ins.iso, shown without the descriptions
@@ -51,9 +51,9 @@ enum Access<T> @unwrappable { Denied(Option<T>), Granted(T) }
 - The other variant can have any other payload, also an opaque entity, as in `Pending(Promise)`.
 - An enum of a plugin gets the same errors at the plugin in the config, as in ``The plugin `test` gives the entity `Access` the variant `Denied`. Expected a type without `T`, found `Option<T>`.``
 
-### A type in front without the directive
+### An unwrap without the directive
 
-`=> Stay* { name }` gives ``Expected `Cell` or an enum with `@unwrappable`, found `Stay`.`` `Cell` stays in the code of the compiler. If the enum has no `@unwrappable` and one of its directives did not parse, the type in front gets no error, and its entries are not checked.
+`=> Stay* { name }` gives ``Expected `Cell` or an enum with `@unwrappable`, found `Stay`.`` `Cell` stays in the code of the compiler. If the enum has no `@unwrappable` and one of its directives did not parse, the unwrap gets no error, and its entries are not checked.
 
 ### The types and the signatures
 
@@ -75,7 +75,7 @@ pub(crate) fn enum_directive_set(declaration: &EntityDeclaration) -> DiagnosticR
 
 // crates/isograph_compiler/src/entity_definition.rs
 pub(crate) struct EntityDefinition { // was private, and its fields stay private
-    in_front_of_selection_set: Result<InFrontOfSelectionSet, ()>, // was InFrontOfSelectionSet
+    can_be_unwrapped: Result<CanBeUnwrapped, ()>,
     // The four other fields stay.
 }
 impl EntityDefinition {
@@ -84,27 +84,27 @@ impl EntityDefinition {
     pub(crate) fn unwrappable_error(&self) -> Option<(Option<VariantName>, String)>; // new
 }
 #[memo]
-pub(crate) fn in_front_of_selection_set<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, name: EntityName) -> Option<Result<InFrontOfSelectionSet, ()>>; // returned Option<InFrontOfSelectionSet>
+pub(crate) fn can_be_unwrapped<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, name: EntityName) -> Option<Result<CanBeUnwrapped, ()>>; // returned Option<CanBeUnwrapped>
 // deleted: const ALLOWED_IN_FRONT_OF_SELECTION_SET
 
 // crates/isograph_compiler/src/declaration.rs
 pub(crate) fn unwrappable_error(declaration: &EntityDeclaration) -> Option<Diagnostic<LiteralSpan>>; // new
 ```
 
-`definition_of_literal` and `definition_of_plugin_entity` derive `in_front_of_selection_set` of an enum from its `EnumDirectiveSet`. `item_validation_errors` asks for the `unwrappable_error` of a literal, and `plugin_entity_type_errors` for that of a plugin.
+`definition_of_literal` and `definition_of_plugin_entity` derive `can_be_unwrapped` of an enum from its `EnumDirectiveSet`. `item_validation_errors` asks for the `unwrappable_error` of a literal, and `plugin_entity_type_errors` for that of a plugin.
 
 ### From the declaration to the value
 
-For `field Pet.PetChart => Access* { chart, name }`, `in_front_of_selection_set` returns `Allowed` for `Access`, and the step of `PetChart` has this `field`:
+For `field Pet.PetChart => Access* { chart, name }`, `can_be_unwrapped` returns `Allowed` for `Access`, and the step of `PetChart` has this `field`:
 
 ```ts
 removeLayers(
   {
-    typesInFront: ['Access.Granted'],
+    unwraps: ['Access.Granted'],
     selections: [
       {
         alias: 'chart' as SelectionName,
-        layers: { kind: 'Removed', block: 0, index: 0, payload: null },
+        layers: { kind: 'Removed', selectionSet: 0, index: 0, payload: null },
       },
       { alias: 'name' as SelectionName, layers: null },
     ],
@@ -117,7 +117,7 @@ removeLayers(
 
 ## Why
 
-The compiler has the names `Async`, `Result`, `Option` and `Cell` in a constant, so an enum of a project or of a plugin cannot stand in front of a selection set.
+The compiler has the names `Async`, `Result`, `Option` and `Cell` in a constant, so an enum of a project or of a plugin cannot be an unwrap.
 
 ## Tests and demo
 
@@ -128,4 +128,4 @@ The compiler has the names `Async`, `Result`, `Option` and `Cell` in a constant,
 
 ## Depends on
 
-[pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) and [pr-demos-use-blocks-everywhere.md](./pr-demos-use-blocks-everywhere.md).
+[pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md) and [pr-demos-use-unwraps-everywhere.md](./pr-demos-use-unwraps-everywhere.md).

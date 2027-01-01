@@ -1,4 +1,4 @@
-# Braces and a `match` after a field are on its type without the layers that a type in front of a selection set removes
+# Braces and a `match` after a field are on its type without the layers that an unwrap removes
 
 not behavior-preserving
 
@@ -56,17 +56,17 @@ type ValueInCell =
     };
 ```
 
-The types in front do not change `data` yet. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) takes the removed layers out of it.
+The unwraps of a selection set do not change `data` yet. [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md) takes the removed layers out of it.
 
 ## What
 
 ### The rule
 
-Braces and a `match` after a field are on the declared type of the field without the layers at the outside that a type in front of a selection set removes, up to the first layer that stays. [pr-entry-validation.md](./pr-entry-validation.md#which-layer-an-entry-is-for) says which type removes which layer, for a `Cell` and for an enum alike. What follows:
+Braces and a `match` after a field are on the declared type of the field without the layers at the outside that an unwrap removes, up to the first layer that stays. [pr-entry-validation.md](./pr-entry-validation.md#which-layer-an-entry-is-for) says which type removes which layer, for a `Cell` and for an enum alike. What follows:
 
-- Without a `Cell` in front, braces and a `match` after a field whose type starts with `Cell` are on the `Cell`. With `Root.favoritePet: Cell<Pet>`, `=> { favoritePet { name } }` is the error ``Field `Cell<Pet>.name` is not defined.``, and `=> Cell* { favoritePet { name } }` is valid.
+- Without an unwrap of `Cell`, braces and a `match` after a field whose type starts with `Cell` are on the `Cell`. With `Root.favoritePet: Cell<Pet>`, `=> { favoritePet { name } }` is the error ``Field `Cell<Pet>.name` is not defined.``, and `=> Cell* { favoritePet { name } }` is valid.
 - The `Cell` of a member of a struct is not removed for braces, and neither is a `Cell` that comes from a type argument, as in `boxOfCell { first { name } }` with `field Root.boxOfCell to Box<Cell<Pet>>`. Both are the error ``Field `Cell<Pet>.name` is not defined.``
-- No type in front is in scope inside a nested `fn`, so `=> Cell* { load: fn() => match pet(id) { Pending => {} Ready => {} } }` has the error of the fifth literal above.
+- No unwrap is in scope inside a nested `fn`, so `=> Cell* { load: fn() => match pet(id) { Pending => {} Ready => {} } }` has the error of the fifth literal above.
 - An entry acts as a star does. `=> Cell* Async(*await) Result* { match *_ pet(id) { Pending => {} Ready => match { None => {} Some => { name } } } }` is valid: the `Async` stays, and the payload of `Ready` is `Option<Pet>`.
 - A selection without braces and without a `match` does not change.
 - The body of a `when` follows the rule as the arm of a `match` does. With `Pet.chart: Cell<Async<Result<Chart>>>` and `Chart.weight: Number`, `=> Cell* Result* { chart { when Ready { weight } } }` is valid after this PR. The braces after `chart` are on `Async<Result<Chart>>`, because the `Async` stays, and the braces of `when Ready` are on `Chart`. Before this PR, it is the error ``Field `Result<Chart>.weight` is not defined.``
@@ -90,10 +90,10 @@ type ChartInCell = {
 /// What braces or a `match` are on, after a field or in a variant.
 pub(crate) struct TargetAtSelection { // new
     pub type_: FieldType,
-    /// The layers that a type in front removes at the outside of the value,
+    /// The layers that an unwrap removes at the outside of the value,
     /// from the outside in. Each one is the type from that layer inwards.
     pub removed_layers: Vec<EntityType<FieldType>>,
-    /// The enum layers of `type_`. A type in front can remove each one except
+    /// The enum layers of `type_`. An unwrap can remove each one except
     /// the first.
     pub enum_layers: Vec<EnumLayer>,
 }
@@ -121,15 +121,15 @@ pub fn field_target<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, cli
 
 // crates/isograph_compiler/src/check_value.rs
 pub(crate) struct Scope<'a> {
-    /// The types in front that are in scope, those of the nearest selection
+    /// The unwraps that are in scope, those of the nearest selection
     /// set first. Empty at the start of a `fn`.
     pub(crate) enclosing_types: &'a [EnclosingType], // new
     // The four fields of today stay.
 }
 
 // crates/isograph_compiler/src/enclosing_types.rs
-/// The types in front of one selection set, with `block: 0`.
-pub(crate) fn types_of_block<'a>(types_in_front: impl Iterator<Item = &'a WithSpan<TypeInFront>>) -> Vec<EnclosingType>; // new
+/// The unwraps of one selection set, with `selection_set: 0`.
+pub(crate) fn unwraps_of_selection_set<'a>(unwraps: impl Iterator<Item = &'a WithSpan<Unwrap>>) -> Vec<EnclosingType>; // new
 
 // crates/isograph_compiler/src/field_declaration.rs
 pub struct ReaderMatch<V, A = Vec<FieldType>, R = FieldType> {
@@ -203,7 +203,7 @@ The generated type follows the reader. `nested_type` ([param_type.rs](../../../c
 
 For `field Root.PetPage(id: String) => Cell* Async* Result* Option* { pet(id) { name } }`:
 
-1. `selectable_reader_selection_set` puts the four types into `Scope.enclosing_types`, with `block: 0` and the `index` 0 to 3.
+1. `selectable_reader_selection_set` puts the four types into `Scope.enclosing_types`, with `selection_set: 0` and the `index` 0 to 3.
 2. `resolve_selection` returns the record `Cell<Async<Result<Option<Pet>>>>` for `pet(id)`. `target_at_selection` returns the `type_` `Pet` and three removed layers, `Async`, `Result` and `Option`.
 3. `reader_body` returns a `ReaderMatch` of `Async` with `Pending: WholePayload(Unit)` and `Ready: Body(…)`. Inside it are the `ReaderMatch` of `Result`, the one of `Option`, and in its arm `Some` the selection set with `name`, which is resolved on `Pet`.
 4. The nested plan of `pet(id)` is the one that `PetPage` of `demos/pets` has today for its written `match` ([loadable.ts](../../../demos/pets/src/__isograph/loadables/99fae15394b0d500/loadable.ts)), with `nested: wholeRecord` in the steps of `Async.Pending`, `Result.Err` and `Option.None`. `param_type.ts` has the union of the first section as the type argument of `Root__pet__read`.
@@ -211,16 +211,16 @@ For `field Root.PetPage(id: String) => Cell* Async* Result* Option* { pet(id) { 
 
 ## Why
 
-The owner decided that no layer is hidden from the author of a selection set, and that a `Cell` follows the same rule as an enum. On `i2`, braces and a `match` go through each `Cell` at the outside of a field with nothing written, and they cannot go through an enum layer that a type in front removes.
+The owner decided that no layer is hidden from the author of a selection set, and that a `Cell` follows the same rule as an enum. On `i2`, braces and a `match` go through each `Cell` at the outside of a field with nothing written, and they cannot go through an enum layer that an unwrap removes.
 
 ## Changes
 
 1. [entry_layers.rs](../../../crates/isograph_compiler/src/entry_layers.rs) gets `TargetAtSelection`, `EnumLayer` and `target_at_selection`. `field_target` ([selectable_definition.rs](../../../crates/isograph_compiler/src/selectable_definition.rs)) has one arm for `SelectMember`, `Attached` and `Plugin`.
-2. `Scope` ([check_value.rs](../../../crates/isograph_compiler/src/check_value.rs)) gets `enclosing_types`, and [enclosing_types.rs](../../../crates/isograph_compiler/src/enclosing_types.rs) gets `types_of_block`, which `enclosing_types_of_item` calls for each selection set around its item. `EnclosingType` derives `Clone`. `selectable_reader_selection_set` and `selectable_declaration_errors` build their `Scope` with `types_of_block` of the types in front of the declaration. `anonymous_field`, `loadable_errors`, `reader_loadable` and `validate_loadable` build theirs with an empty slice. The arm for a block in `reader_item` and in `validate_item` passes the types of the block first, and then the ones that it received with 1 added to each `block`.
+2. `Scope` ([check_value.rs](../../../crates/isograph_compiler/src/check_value.rs)) gets `enclosing_types`, and [enclosing_types.rs](../../../crates/isograph_compiler/src/enclosing_types.rs) gets `unwraps_of_selection_set`, which `enclosing_types_of_item` calls for each selection set around its item. `EnclosingType` derives `Clone`. `selectable_reader_selection_set` and `selectable_declaration_errors` build their `Scope` with `unwraps_of_selection_set` of the unwraps of the declaration. `anonymous_field`, `loadable_errors`, `reader_loadable` and `validate_loadable` build theirs with an empty slice. The arm for a selection set with unwraps in `reader_item` and in `validate_item` passes the unwraps first, and then the ones that it received with 1 added to each `selection_set`.
 3. `validate_selection`, `reader_selection`, `target_record`, `resolve_variant`, `ParentType.enum_layers` and `inside_removed_layers`, as above.
 4. [field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs) gets `ReaderArm` and the `selection_set` of `ReaderVariant`, and `variables_in_body` and `variables_in_item` follow. In [execution_plan.rs](../../../crates/isograph_compiler/src/execution_plan.rs), `compose_nested` maps each arm, `compose_item` composes the `selection_set` of a `when` with `compose_nested`, and the readers of a variant become a `BTreeSet<Option<Reader<'db>>>` in `StepOrder.variants`, `insert_selection_set`, `steps`, `nested_record_plan`, `ReaderItem::Variant`, `match_projection` and `plan_selection_set`. Each test that builds a `ReaderMatch` gets `ReaderArm::Body`.
 5. `nested_type`, `item_type` and `selected_type` of [param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs), as above.
-6. [TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx): the nested `fn` `loadMoreTerms` has a `match` on a field whose type starts with `Cell` and no `Cell` in front, so it gets `Cell*`. A type in front needs braces, so a call returns an object with the cell, and `loadPage` reads the key.
+6. [TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx): the nested `fn` `loadMoreTerms` has a `match` on a field whose type starts with `Cell` and no unwrap of `Cell`, so it gets `Cell*`. An unwrap needs braces, so a call returns an object with the cell, and `loadPage` reads the key.
 
    ```tsx
    // before
@@ -245,20 +245,20 @@ The owner decided that no layer is hidden from the author of a selection set, an
 
    [generatedPlan.test.ts](../../../demos/presidents/test/generatedPlan.test.ts) reads the key `presidentsConnection` of the object that `loadMoreTerms` returns.
 
-7. Fixtures. Each compile case under [compile](../../../crates/isograph_cli/tests/fixtures/compile) with braces or a `match` on a field whose type starts with `Cell` gets `Cell*` in front of the selection set around it, unless its comment says that it shows an error. A `fn` with such a `match` after its `=>` gets a block, as `loadMoreTerms` does. These are `entries-before-a-field` and 37 cases `graphql-*`. `./scripts/regenerate-lsp-fixtures.sh` writes the expected files.
+7. Fixtures. Each compile case under [compile](../../../crates/isograph_cli/tests/fixtures/compile) with braces or a `match` on a field whose type starts with `Cell` gets `Cell*` around it, unless its comment says that it shows an error. A `fn` with such a `match` after its `=>` gets unwraps, as `loadMoreTerms` does. These are `entries-before-a-field` and 37 cases `graphql-*`. `./scripts/regenerate-lsp-fixtures.sh` writes the expected files.
 8. Docs under `docs-website/docs`. Each literal with braces or a `match` on such a field gets `Cell*`, in [pagination.md](../../../docs-website/docs/pagination.md), [graphql.md](../../../docs-website/docs/plugins/graphql.md), [introduction.md](../../../docs-website/docs/plugins/introduction.md), [graphql-reference.md](../../../docs-website/docs/plugins/graphql-reference.md) and [presidents-demo.md](../../../docs-website/docs/presidents-demo.md). [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) and [match.md](../../../docs-website/docs/match.md) get the rule, and `isograph-rules.md` loses the sentence that these forms change nothing yet.
 9. `~/code/pico/plan-iso/i2/known-bugs.md` gets one line for each of the first three items of "Built as written".
 
 ## Tests and demo
 
-- A test in `crates/isograph_compiler/src/iso_type_tests/types_in_front.rs` asserts the errors that each of the six literals of the first section has.
+- A test in `crates/isograph_compiler/src/iso_type_tests/unwraps.rs` asserts the errors that each of the six literals of the first section has.
 - A second test there asserts the message for `=> { favoritePet { name } }`, and no error with `Cell*`, for a field with a function. For a member of the type `Cell<Pet>`, it asserts the message with and without `Cell*`.
 - A third test asserts the message for the literal with a nested `fn`.
 - A test in [generate_artifacts.rs](../../../crates/typescript_artifacts/tests/generate_artifacts.rs) asserts the type of `data.pet` and `nested: wholeRecord` in the step of `Async.Pending`, for the first literal.
 - A second test there asserts the type of `data.chart` for `=> Cell* Result* { chart { when Ready { weight } } }`.
 - The compile case `graphql-braces-after-removed-layers` has the first literal as `Page` and a `server.ts`, as [README.md](../../../crates/isograph_cli/tests/fixtures/README.md) describes. Its `run.expected` shows the page with `Async.Pending` before the response and with the pet after it. A second top-level `fn` of the case selects a component with `=> Cell* Result* Option* { pet(id) { when Ready { name } } }`, and `run.expected` shows `Ready: null` before the response, and `Result.Ok` and `Option.Some` around the object with `name` after it.
 
-`loadMoreTerms` of `TimelinePage` is the one reader of `demos/pets/src` and `demos/presidents/src` whose result changes. Every other reader with braces or a `match` on a field whose type starts with `Cell` has `Cell*` in front on `i2`. No reader has braces or a `match` on a field below an enum type in front: `PetCard`, `PetDetails` and `loadFacts` of `RevealFunFact` select their fields without braces. So the compile case shows that part.
+`loadMoreTerms` of `TimelinePage` is the one reader of `demos/pets/src` and `demos/presidents/src` whose result changes. Every other reader with braces or a `match` on a field whose type starts with `Cell` has the unwrap `Cell*` on `i2`. No reader has braces or a `match` on a field below an enum unwrap: `PetCard`, `PetDetails` and `loadFacts` of `RevealFunFact` select their fields without braces. So the compile case shows that part.
 
 ## Checks
 
@@ -300,6 +300,6 @@ No question of this PR needs the owner before the build.
 - A `Cell` inside an enum layer, as in `Option<Cell<Kennel>>`, is not taken off, because no step of a plan constructs on the value of such a cell. The braces after the arm `Some` are on `Cell<Kennel>`, with and without `Cell*`.
 - A layer inside an `Array` is not removed.
 - The `Cell` of a member of a struct is removed for braces from [pr-member-braces-select-from-the-value-in-a-cell.md](../../pending/async-enum/pr-member-braces-select-from-the-value-in-a-cell.md) on, which puts `constructOnCellValue` around `selectMember`.
-- The quick fix that wraps a selection in another field compares with the declared type of that field, because `fields_with_targets` is a memo for one record and has no types in front. It is offered for a field without a layer only.
-- No reader of a demo gets braces below an enum type in front. The compile case `graphql-braces-after-removed-layers` runs them against a server.
+- The quick fix that wraps a selection in another field compares with the declared type of that field, because `fields_with_targets` is a memo for one record and has no unwraps. It is offered for a field without a layer only.
+- No reader of a demo gets braces below an enum unwrap. The compile case `graphql-braces-after-removed-layers` runs them against a server.
 - `loadMoreTerms` selects its `match` without an alias, so the key of the object is `presidentsConnection`.

@@ -2,10 +2,10 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. What it says about `i2` is read in the code at commit d32ec84a33. What it says about the state after the PR is derived from that code and from the PR files that it links. It starts from the commit of [pr-types-in-front-go-through-lists.md](./pr-types-in-front-go-through-lists.md), which has [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md) and [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md). It needs both list PRs.
+This PR is not built, and nothing in this file has run. What it says about `i2` is read in the code at commit d32ec84a33. What it says about the state after the PR is derived from that code and from the PR files that it links. It starts from the commit of [pr-unwraps-go-through-lists.md](./pr-unwraps-go-through-lists.md), which has [pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md) and [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md). It needs both list PRs.
 
 - Without [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md), braces on a field of the type `Cell<Async<Result<Array<Pet>>>>` are the error ``Field `Array<Pet>.name` is not defined.``, because the braces after the arm `Ok` are on the list.
-- Without [pr-types-in-front-go-through-lists.md](./pr-types-in-front-go-through-lists.md), the reader of [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md) starts the braces of a field with an `Array` in its type with no type in scope. A `match` on a field of the plugin inside the braces of a list then has no `Cell` in front that removes its cell. The compile cases `graphql-components-in-components`, `graphql-link-to-root` and `graphql-fn-with-parameters` have such a `match`.
+- Without [pr-unwraps-go-through-lists.md](./pr-unwraps-go-through-lists.md), the reader of [pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md) starts the braces of a field with an `Array` in its type with no unwrap in scope. A `match` on a field of the plugin inside the braces of a list then has no unwrap of `Cell` that removes its cell. The compile cases `graphql-components-in-components`, `graphql-link-to-root` and `graphql-fn-with-parameters` have such a `match`.
 
 ```text
 schema.graphql: type Query { pets: [Pet!]! }
@@ -58,13 +58,13 @@ const dataAfterTheResponse = {
 };
 ```
 
-Before this PR, the cell, the `Async`, the `Result` and the list of `Root.pets` are in no type. They are inside the `ConstructedField` that `readLinks` builds. The literal `after` compiles before this PR too, and its reader gets a wrong value, which is the line that [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md) adds to `known-bugs.md`.
+Before this PR, the cell, the `Async`, the `Result` and the list of `Root.pets` are in no type. They are inside the `ConstructedField` that `readLinks` builds. The literal `after` compiles before this PR too, and its reader gets a wrong value, which is the line that [pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md) adds to `known-bugs.md`.
 
 ## What
 
 ### What changes for an author
 
-1. Braces on a field with a list of objects are on each object only if types in front of a selection set remove the `Cell`, the `Async` and the `Result` of the field. With fewer types, they are an error that the compiler has today.
+1. Braces on a field with a list of objects are on each object only if unwraps remove the `Cell`, the `Async` and the `Result` of the field. With fewer unwraps, they are an error that the compiler has today.
 
    ```text
    => { pets { name } }
@@ -80,7 +80,7 @@ Before this PR, the cell, the `Async`, the `Result` and the list of `Root.pets` 
    => Cell* { match pets { Pending => {} Ready => match { Err => {} Ok => { id, name } } } }
    ```
 
-3. No type is in scope inside a nested `fn`, so the item after its `=>` is a block, as in `load: fn() => Cell* Async* Result* { friends(1, 0) { name } }`.
+3. No unwrap is in scope inside a nested `fn`, so the unwraps stand after its `=>`, as in `load: fn() => Cell* Async* Result* { friends(1, 0) { name } }`.
 4. A selection of such a field without braces does not change. Its value is a cell of an `Async<Result<ReadonlyArray<Pet>>>`, where a `Pet` has only the key `id`.
 5. A list of scalars does not change. `nicknames: [String!]!` declares `Cell<Async<Result<Array<String>>>>` on `i2`, and its function is `readField`.
 6. The plugin supports the same types of the schema as before. A field with `[Pet]!`, `[Pet!]` or `[[Pet!]!]!` stays the error of today, because `write` in [fetch.ts](../../../crates/graphql_plugin/src/fetch.ts) stores the IDs of one object or of one flat list without `null`.
@@ -148,7 +148,7 @@ The API for plugins and the execution plan do not grow, and `@isograph/runtime` 
 
 4. The query does not change. `select` in [request.rs](../../../crates/graphql_plugin/src/request.rs) goes through the plan of each step of a variant with the same object type, as it does for `pet: Pet!`, so it still writes `pets { id name }`. `request.rs` and `fetch.ts` do not change.
 5. At run time, the store holds `['1', '2']` in `Ready` and `Ok`. `readField` returns a cell of `{ kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [{ id: '1' }, { id: '2' }] } }`, and `constructOnItems` runs the plan of a pet on each of the two records.
-6. The step of `HomePage` has `removeLayers(block, Root__HomePage__resolver)`. The `block` has the `List` node that [pr-types-in-front-go-through-lists.md](./pr-types-in-front-go-through-lists.md) shows for `pets`, and the reader gets the value `dataAfterTheResponse`.
+6. The step of `HomePage` has `removeLayers(selectionSetLayers, Root__HomePage__resolver)`. The `selectionSetLayers` have the `List` node that [pr-unwraps-go-through-lists.md](./pr-unwraps-go-through-lists.md) shows for `pets`, and the reader gets the value `dataAfterTheResponse`.
 
 ## Why
 
@@ -157,7 +157,7 @@ Validation, hover, the generated types and `removeLayers` read the declared type
 ## Changes
 
 1. In [lib.rs](../../../crates/graphql_plugin/src/lib.rs), `signature`, `iso_type` and `non_null_iso_type` change as above. `field` always writes `readField`. `STORE_FILES` loses `readLinks` and `constructLatest`, and both files go.
-2. 18 compile cases have braces after `pets`, `noPets`, `friends(…)` or `checkIns(…)`. Each such selection gets a `match`, and the selection set around it gets `Cell*` if it has none. A nested `fn` with such a selection after its `=>` gets a block, as `loadMoreTerms` does in [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md).
+2. 18 compile cases have braces after `pets`, `noPets`, `friends(…)` or `checkIns(…)`. Each such selection gets a `match`, and the selection set around it gets `Cell*` if it has none. A nested `fn` with such a selection after its `=>` gets unwraps, as `loadMoreTerms` does in [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md).
 
    ```text
    before: pets { id, name }
@@ -167,8 +167,8 @@ Validation, hover, the generated types and `removeLayers` read the declared type
    `./scripts/regenerate-lsp-fixtures.sh` and `pnpm --filter pets-demo test -u graphqlFixtures` write the expected files. The `generated-files.expected` of 50 cases lose the lines of `readLinks.ts` and `constructLatest.ts`. In a `run.expected`, a list that is `Pending` or `Err` has the value `{}` of its arm, which was `null`.
 
 3. [graphqlPages.test.ts](../../../demos/pets/test/graphqlPages.test.ts) reads `graphql-several-pages`, whose `HomePage` and `AgePage` get the `match` and `Cell*`. A pending list is `pendingMatch` there, a failed one has `{}` as its value, and `petsOf` returns the page, which is a cell.
-4. In [graphql-reference.md](../../../docs-website/docs/plugins/graphql-reference.md), the section "Types" loses the exception for a list of objects, the item for `[T!]!` has the type `Cell<Async<Result<Array<Pet>>>>` and the two literals of "What changes for an author", and each other literal with braces on such a field gets types in front. [graphql.md](../../../docs-website/docs/plugins/graphql.md) shows `PetDetails.tsx` as it is after this PR.
-5. `~/code/pico/plan-iso/i2/known-bugs.md` loses the line about `constructLatest` of the plugin and the line about `Root.pets` that [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md) adds. The line about a `set` during a construction loses the path `crates/graphql_plugin/src/constructLatest.ts`, and the line about plain values of field functions loses its sentence about `readLinks`.
+4. In [graphql-reference.md](../../../docs-website/docs/plugins/graphql-reference.md), the section "Types" loses the exception for a list of objects, the item for `[T!]!` has the type `Cell<Async<Result<Array<Pet>>>>` and the two literals of "What changes for an author", and each other literal with braces on such a field gets unwraps. [graphql.md](../../../docs-website/docs/plugins/graphql.md) shows `PetDetails.tsx` as it is after this PR.
+5. `~/code/pico/plan-iso/i2/known-bugs.md` loses the line about `constructLatest` of the plugin and the line about `Root.pets` that [pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md) adds. The line about a `set` during a construction loses the path `crates/graphql_plugin/src/constructLatest.ts`, and the line about plain values of field functions loses its sentence about `readLinks`.
 
 ## Tests and demo
 

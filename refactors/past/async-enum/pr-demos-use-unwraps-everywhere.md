@@ -1,10 +1,10 @@
-# Every reader of both demos removes its layers with types in front of its selection sets
+# Every reader of both demos removes its layers with unwraps
 
 not behavior-preserving
 
-This PR is built, as [PR 2539](https://github.com/isographlabs/isograph/pull/2539). The readers in the demos are the reference for their final form. It starts from [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), which follows [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), [pr-member-braces-select-from-the-value-in-a-cell.md](../../pending/async-enum/pr-member-braces-select-from-the-value-in-a-cell.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md). The literals and components are those of `demos/pets` and `demos/presidents` on `origin/i2`, which has PR 2524, with what these PRs change in them.
+This PR is built, as [PR 2539](https://github.com/isographlabs/isograph/pull/2539). The readers in the demos are the reference for their final form. It starts from [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md), which follows [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), [pr-member-braces-select-from-the-value-in-a-cell.md](../../pending/async-enum/pr-member-braces-select-from-the-value-in-a-cell.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md). The literals and components are those of `demos/pets` and `demos/presidents` on `origin/i2`, which has PR 2524, with what these PRs change in them.
 
-After [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), a type in front of a selection set removes its layers, and the components of both demos still read a cell at each field, so neither demo type checks. This PR changes 13 literals, 15 components and two tests and adds one component field. Each reader then removes every layer that a type in front can remove, and its component gets plain values. `PetPage` of `demos/pets` is one of them.
+After [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md), an unwrap removes its layers, and the components of both demos still read a cell at each field, so neither demo type checks. This PR changes 13 literals, 15 components and two tests and adds one component field. Each reader then removes every layer that an unwrap can remove, and its component gets plain values. `PetPage` of `demos/pets` is one of them.
 
 ```tsx
 // Root.pet(id: String): Cell<Async<Result<Option<Pet>>>>
@@ -63,12 +63,12 @@ Three PRs before this one change a demo, and the lists below start from their re
 
 - `loadMoreTerms` of `TimelinePage` is `fn(after: Option<Cursor>) => Cell* { match presidentsConnection(pageSize, after) { … } }`, and `loadPage` returns `[page.presidentsConnection, cleanup]`.
 - `SillyPet.mood` has the type `Cell<SillyMood>`, and `MountRushmorePage` reads it with `useCell(sillyPet.mood)`.
-- [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) changes the component of `PetDetails` and the line `const { pet } = page.getUnsafe();` of `app.test.ts`.
+- [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md) changes the component of `PetDetails` and the line `const { pet } = page.getUnsafe();` of `app.test.ts`.
 
 The readers have two forms.
 
-1. A reader whose component shows one state for all of its fields has the starred types in front of its own selection set, and `data` is one value inside the layers.
-2. A part of a page that waits, fails or is missing by itself is a block after an alias, with its enum types starred, below the `Cell*` of the field. The component checks the `kind`s of each such part.
+1. A reader whose component shows one state for all of its fields has the starred unwraps of its own selection set, and `data` is one value inside the layers.
+2. A part of a page that waits, fails or is missing by itself has unwraps after an alias, with a star on each enum, below the `Cell*` of the field. The component checks the `kind`s of each such part.
 
 The types of `data` are written without `readonly`, and `…` is the type of a component or of a nested `fn`, which does not change. The PR adds no struct, no enum and no function signature.
 
@@ -224,7 +224,7 @@ In the second test of [app.test.ts](../../../demos/pets/test/app.test.ts), `cons
    });
    ```
 
-4. [Lineage.tsx](../../../demos/presidents/src/application/components/Lineage.tsx), `Term.Lineage`. Before, it is `=> Cell* { Card, match predecessor { … Some => { Lineage } } }`. The card shows while the predecessor loads, so the predecessor is a block after an alias.
+4. [Lineage.tsx](../../../demos/presidents/src/application/components/Lineage.tsx), `Term.Lineage`. Before, it is `=> Cell* { Card, match predecessor { … Some => { Lineage } } }`. The card shows while the predecessor loads, so the predecessor has unwraps after an alias.
 
    ```tsx
    // Term.predecessor: Cell<Async<Result<Option<Term>>>>
@@ -290,7 +290,7 @@ In the second test of [app.test.ts](../../../demos/pets/test/app.test.ts), `cons
    });
    ```
 
-6. [TimelineRow.tsx](../../../demos/presidents/src/application/components/TimelineRow.tsx), `Term.TimelineRow`. Before, it is `=> Cell* { Card, president { match fetch { … Ok => { match facts { … Ok => { birthplace, funFact } } } } } }`. The row waits for its president, and the facts load after that with a state of their own, so they are a block after an alias.
+6. [TimelineRow.tsx](../../../demos/presidents/src/application/components/TimelineRow.tsx), `Term.TimelineRow`. Before, it is `=> Cell* { Card, president { match fetch { … Ok => { match facts { … Ok => { birthplace, funFact } } } } } }`. The row waits for its president, and the facts load after that with a state of their own, so they have unwraps after an alias.
 
    ```tsx
    // President.facts: Cell<Async<Result<Facts>>>. Facts.birthplace and Facts.funFact: String.
@@ -450,7 +450,7 @@ In the second test of [app.test.ts](../../../demos/pets/test/app.test.ts), `cons
    });
    ```
 
-9. [LineagePage.tsx](../../../demos/presidents/src/application/pages/LineagePage.tsx), `Root.LineagePage`. Before, it is `=> Cell* { match term(termId) { … Some => { president { match fetch { … Ok => { tabTitle } } }, Lineage } } }`. The list shows before the president of the term is there, so `tabTitle` is in a block after an alias, which the component does not read.
+9. [LineagePage.tsx](../../../demos/presidents/src/application/pages/LineagePage.tsx), `Root.LineagePage`. Before, it is `=> Cell* { match term(termId) { … Some => { president { match fetch { … Ok => { tabTitle } } }, Lineage } } }`. The list shows before the president of the term is there, so `tabTitle` is under unwraps after an alias, and the component does not read that alias.
 
    ```tsx
    export const LineagePage = iso(`
@@ -646,7 +646,7 @@ In the second test of [app.test.ts](../../../demos/pets/test/app.test.ts), `cons
     });
     ```
 
-13. These do not change, because none of their selections has a layer that a type in front removes: `NameplateControls`, `Portrait`, `ZoomablePortrait`, `ZoomControls`, `President.tabTitle`, `Term.yearsInOffice`, the four top-level `fn`s of [App.tsx](../../../demos/presidents/src/application/App.tsx), and each function of a field without a selection set.
+13. These do not change, because none of their selections has a layer that an unwrap removes: `NameplateControls`, `Portrait`, `ZoomablePortrait`, `ZoomControls`, `President.tabTitle`, `Term.yearsInOffice`, the four top-level `fn`s of [App.tsx](../../../demos/presidents/src/application/App.tsx), and each function of a field without a selection set.
 
 [generatedPlan.test.ts](../../../demos/presidents/test/generatedPlan.test.ts) reads the cell of the page and the cell that `loadMoreTerms` returns.
 
@@ -669,7 +669,7 @@ expect(second.edges.map(({ node }) => node.id)).toEqual([3, 4]);
 
 ### The readers that keep a `match` or a layer
 
-- `Nameplate` keeps `match termEnd` and the `match reason` in its arm. `TermEnd` and `DeathReason` are enums without a type argument, so they are no layers, and no type in front removes them.
+- `Nameplate` keeps `match termEnd` and the `match reason` in its arm. `TermEnd` and `DeathReason` are enums without a type argument, so they are no layers, and no unwrap removes them.
 - `loadMoreTerms` of `TimelinePage` keeps `Cell* { match presidentsConnection(pageSize, after) { … } }`. `useConnectionSpecPagination` takes a cell of the connection inside `Async` and `Result`, and `Async*` and `Result*` would put these layers around an object with the key `presidentsConnection`.
 - `TimelinePage` keeps the `Option` of `PageInfo.endCursor`, which `useConnectionSpecPagination` takes as it is.
 - `MountRushmorePage` keeps the `Option` of `SillyPet.birthday`. Its sentence leaves the year out for `None`, and `Option*` would make the whole page `None`.
@@ -679,14 +679,14 @@ expect(second.edges.map(({ node }) => node.id)).toEqual([3, 4]);
 
 ## Why
 
-The owner decided that the demos use the types in front of a selection set everywhere. After this PR, the demos have each form at least once: starred types (`PetCard`), a type that introduces a name with its entries (`PetDetails`, `loadFacts`), a `*_` (`PetDetails`), a block after an alias (`HomePage`, `GalleryPage`), a block after the `=>` of a nested `fn` (`loadFacts`) and a block after the `=>` of a top-level `fn` (`loadFavorites`).
+The owner decided that the demos use the unwraps everywhere. After this PR, the demos have each form at least once: starred unwraps (`PetCard`), an unwrap that introduces a name with its entries (`PetDetails`, `loadFacts`), a `*_` (`PetDetails`), unwraps after an alias (`HomePage`, `GalleryPage`), after the `=>` of a nested `fn` (`loadFacts`) and after the `=>` of a top-level `fn` (`loadFavorites`).
 
 ## Changes
 
 1. The 13 literals, the 15 components, the new file `FavoriteCard.tsx` and the two tests of the lists above.
 2. The generated files of both demos, and [graph.mmd](../../../demos/presidents/graph.mmd) and [graph.dot](../../../demos/presidents/graph.dot) from `./scripts/regenerate-demo-graphs.sh`.
 3. [graphql.md](../../../docs-website/docs/plugins/graphql.md) and [introduction.md](../../../docs-website/docs/plugins/introduction.md). Each code block with the title `PetCard.tsx`, `HomePage.tsx` or `PetPage.tsx` of `demos/pets/src` shows the lines of that file after this PR. In `graphql.md`, the paragraph after `PetCard.tsx` describes `useCell(data)` and its two checks, and the paragraph after `PetPage.tsx` says that `Option*` removes the `Option` of `pet` and that the component checks `Option.None` on the value of the page.
-4. [presidents-demo.md](../../../docs-website/docs/presidents-demo.md). A selection of the president of a term is `president { fetch { … } }`. A selection set removes the layers with types in front, and a component reads one cell and checks each `kind` once. The items for Gallery, Mount Rushmore, Favorites and Timeline and the paragraphs for `RevealFunFact` and `Card` describe the literals above. Both facts of `RevealFunFact` appear together.
+4. [presidents-demo.md](../../../docs-website/docs/presidents-demo.md). A selection of the president of a term is `president { fetch { … } }`. Unwraps remove the layers, and a component reads one cell and checks each `kind` once. The items for Gallery, Mount Rushmore, Favorites and Timeline and the paragraphs for `RevealFunFact` and `Card` describe the literals above. Both facts of `RevealFunFact` appear together.
 
 ## Tests and demo
 
@@ -695,7 +695,7 @@ The PR is the demo change, and it adds no test. The pages show the same text as 
 - The middle of the Gallery shows "The president did not load." when the request of the term fails, which was "The term did not load.".
 - `RevealFunFact` shows one "Loading…" until both facts are there, and "The facts did not load." with one "Try again" if one request fails. It showed each fact with its own state.
 
-The typecheck of both demos, the first test of `app.test.ts` and `generatedPlan.test.ts`, which fail after [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), pass again.
+The typecheck of both demos, the first test of `app.test.ts` and `generatedPlan.test.ts`, which fail after [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md), pass again.
 
 ## Checks
 
@@ -716,13 +716,13 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 ## Depends on
 
-- [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), after which a type in front of a selection set removes its layers.
+- [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md), after which an unwrap removes its layers.
 - [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), after which the braces after `pet(id)` under `Cell* Async* Result* Option*` are on `Pet`.
 - [pr-member-braces-select-from-the-value-in-a-cell.md](../../pending/async-enum/pr-member-braces-select-from-the-value-in-a-cell.md), for the type `Cell<SillyMood>` of `SillyPet.mood`.
 
 ## Approval
 
-The owner approves this PR before it lands, as [the series](../../pending/async-enum/enum-block-prs.md) specifies.
+The owner approves this PR before it lands, as [the series](../../pending/async-enum/unwrap-prs.md) specifies.
 
 ## Decisions needed before the build
 
@@ -732,16 +732,16 @@ No question of this PR needs the owner before the build.
 
 ### Built as written
 
-- A component with `Cell*` in front of its selection set renders again as a whole each time one removed cell holds a new value. Six components subscribed to one part by itself before.
+- A component with `Cell*` renders again as a whole each time one removed cell holds a new value. Six components subscribed to one part by itself before.
   - `HomePage` renders again when one pet arrives, where one `Card` did.
   - `Lineage` renders its card again when its predecessor arrives, where the `ReadCell` of the predecessor did.
   - `TimelineRow` renders its card again when the facts arrive, where the `ReadCell` of the facts did.
   - `GalleryPage` renders again when the term or its president arrives, where the `ReadCell`s in the middle did.
   - `LineagePage` renders again when the term or its president arrives, where the `ReadCell` of the term did.
   - `MountRushmorePage` renders again when one term arrives, where the `ReadCell` of one face did.
-- The block `hero` of `GalleryPage` has one `Result`, so a failure of `term` and a failure of `fetch` show one message.
+- The selection set `hero` of `GalleryPage` has one `Result`, so a failure of `term` and a failure of `fetch` show one message.
 - `loadFacts` gives one `Async<Result<…>>` for both facts, so the component shows both together and has one message.
-- `loadPage` of `TimelinePage` takes the connection out of the object of the block with `mapCell`, because a block has a key for each selection.
+- `loadPage` of `TimelinePage` takes the connection out of the object of the selection set with `mapCell`, because an unwrapped selection set has a key for each selection.
 - `ReadCell.tsx` stays, and `FavoritesPage.tsx` is its one user.
 - `FavoriteCard` has no `log('constructing', …)`, because its `self` is an enum value.
 - The names `TermRef.FavoriteCard`, `FavoriteCard.tsx`, the aliases `hero`, `earlier`, `title` and `facts`, and the names `page`, `pets`, `card`, `nameplate`, `row`, `predecessor`, `factList`, `heroContent`, `lineage`, `face` and `Facts` in the components are proposals.

@@ -1,24 +1,24 @@
-# `@isograph/runtime` gets `removeLayers`, with which a generated plan computes the value of a block
+# `@isograph/runtime` gets `removeLayers`, with which a generated plan computes the value of an unwrapped selection set
 
 behavior-preserving addition
 
 This PR is built, as PR 2531.
 
-This PR adds the function `removeLayers` to `@isograph/runtime`, for the compiler. From [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) on, the compiler writes one call of it into the generated plan for each block. No author calls it, and nothing changes for an author with this PR.
+This PR adds the function `removeLayers` to `@isograph/runtime`, for the compiler. From [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md) on, the compiler writes one call of it into the generated plan for each selection set. No author calls it, and nothing changes for an author with this PR.
 
 ```ts
 export function removeLayers<TOutput>(
-  block: Block,
+  selectionSetLayers: SelectionSetLayers,
   field: (input: never) => TOutput,
 ): (input: { readonly data: SelectionData }) => TOutput;
 ```
 
-The executor calls the returned function with the object of the selection set as `data`. The returned function calls `field` with the value of the block as `data`, and returns what `field` returns.
+The executor calls the returned function with the object of the selection set as `data`. The returned function calls `field` with the value of the selection set as `data`, and returns what `field` returns.
 
 ```ts
 // field Pet.PetDetails => Cell* Async(*await) Result* { *await nicknames, *_ favoritePhrase }
 // The step of `PetDetails` in the generated plan has this function as its `field`.
-removeLayers(petDetailsBlock, Pet__PetDetails__resolver);
+removeLayers(petDetailsLayers, Pet__PetDetails__resolver);
 
 // The `data` that goes in. N and F are the cells that the functions of
 // `nicknames` and `favoritePhrase` returned.
@@ -47,8 +47,8 @@ const loaded = {
 ```ts
 // libs/isograph-runtime/src/removeLayers.ts, next to `removeLayers`
 type VariantKind = `${string}.${string}`;
-type Block = {
-  readonly typesInFront: ReadonlyArray<VariantKind | 'Cell'>;
+type SelectionSetLayers = {
+  readonly unwraps: ReadonlyArray<VariantKind | 'Cell'>;
   readonly selections: Selections;
 };
 type Selections = ReadonlyArray<{
@@ -58,13 +58,13 @@ type Selections = ReadonlyArray<{
 type Layers =
   | {
       readonly kind: 'Removed';
-      readonly block: number;
+      readonly selectionSet: number;
       readonly index: number;
       readonly payload: Layers;
     }
   | { readonly kind: 'Variants'; readonly arms: ReadonlyArray<Arm> }
   | { readonly kind: 'Object'; readonly selections: Selections }
-  | { readonly kind: 'Block'; readonly block: Block }
+  | { readonly kind: 'SelectionSet'; readonly selectionSetLayers: SelectionSetLayers }
   | null;
 type Arm = { readonly kind: VariantKind; readonly payload: Layers };
 
@@ -81,9 +81,9 @@ declare const cellFunctions: LayerFunctions<ReadonlyCell<unknown>>;
 declare const noLayer: LayerFunctions<unknown>;
 function enumFunctions(kind: VariantKind): LayerFunctions<Enum>;
 
-function valueOfBlock(block: Block, object: unknown): unknown;
+function valueOfSelectionSet(selectionSetLayers: SelectionSetLayers, object: unknown): unknown;
 function removeType<TLayer>(
-  block: Block,
+  selectionSetLayers: SelectionSetLayers,
   index: number,
   layer: LayerFunctions<TLayer>,
   object: unknown,
@@ -99,28 +99,28 @@ export function collectCells<T>(
 ): ReadonlyCell<ReadonlyArray<T>>;
 ```
 
-`@isograph/runtime` exports only `removeLayers`. The execution plan and the executor do not change. `removeLayers(block, field)` returns `(input) => field({ ...input, data: valueOfBlock(block, input.data) })`. `field` has the parameter type `never`, with which a step stores its function ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts)), because the `data` that `field` gets is not the `data` that the returned function gets.
+`@isograph/runtime` exports only `removeLayers`. The execution plan and the executor do not change. `removeLayers(selectionSetLayers, field)` returns `(input) => field({ ...input, data: valueOfSelectionSet(selectionSetLayers, input.data) })`. `field` has the parameter type `never`, with which a step stores its function ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts)), because the `data` that `field` gets is not the `data` that the returned function gets.
 
-### What a `Block` says
+### What `SelectionSetLayers` say
 
-In the object that `valueOfBlock` gets, every layer of the type of each field is a value, as the executor built it. A `Cell` layer is a `ReadonlyCell`, and an enum layer is a `{ kind, value }`. The `Block` says which of these layers the types in front remove.
+In the object that `valueOfSelectionSet` gets, every layer of the type of each field is a value, as the executor built it. A `Cell` layer is a `ReadonlyCell`, and an enum layer is a `{ kind, value }`. The `SelectionSetLayers` say which of these layers the unwraps remove.
 
-- `typesInFront` has one item for each type in front of the block, in written order. The item of an enum is the `kind` of its variant that holds the value that stays, such as `'Async.Ready'`. `Cell` has no variants, so its item is `'Cell'`.
-- `selections` has every alias of the object of the block. `layers` is `null` for a value in which nothing is removed.
-- A `Removed` is at a layer that a type in front removes. `block` counts the blocks outwards from the block whose `selections` hold the node, so 0 is that block. `index` is the position in the `typesInFront` of that block. `payload` is for what the cell holds, or for the `value` of the enum.
+- `unwraps` has one item for each unwrap, in written order. The item of an enum is the `kind` of its variant that holds the value that stays, such as `'Async.Ready'`. `Cell` has no variants, so its item is `'Cell'`.
+- `selections` has every alias of the object of the selection set. `layers` is `null` for a value in which nothing is removed.
+- A `Removed` is at a layer that an unwrap removes. `selectionSet` counts the selection sets with an unwrap outwards from the selection set whose `selections` hold the node, so 0 is that selection set. `index` is the position in the `unwraps` of that selection set. `payload` is for what the cell holds, or for the `value` of the enum.
 - A `Variants` is at an enum layer that stays. It has one arm for each variant whose payload has a node.
 - An `Object` is at the object of the braces of a field, of an arm of a `match`, of a `when` or of an aliased selection set. At a `when` for another variant the value is `null`.
-- A `Block` is at the object of a block after an alias inside this block. In `Cell* Async(*await) { later: Result* { *await age } }` with `Pet.age` of the type `Cell<Async<Result<Number>>>`, the `Cell` of `age` has `block: 1` and `index: 0`, its `Async` has `block: 1` and `index: 1`, and its `Result` has `block: 0` and `index: 0`.
+- A `SelectionSet` is at the object of a selection set after an alias that has unwraps of its own. In `Cell* Async(*await) { later: Result* { *await age } }` with `Pet.age` of the type `Cell<Async<Result<Number>>>`, the `Cell` of `age` has `selectionSet: 1` and `index: 0`, its `Async` has `selectionSet: 1` and `index: 1`, and its `Result` has `selectionSet: 0` and `index: 0`.
 
-### The value of a block
+### The value of an unwrapped selection set
 
-`valueOfBlock` runs one pass for each type in front, from the first to the last. `layer` is `cellFunctions` for `'Cell'` and `enumFunctions(kind)` for the `kind` of an enum.
+`valueOfSelectionSet` runs one pass for each unwrap, from the first to the last. `layer` is `cellFunctions` for `'Cell'` and `enumFunctions(kind)` for the `kind` of an enum.
 
 ```ts
 // The pass of the type at `index`. `next` is the pass of the type after it, and
-// `(object) => removeType(block, index, noLayer, object)` after the last type.
+// `(object) => removeType(selectionSetLayers, index, noLayer, object)` after the last type.
 const pass = (object: unknown) =>
-  layer.flatMap(removeType(block, index, layer, object), (inside) =>
+  layer.flatMap(removeType(selectionSetLayers, index, layer, object), (inside) =>
     layer.of(next(inside)),
   );
 ```
@@ -131,18 +131,18 @@ const pass = (object: unknown) =>
 - `flatMap(layer, f)` applies `f`, which returns a layer, to what is inside `layer`. That is `flatMapCell` for `Cell`. For an enum it is `f(layer.value)` if `layer` has the `kind` of the type, and `layer` itself otherwise, so nothing inside another variant is read.
 - `collect(layers, f)` turns an array of layers into one layer around `f` of the array of their values. That is `mapCell(collectCells(layers), f)` for `Cell`. For an enum it is the first layer with another `kind`, and `{ kind, value: f(values) }` if there is none.
 
-`removeType` visits `object` with its `layers` once, in the same way for `Cell` and for an enum. It counts the `Block` nodes that it is inside, so it knows for each `Removed` whether its `block` is the block of the pass.
+`removeType` visits `object` with its `layers` once, in the same way for `Cell` and for an enum. It counts the `SelectionSet` nodes that it is inside, so it knows for each `Removed` whether its `selectionSet` is that of the pass.
 
 - At `null`, the result is `of(value)`.
-- At an `Object` and at a `Block`, the result is `collect` of the results of the selections, with the object of their aliases inside. For the object `null` it is `of(null)`.
+- At an `Object` and at a `SelectionSet`, the result is `collect` of the results of the selections, with the object of their aliases inside. For the object `null` it is `of(null)`.
 - At a `Variants` with an arm for the `kind` of the value, the result is the result of the payload of that arm, with a `{ kind, value }` around what is inside. Without such an arm it is `of(value)`.
 - At a `Removed` of the type of the pass, the result is `flatMap(value, (inside) => …)` with the result of `payload` for `inside`.
-- At a `Removed` of an earlier type of the block of the pass, or of a block around it, an earlier pass has taken the layer out. The result is the result of `payload` for the value.
-- At a `Removed` of a later type, or of a block inside, the layer is still there. A cell is `of(value)`, and an enum is visited as a `Variants` with one arm for the `kind` of its item.
+- At a `Removed` of an earlier unwrap of the pass, or of an unwrap further out, an earlier pass has taken the layer out. The result is the result of `payload` for the value.
+- At a `Removed` of a later unwrap, or of an unwrap further in, the layer is still there. A cell is `of(value)`, and an enum is visited as a `Variants` with one arm for the `kind` of its item.
 
-`removeLayers` checks nothing. Validation reports a literal in which a type in front removes a layer inside a `Cell` that no `Cell` before that type removes ([pr-entry-validation.md](./pr-entry-validation.md#what-is-enforced)), so no pass has to read a cell that a later pass removes.
+`removeLayers` checks nothing. Validation reports a literal in which an unwrap removes a layer inside a `Cell` that no `Cell` before that unwrap removes ([pr-entry-validation.md](./pr-entry-validation.md#what-is-enforced)), so no pass has to read a cell that a later pass removes.
 
-The last pass has `noLayer`, whose functions put nothing around a value. It returns a new object in which the object at each `Block` is `valueOfBlock` of that block. The passes of the block around have taken out every layer that this block or a block around it removes, also inside the `Block`, so the call for the block inside gets nothing of the block around.
+The last pass has `noLayer`, whose functions put nothing around a value. It returns a new object in which the object at each `SelectionSet` is `valueOfSelectionSet` of that selection set. The passes of the selection set around have taken out every layer that an unwrap of this selection set or an unwrap further out removes, also inside the `SelectionSet`, so the call for the inner selection set gets no layer that an outer unwrap removes.
 
 ### The two functions for cells
 
@@ -167,15 +167,15 @@ export const PetDetails = iso(`
 
 ```ts
 // shown without the casts to `SelectionName`
-const result = { kind: 'Removed', block: 0, index: 2, payload: null };
-const petDetailsBlock = {
-  typesInFront: ['Cell', 'Async.Ready', 'Result.Ok'],
+const result = { kind: 'Removed', selectionSet: 0, index: 2, payload: null };
+const petDetailsLayers = {
+  unwraps: ['Cell', 'Async.Ready', 'Result.Ok'],
   selections: [
     {
       alias: 'favoritePhrase',
       layers: {
         kind: 'Removed',
-        block: 0,
+        selectionSet: 0,
         index: 0,
         payload: {
           kind: 'Variants',
@@ -187,9 +187,9 @@ const petDetailsBlock = {
       alias: 'nicknames',
       layers: {
         kind: 'Removed',
-        block: 0,
+        selectionSet: 0,
         index: 0,
-        payload: { kind: 'Removed', block: 0, index: 1, payload: result },
+        payload: { kind: 'Removed', selectionSet: 0, index: 1, payload: result },
       },
     },
   ],
@@ -206,7 +206,7 @@ The `Async` of `favoritePhrase` stays, because `*_` is for it, and the `Result` 
 
 ## Why
 
-The value of a block changes when a removed cell holds a new value, so it is computed at run time. The compiler knows from the declared types where each removed layer is. The plan carries that knowledge as data, and one function of the runtime reads it, so the executor inspects no value to find a cell or an enum.
+The value of an unwrapped selection set changes when a removed cell holds a new value, so it is computed at run time. The compiler knows from the declared types where each removed layer is. The plan carries that knowledge as data, and one function of the runtime reads it, so the executor inspects no value to find a cell or an enum.
 
 ## Changes
 
@@ -218,17 +218,17 @@ The value of a block changes when a removed cell holds a new value, so it is com
 
 ## Tests and demo
 
-Each test of `removeLayers` calls `removeLayers(block, returnData)`.
+Each test of `removeLayers` calls `removeLayers(selectionSetLayers, returnData)`.
 
-- For `petDetailsBlock` and two cells that hold `Pending`, the result holds the value of step 3 after `subscribe`, and the values of steps 4 and 5 after each `set`.
-- With `name` `Pending` and `age` `Ready(Err)`, a block with `['Async.Ready', 'Result.Ok']` returns `{ kind: 'Async.Pending', value: null }`, and one with `['Result.Ok', 'Async.Ready']` returns `{ kind: 'Result.Err', value: null }`.
-- `{ typesInFront: ['Option.Some'], selections: [{ alias: 'name', layers: null }] }` on `{ name: 'Mimi' }` returns `{ kind: 'Option.Some', value: { name: 'Mimi' } }`.
+- For `petDetailsLayers` and two cells that hold `Pending`, the result holds the value of step 3 after `subscribe`, and the values of steps 4 and 5 after each `set`.
+- With `name` `Pending` and `age` `Ready(Err)`, a selection set with the unwraps `['Async.Ready', 'Result.Ok']` gives `{ kind: 'Async.Pending', value: null }`, and one with `['Result.Ok', 'Async.Ready']` gives `{ kind: 'Result.Err', value: null }`.
+- `{ unwraps: ['Option.Some'], selections: [{ alias: 'name', layers: null }] }` on `{ name: 'Mimi' }` returns `{ kind: 'Option.Some', value: { name: 'Mimi' } }`.
 - With an `Object` inside the `Removed` of `pet`, and a cell of `pet` that holds `{ name: N }`, the result holds `{ pet: { name: 'Kiki' } }`, and `{ pet: { name: 'Rezor' } }` after `N.set('Rezor')`.
-- For the block with `later` of "What a `Block` says" and a cell of `age` that holds `Pending`, the result holds `{ kind: 'Async.Pending', value: null }`, and `{ kind: 'Async.Ready', value: { later: { kind: 'Result.Err', value: null } } }` after the cell holds `Ready(Err)`.
+- For the selection set with `later` of "What `SelectionSetLayers` say" and a cell of `age` that holds `Pending`, the result holds `{ kind: 'Async.Pending', value: null }`, and `{ kind: 'Async.Ready', value: { later: { kind: 'Result.Err', value: null } } }` after the cell holds `Ready(Err)`.
 - `flatMapCell` ends the subscription to the previous inner cell when the outer cell holds a new value.
 - `collectCells` returns the same array from `getUnsafe` twice, and a new one after a `set`.
 
-No demo changes, because no generated plan calls the function before [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md).
+No demo changes, because no generated plan calls the function before [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md).
 
 ## Checks
 
@@ -246,8 +246,8 @@ No question of this PR needs the owner before the build.
 
 ### Built as written
 
-- This PR is reviewed on its own and lands together with [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), whose generated plan is the first caller of `removeLayers`. `AGENTS.md` asks for a production reader of each new function.
+- This PR is reviewed on its own and lands together with [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md), whose generated plan is the first caller of `removeLayers`. `AGENTS.md` asks for a production reader of each new function.
 - `Layers` has no node for an `Array`, so `removeLayers` passes an `Array` on as it is and removes no layer of an item. The owner has put the rules for lists aside.
-- Each time a removed cell holds a new value, every pass after the pass of the first `Cell` runs again on the whole object of the block, and each of them builds that object again. A reader therefore gets a new object for every part of `data` at each change, so a component that gets an unchanged part as a prop renders again.
-- A response that sets k cells of one block computes its value k times.
-- The pass of `Cell` makes a cell for each value that it visits, also for one without a removed cell, and `collectCells` subscribes to each of them. `getUnsafe` of the cell of a block reads each of these cells at each call, and `useCell` calls `getUnsafe` at each render.
+- Each time a removed cell holds a new value, every pass after the pass of the first `Cell` runs again on the whole object of the selection set, and each of them builds that object again. A reader therefore gets a new object for every part of `data` at each change, so a component that gets an unchanged part as a prop renders again.
+- A response that sets k cells of one selection set computes its value k times.
+- The pass of `Cell` makes a cell for each value that it visits, also for one without a removed cell, and `collectCells` subscribes to each of them. `getUnsafe` of the cell around a selection set reads each of these cells at each call, and `useCell` calls `getUnsafe` at each render.

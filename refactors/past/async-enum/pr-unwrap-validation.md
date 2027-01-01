@@ -1,4 +1,4 @@
-# `Type*` and `Type(*name)` in front of a selection set are validated: the type can stand there, the parentheses hold one name, and a name is introduced once
+# The unwraps `Type*` and `Type(*name)` are validated: the type can be an unwrap, the parentheses hold one name, and a name is introduced once
 
 not behavior-preserving
 
@@ -8,9 +8,9 @@ A literal that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) accept
 
 ### What is enforced
 
-This PR checks each type in front of a selection set, in each of the three places where one can stand: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias. It does not check an entry before a field, which [pr-entry-validation.md](./pr-entry-validation.md) does.
+This PR checks each unwrap, in each of the three places where one can stand: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias. It does not check an entry before a field, which [pr-entry-validation.md](./pr-entry-validation.md) does.
 
-1. A type in front of a selection set is defined.
+1. An unwrap is defined.
 
    ```tsx
    // Pet.name: Async<String>. The project has no type `Loading`.
@@ -19,7 +19,7 @@ This PR checks each type in front of a selection set, in each of the three place
    export const PetCard = iso(`field Pet.PetCard => Loading* { name }`)(({ data }) => …);
    ```
 
-2. A type in front of a selection set is `Async`, `Result`, `Option` or `Cell`.
+2. An unwrap is `Async`, `Result`, `Option` or `Cell`.
 
    ```tsx
    // Pet.name: Result<String>. `Stay` is an enum of the project.
@@ -28,7 +28,7 @@ This PR checks each type in front of a selection set, in each of the three place
    export const PetCard = iso(`field Pet.PetCard => Stay* { name }`)(({ data }) => …);
    ```
 
-3. The parentheses of a type that introduces a name hold exactly one name.
+3. The parentheses of an unwrap that introduces a name hold exactly one name.
 
    ```tsx
    // Pet.name: Async<String>
@@ -37,7 +37,7 @@ This PR checks each type in front of a selection set, in each of the three place
    export const PetCard = iso(`field Pet.PetCard => Async(*await, *now) { *await name }`)(({ data }) => …);
    ```
 
-4. A name is introduced once, so no type introduces a name that a type in front of the same selection set or of one around it already introduces.
+4. A name is introduced once, so no unwrap introduces a name that another unwrap of the same selection set or of one around it already introduces.
 
    ```tsx
    // Pet.name: Async<Result<String>>
@@ -46,55 +46,55 @@ This PR checks each type in front of a selection set, in each of the three place
    export const PetCard = iso(`field Pet.PetCard => Async(*x) Result(*x) { *x name }`)(({ data }) => …);
    ```
 
-A type itself can stand in front more than once. It can be starred and introduce a name in front of one selection set, and it can stand in front of a selection set and of one inside it.
+One type can be an unwrap more than once. One selection set can have a starred unwrap of it and one that introduces a name, and a selection set inside it can have an unwrap of the same type.
 
 ### Where the facts come from
 
-Rule 2 needs one fact about a type, which is whether it can stand in front of a selection set. The definition of an entity holds this fact. `EntityDefinition` is the private struct that an entity of a literal and an entity of a plugin both become ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L49-L56)), and it gets one field. Rule 4 needs no fact from outside the literal.
+Rule 2 needs one fact about a type, which is whether it can be an unwrap. The definition of an entity holds this fact. `EntityDefinition` is the private struct that an entity of a literal and an entity of a plugin both become ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L49-L56)), and it gets one field. Rule 4 needs no fact from outside the literal.
 
 ```rust
 // crates/isograph_compiler/src/entity_definition.rs
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum InFrontOfSelectionSet { Allowed, NotAllowed }
+pub(crate) enum CanBeUnwrapped { Allowed, NotAllowed }
 struct EntityDefinition {
     // description, type_parameters, every_type_parameter_parsed and body as today
-    in_front_of_selection_set: InFrontOfSelectionSet,
+    can_be_unwrapped: CanBeUnwrapped,
 }
 const ALLOWED_IN_FRONT_OF_SELECTION_SET: [&str; 4] = ["Async", "Result", "Option", "Cell"];
 #[memo]
-pub(crate) fn in_front_of_selection_set<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, name: EntityName) -> Option<InFrontOfSelectionSet>;
+pub(crate) fn can_be_unwrapped<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, name: EntityName) -> Option<CanBeUnwrapped>;
 // crates/isograph_compiler/src/validation.rs
-fn check_types_in_front<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, parsed: &ParsedIsoLiteral, report: &mut impl FnMut(Diagnostic<LiteralSpan>));
+fn check_unwraps<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, parsed: &ParsedIsoLiteral, report: &mut impl FnMut(Diagnostic<LiteralSpan>));
 ```
 
 The two functions that build an `EntityDefinition` set the field, and no other code writes it.
 
 - `definition_of_literal` sets `Allowed` if the name of the declaration is one of the four names of `ALLOWED_IN_FRONT_OF_SELECTION_SET`, and `NotAllowed` otherwise ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L102-L145)). `Async`, `Result`, `Option` and `Cell` are declarations of [built_ins.iso](../../../crates/isograph_compiler/src/built_ins.iso). The compiler reads that file as it reads a file of the project ([isograph_database.rs](../../../crates/isograph_compiler/src/isograph_database.rs#L95-L97)), so this function builds their definitions. The four names are written in the constant and in no other code.
 - `definition_of_plugin_entity` sets `NotAllowed` ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L147-L192)). `Entity` of the API for plugins has a description, type parameters and a body, and none of them is a place for this fact.
-- An enum of a project and an enum of a plugin have `NotAllowed` until the PR for the declaration syntax, [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md). That PR gives a literal the syntax and a plugin a field. Both functions then set `in_front_of_selection_set` from what the entity declares, and the constant is deleted.
+- An enum of a project and an enum of a plugin have `NotAllowed` until the PR for the declaration syntax, [pr-types-declare-that-they-are-unwrappable.md](./pr-types-declare-that-they-are-unwrappable.md). That PR gives a literal the syntax and a plugin a field. Both functions then set `can_be_unwrapped` from what the entity declares, and the constant is deleted.
 - The field is on `EntityDefinition` and not on `EntityDefinitionBody::Enum`, because an entity without variants can have the fact too.
 
-The memo `in_front_of_selection_set` returns the field for one entity. Its arguments are the database, the client and the `EntityName` that the caller has from the literal.
+The memo `can_be_unwrapped` returns the field for one entity. Its arguments are the database, the client and the `EntityName` that the caller has from the literal.
 
 - It reads `entity_definition(db, client, name)` and nothing else. `type_parameters` and `every_type_parameter_parsed` return a field of the definition in the same way ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L234-L253)).
 - It returns `Allowed` for `Async`, `Result`, `Option` and `Cell`.
 - It returns `NotAllowed` for every other entity that is defined: `Array`, `String` and the other entities of `built_ins.iso`, each entity of a project, such as a struct `Pet` or an enum `Stay`, and each entity of a plugin.
 - It returns `None` for a name for which `entity_definition` returns `None`. That is a name without a definition, and also an entity for which a plugin returned an error.
 
-`check_types_in_front` reports the four rules, and it is the only caller of the memo. It visits the path of each `TypeInFront` of the literal in one walk, as `undeclared_variable_errors` visits each variable ([validation.rs](../../../crates/isograph_compiler/src/validation.rs#L460-L476)). `loadable_errors` (line 280) and `selectable_declaration_errors` (line 738) call it after that function.
+`check_unwraps` reports the four rules, and it is the only caller of the memo. It visits the path of each `Unwrap` of the literal in one walk, as `undeclared_variable_errors` visits each variable ([validation.rs](../../../crates/isograph_compiler/src/validation.rs#L460-L476)). `loadable_errors` (line 280) and `selectable_declaration_errors` (line 738) call it after that function.
 
-- The walk covers the three places of a type in front of a selection set with no code for each, so `loadFacts: fn() => Stay* { name }` gets the message of rule 2 at `Stay`. It also reports an error in the braces of a field that is not defined, as the check of undeclared variables does.
-- The walk visits the types of a literal in written order, so a type that stands in front of a selection set around another type is visited before it, which rule 4 needs. `check_names_in_item` starts again at the braces of each field ([validation.rs](../../../crates/isograph_compiler/src/validation.rs#L1065)) and does not know it.
+- The walk covers the three places of an unwrap with no code for each, so `loadFacts: fn() => Stay* { name }` gets the message of rule 2 at `Stay`. It also reports an error in the braces of a field that is not defined, as the check of undeclared variables does.
+- The walk visits the unwraps of a literal in written order, so an unwrap further out is visited before one further in, which rule 4 needs. `check_names_in_item` starts again at the braces of each field ([validation.rs](../../../crates/isograph_compiler/src/validation.rs#L1065)) and does not know it.
 - For rules 1 and 2, it calls the memo once for each type, with the name that the author wrote, and reports at that name. For `NotAllowed` it reports the message of rule 2. For `None` it reports `undefined_entity_message(db, client, name)` if that function returns a message, as `resolve_entity_type_with` does ([declaration.rs](../../../crates/isograph_compiler/src/declaration.rs#L403-L411)). For a name without a definition, the message is ``Entity `Loading` is not defined.`` For an entity for which a plugin returned an error, and for a name when the config of a plugin has an error, the function returns the message of the plugin or nothing ([declaration.rs](../../../crates/isograph_compiler/src/declaration.rs#L31-L44)), so `Stay*` never says that an entity of a plugin with an error is not defined.
 - For rule 3, it reads only the parentheses, and reports at the name of the type.
-- For rule 4, it keeps a local list with one item for each name that it has visited: the name, the type that introduces it, and the end of the selection set that the type stands in front of. A name is an error if an earlier item of the list has the same name and its selection set ends after the name, because the name is then in front of that selection set or inside it. It reports at the name, and the message has the type of the first such item. If three types introduce `*x`, the second and the third get the error, and both messages have the first type.
+- For rule 4, it keeps a local list with one item for each name that it has visited: the name, the unwrap that introduces it, and the end of the selection set of that unwrap. A name is an error if an earlier item of the list has the same name and its selection set ends after the name, because the name is then in an unwrap of that selection set or inside it. It reports at the name, and the message has the type of the first such item. If three types introduce `*x`, the second and the third get the error, and both messages have the first type.
 - For rule 4, a type introduces a name only if its parentheses hold exactly one name. A type that breaks rule 3 introduces none, so its names get no message of rule 4, and no later type gets one because of them.
 - `Async(*x, *x)` therefore gets only the message of rule 3.
 - `_` is a name like every other one in this PR. [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md) makes it an error of its own and takes it out of rule 4.
 
-- A selection set ends where it ends in the text, also if a nested `fn` is between. A name that a type outside a nested `fn` introduces therefore cannot be introduced again inside that `fn`, although no entry inside the `fn` can use the name from outside, which is rule 1 of [pr-entry-validation.md](./pr-entry-validation.md).
+- A selection set ends where it ends in the text, also if a nested `fn` is between. A name that an unwrap outside a nested `fn` introduces therefore cannot be introduced again inside that `fn`, although no entry inside the `fn` can use the name from outside, which is rule 1 of [pr-entry-validation.md](./pr-entry-validation.md).
 
-The three questions of [pico.md](../../../docs-website/docs/design-docs/pico.md) for the call of the memo in `check_types_in_front`:
+The three questions of [pico.md](../../../docs-website/docs/design-docs/pico.md) for the call of the memo in `check_unwraps`:
 
 - Does the caller use everything that it gets? It reports the message of rule 2 for `NotAllowed`, reports nothing for `Allowed`, and asks `undefined_entity_message` for `None`. The result has no other part.
 - Does the caller need one item? It asks for one entity.
@@ -119,8 +119,8 @@ export const PetCard = iso(`
 `)(({ data }) => …);
 ```
 
-1. `iso_literal_validation_errors(db, literal)` calls `selectable_declaration_errors`, which calls `check_types_in_front(db, client, parsed, report)`. It visits the five types in front.
-2. For `Cell`, it calls `in_front_of_selection_set(db, client, Cell)`. The memo reads `entity_definition` of `Cell`, which `definition_of_literal` has built from the declaration in `built_ins.iso` with `Allowed`, and returns `Some(Allowed)`. Nothing is reported.
+1. `iso_literal_validation_errors(db, literal)` calls `selectable_declaration_errors`, which calls `check_unwraps(db, client, parsed, report)`. It visits the five unwraps.
+2. For `Cell`, it calls `can_be_unwrapped(db, client, Cell)`. The memo reads `entity_definition` of `Cell`, which `definition_of_literal` has built from the declaration in `built_ins.iso` with `Allowed`, and returns `Some(Allowed)`. Nothing is reported.
 3. For `Loading`, `entity_definition` returns `None`, and so does the memo. `undefined_entity_message` returns a message, and the author gets ``Entity `Loading` is not defined.`` at `Loading`.
 4. The memo returns `Some(Allowed)` for `Result`. The parentheses hold two names, so the author gets the message of rule 3 at `Result`.
 5. `definition_of_literal` has built the definition of `Stay` with `NotAllowed`. The memo returns it, and the author gets `` `Stay` cannot stand in front of a selection set. Only `Async`, `Result`, `Option` and `Cell` can.`` at `Stay`.
@@ -128,29 +128,29 @@ export const PetCard = iso(`
 
 ## Why
 
-After [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), `Foo* { name }` compiles, and nothing says that `Foo` removes no layer. The definition of an entity is the one place that says whether the entity can stand in front of a selection set, for an entity of a literal and for one of a plugin, and the memo is the one way to read it. The PR that adds the declaration syntax changes the two functions that set the field, and no reader. A name that is introduced once refers to one type, so [pr-entry-validation.md](./pr-entry-validation.md) needs no rule for which of two types an entry means.
+After [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), `Foo* { name }` compiles, and nothing says that `Foo` removes no layer. The definition of an entity is the one place that says whether the entity can be an unwrap, for an entity of a literal and for one of a plugin, and the memo is the one way to read it. The PR that adds the declaration syntax changes the two functions that set the field, and no reader. A name that is introduced once refers to one unwrap, so [pr-entry-validation.md](./pr-entry-validation.md) needs no rule for which of two unwraps an entry means.
 
 ## Changes
 
 The line numbers are those of commit 5d038e111a on `i2`, before [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) is built.
 
-1. [entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L49-L56) gets `InFrontOfSelectionSet`, the field of `EntityDefinition` and the constant. `definition_of_literal` and `definition_of_plugin_entity` set the field. The memo `in_front_of_selection_set` stands after `id_member` ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L363-L384)).
-2. [validation.rs](../../../crates/isograph_compiler/src/validation.rs#L460-L476) gets `check_types_in_front`, and `loadable_errors` (line 280) and `selectable_declaration_errors` (line 738) call it after `undeclared_variable_errors`. It reports the message of rule 3 if `every_item` of the names is `Some` with another length than 1, as `check_wrapper` does ([declaration.rs](../../../crates/isograph_compiler/src/declaration.rs#L331-L348)).
-3. In [reference_index.rs](../../../crates/isograph_lsp/src/reference_index.rs#L86-L91), the condition of line 87 also holds for the variant of `EntityNameWrapperParent` that the syntax PR adds for a `TypeInFront`, so that go to definition, references and rename treat a type in front of a selection set as a use of its entity.
+1. [entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L49-L56) gets `CanBeUnwrapped`, the field of `EntityDefinition` and the constant. `definition_of_literal` and `definition_of_plugin_entity` set the field. The memo `can_be_unwrapped` stands after `id_member` ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L363-L384)).
+2. [validation.rs](../../../crates/isograph_compiler/src/validation.rs#L460-L476) gets `check_unwraps`, and `loadable_errors` (line 280) and `selectable_declaration_errors` (line 738) call it after `undeclared_variable_errors`. It reports the message of rule 3 if `every_item` of the names is `Some` with another length than 1, as `check_wrapper` does ([declaration.rs](../../../crates/isograph_compiler/src/declaration.rs#L331-L348)).
+3. In [reference_index.rs](../../../crates/isograph_lsp/src/reference_index.rs#L86-L91), the condition of line 87 also holds for the variant of `EntityNameWrapperParent` that the syntax PR adds for an `Unwrap`, so that go to definition, references and rename treat an unwrap as a use of its entity.
 4. The section that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) adds to [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) gets the four rules. `scripts/regenerate-lsp-fixtures.sh` writes the new errors into `responses.expected` of the two fixtures of that PR, for each literal there that has one. No file of a demo and no generated file changes, and the PR adds and deletes no line of `~/code/pico/plan-iso/i2/known-bugs.md`. The language server shows the new errors without a change of its own.
 
 The API for plugins does not change, so `plugin-api.md` and `writing-a-plugin.md` stay as they are.
 
 ## Tests and demo
 
-The tests are in the new `crates/isograph_compiler/src/iso_type_tests/types_in_front.rs`, with `mod types_in_front;` in [mod.rs](../../../crates/isograph_compiler/src/iso_type_tests/mod.rs#L1-L7).
+The tests are in the new `crates/isograph_compiler/src/iso_type_tests/unwraps.rs`, with `mod unwraps;` in [mod.rs](../../../crates/isograph_compiler/src/iso_type_tests/mod.rs#L1-L7).
 
 - One test for each of the rules 1, 2 and 3 asserts the message and the text at the span, with the literal of the rule that breaks it.
 - One test asserts the message of rule 4 at the second `*x` of three literals: `=> Async(*x) Result(*x) { name }`, `=> Async(*x) { later: Result(*x) { name } }` and `=> Async(*x) { load: fn() => Result(*x) { name } }`. They are the same selection set, a selection set inside it, and a nested `fn`.
 - One test asserts no error for `=> Cell* Async(*await) Result* Option(*nonNull) { name }`.
 - One test in [fields.rs](../../../crates/isograph_compiler/src/iso_type_tests/fields.rs) asserts that `Stay*` gets no error if a plugin returned an error for `Stay`.
 
-The demo changes no declaration. The types that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) writes in front of the selection sets of `PetCard`, `PetDetails` and `RevealFunFact` have no error, so both demos compile, and that is what the demos show. A project with one of the new errors writes no generated file, so a demo cannot hold one, and the tests show the errors.
+The demo changes no declaration. The unwraps that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) writes in `PetCard`, `PetDetails` and `RevealFunFact` have no error, so both demos compile, and that is what the demos show. A project with one of the new errors writes no generated file, so a demo cannot hold one, and the tests show the errors.
 
 ## Checks
 
@@ -167,7 +167,7 @@ pnpm --filter pets-demo typecheck && pnpm --filter pets-demo test && pnpm --filt
 
 ## Depends on
 
-- [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), for `TypeInFront`, `TypeInFrontForm`, `Block.types_in_front`, `SelectableDeclaration.types_in_front` and the paths of a `Block` and of a `TypeInFront`.
+- [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), for `Unwrap`, `UnwrapForm`, `UnwrappedSelectionSet.unwraps`, `SelectableDeclaration.unwraps` and the paths of an `UnwrappedSelectionSet` and of an `Unwrap`.
 - [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md), only for the name `Cell` to resolve. That PR declares the entity `Cell` in `built_ins.iso`. Without it, `Cell*` breaks rule 1, and nothing else of this PR changes.
 
 Everything else that it reads is on `i2`. `Async`, `Result` and `Option` are enums of `built_ins.iso` since commits 3a956dd2a4 and 55f1802aff.
@@ -189,5 +189,5 @@ No question of this PR needs the owner before the build.
 - Rule 4 holds across a nested `fn`. The other option ends the names that count at the `fn`, so that a name of a type outside can be introduced again inside.
 - Rule 4 reads the types of one literal in written order and adds no function for the types around a type. [pr-entry-validation.md](./pr-entry-validation.md) adds `enclosing_types.rs` for its own rules.
 - A type can introduce the name `_` in this PR, and rule 4 has no case of its own for it. [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md) makes the name an error.
-- Go to definition, references and rename treat a type in front of a selection set as a use of its entity from this PR on, and not from the syntax PR on.
+- Go to definition, references and rename treat an unwrap as a use of its entity from this PR on, and not from the syntax PR on.
 - The names of the enum, the field, the constant and the memo and the texts of the messages are proposals.
