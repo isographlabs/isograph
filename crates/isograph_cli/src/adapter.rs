@@ -468,9 +468,12 @@ pub(crate) fn file_uri(absolute: &AbsolutePath) -> Result<lsp_types::Uri, PathUr
         .map_err(PathUriError::InvalidUri)
 }
 
-fn file_path(uri: &lsp_types::Uri) -> Result<AbsolutePath, UriPathError> {
-    url::Url::parse(uri.as_str())?
-        .to_file_path()
+pub(crate) fn file_path(uri: &lsp_types::Uri) -> Result<AbsolutePath, UriPathError> {
+    let url = url::Url::parse(uri.as_str())?;
+    if url.scheme() != "file" {
+        return UriPathError::NotAFileUri.wrap_err();
+    }
+    url.to_file_path()
         .and_then(|path| AbsolutePath::try_from(path).map_err(drop))
         .map_err(|()| UriPathError::NotAFileUri)
 }

@@ -19,6 +19,7 @@ use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
 use crate::PROGRAM_NAME;
+use crate::adapter::file_path;
 use crate::compile::config_location;
 use crate::deletable_folder::DeletableFolder;
 use crate::same_build::BuildId;
@@ -131,6 +132,29 @@ pub fn config_path(flag: Option<&Path>) -> Result<ConfigPath, DiscoverError> {
     })?;
     ConfigPath::try_from(path.clone())
         .map_err(|error| DiscoverError::InvalidPath(InvalidConfigPath { path, error }))
+}
+
+pub(crate) fn config_for_document(
+    document: &lsp_types::Uri,
+    flag: Option<&Path>,
+) -> Result<Option<ConfigPath>, DiscoverError> {
+    if let Some(path) = flag {
+        return config_path(path.wrap_some()).map(Some);
+    }
+    let Ok(path) = file_path(document) else {
+        return None.wrap_ok();
+    };
+    let path = path.as_path();
+    if path
+        .components()
+        .any(|part| part.as_os_str() == "node_modules")
+    {
+        return None.wrap_ok();
+    }
+    path.parent()
+        .and_then(nearest_config)
+        .map(|path| config_path(path.as_path().wrap_some()))
+        .transpose()
 }
 
 fn nearest_config(start: &Path) -> Option<PathBuf> {
@@ -580,8 +604,8 @@ mod tests {
 
     use super::{
         ConfigPath, ConfigText, DiscoverError, JsRuntime, LoadError, absolute_path_for_test,
-        config_json, config_path, config_path_for_test, first_runtime, load_project,
-        nearest_config, on_path, run_js, slug, tsx_cli,
+        config_for_document, config_json, config_path, config_path_for_test, first_runtime,
+        load_project, nearest_config, on_path, run_js, slug, tsx_cli,
     };
 
     fn temp() -> tempfile::TempDir {
@@ -597,6 +621,52 @@ mod tests {
             std::fs::create_dir_all(parent).expect("a test can create parent directories");
         }
         std::fs::write(path, contents).expect("a test can write a file");
+    }
+
+    fn document_uri(path: &Path) -> lsp_types::Uri {
+        crate::adapter::file_uri(absolute_path_for_test(path).reference())
+            .expect("the test path has a file URI")
+    }
+
+    #[test]
+    fn an_unsaved_document_uses_the_nearest_config() {
+        let dir = temp();
+        let nested = dir.path().join("admin");
+        let config = nested.join("isograph.config.js");
+        write_file(dir.path().join("isograph.config.json").reference(), "{}");
+        write_file(config.reference(), "export default {}");
+        let uri = document_uri(nested.join("src/Card.ts").reference());
+        assert_eq!(
+            config_for_document(uri.reference(), None).expect("discovery succeeds"),
+            config_path(config.as_path().wrap_some())
+                .expect("the config exists")
+                .wrap_some()
+        );
+    }
+
+    #[test]
+    fn a_document_in_node_modules_has_no_config() {
+        let dir = temp();
+        write_file(dir.path().join("isograph.config.json").reference(), "{}");
+        let uri = document_uri(dir.path().join("node_modules/pkg/Card.ts").reference());
+        assert_eq!(
+            config_for_document(uri.reference(), None).expect("discovery succeeds"),
+            None
+        );
+    }
+
+    #[test]
+    fn an_explicit_config_applies_to_every_document() {
+        let dir = temp();
+        let config = dir.path().join("custom.json");
+        write_file(config.reference(), "{}");
+        let uri = "untitled:Card.ts".parse().expect("the URI is valid");
+        assert_eq!(
+            config_for_document(&uri, config.as_path().wrap_some()).expect("discovery succeeds"),
+            config_path(config.as_path().wrap_some())
+                .expect("the config exists")
+                .wrap_some()
+        );
     }
 
     #[test]

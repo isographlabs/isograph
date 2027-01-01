@@ -10,7 +10,7 @@ use lsp_types::notification::{Initialized, Notification};
 use lsp_types::request::{Initialize, Request};
 use prelude::Postfix;
 
-use crate::discover::{ConfigPath, DiscoverError, PortError, PortFilePath};
+use crate::discover::{DiscoverError, PortError, PortFilePath};
 use crate::executable_name;
 
 #[derive(Debug, thiserror::Error)]
@@ -102,7 +102,6 @@ pub(crate) fn current_exe() -> Result<PathBuf, LspError> {
 }
 
 pub(crate) struct DaemonConnection {
-    pub config: ConfigPath,
     pub to_daemon: TcpStream,
     pub from_daemon: TcpStream,
     pub process: DaemonProcess,
@@ -190,7 +189,6 @@ pub(crate) fn connect(
     let from_daemon = crate::discover::connect_to(port_file.reference())
         .inspect_err(|_| process.wait_until_dead())?;
     DaemonConnection {
-        config,
         to_daemon: from_daemon.try_clone().map_err(LspError::Clone)?,
         from_daemon,
         process,
