@@ -27,3 +27,17 @@ export const objectOf = (
   entries: Entries,
 ): { readonly [key: string]: unknown } =>
   Object.fromEntries(entries.filter(([, value]) => value !== undefined));
+
+export const inputObject =
+  (
+    members: () => ReadonlyArray<
+      readonly [name: string, convert: ConvertInput]
+    >,
+  ): ConvertInput =>
+  (value) =>
+    objectOf(
+      members().map(([name, convert]) => [
+        name,
+        convert((value as { readonly [member: string]: unknown })[name]),
+      ]),
+    );

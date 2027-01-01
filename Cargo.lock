@@ -853,6 +853,7 @@ dependencies = [
  "common_lang_types",
  "derive_more",
  "graphql_schema_parser",
+ "indexmap",
  "intern",
  "iso_types",
  "isograph_compiler",

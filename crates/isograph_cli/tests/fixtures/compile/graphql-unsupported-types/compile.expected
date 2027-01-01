@@ -1,4 +1,4 @@
-src/page.ts:5:5: `Root.time` has the type `Time!`, which the GraphQL plugin does not support yet.
+src/page.ts:5:5: `Root.time` has the type `Time!`, but the project does not define the scalar `Time`. Define it, for example with ``export const Time = iso(`entity Time`)<string>();``.
 export const Page = iso(`
   field Root.Page {
     time
@@ -6,7 +6,7 @@ export const Page = iso(`
     timeOrNull
     times
 
-src/page.ts:6:5: `Root.timeOrNull` has the type `Time`, which the GraphQL plugin does not support yet.
+src/page.ts:6:5: `Root.timeOrNull` has the type `Time`, but the project does not define the scalar `Time`. Define it, for example with ``export const Time = iso(`entity Time`)<string>();``.
   field Root.Page {
     time
     timeOrNull
@@ -14,7 +14,7 @@ src/page.ts:6:5: `Root.timeOrNull` has the type `Time`, which the GraphQL plugin
     times
     node
 
-src/page.ts:7:5: `Root.times` has the type `[Time!]!`, which the GraphQL plugin does not support yet.
+src/page.ts:7:5: `Root.times` has the type `[Time!]!`, but the project does not define the scalar `Time`. Define it, for example with ``export const Time = iso(`entity Time`)<string>();``.
     time
     timeOrNull
     times
