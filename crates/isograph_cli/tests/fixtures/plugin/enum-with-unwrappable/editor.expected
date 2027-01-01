@@ -6,6 +6,8 @@ src/page.ts:01:40 PetChart
   defined at <project>/src/page.ts:1:40
 src/page.ts:01:52 Access
   enum **Access**
+  
+  `Access*` unwraps the `Access` of the fields in this selection set, and puts one `Access` around the selection set.
   defined at <project>/a.ts:1:11
 src/page.ts:01:62 chart
   field **Pet.chart**: **Access<String>**

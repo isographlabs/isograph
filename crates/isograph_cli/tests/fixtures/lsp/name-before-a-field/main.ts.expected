@@ -6,3 +6,8 @@ export const Card = iso(`
     *await name
   }
 `)(f);
+export const Starred = iso(`
+  field Root.Starred => Async* {
+    name
+  }
+`)(f);

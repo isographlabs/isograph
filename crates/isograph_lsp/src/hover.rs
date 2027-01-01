@@ -25,9 +25,9 @@ use isograph_parser::{
     DeclarationKeyword, EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode,
     LoadableDeclaration, LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral,
     SelectableNameWrapperPath, SelectionItem, SelectionNameWrapperParent, SelectionPath,
-    TypeAnnotationParent, ValueKeyNameWrapperParent, VariableNameWrapperParent,
-    VariantNameWrapperParent, canonical_header, canonical_type_parameters, items_that_parsed,
-    resolve_offset, selected_field_path,
+    TypeAnnotationParent, TypeInFront, TypeInFrontForm, ValueKeyNameWrapperParent,
+    VariableNameWrapperParent, VariantNameWrapperParent, canonical_header,
+    canonical_type_parameters, every_item, items_that_parsed, resolve_offset, selected_field_path,
 };
 use prelude::Postfix;
 
@@ -110,6 +110,9 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 )
                 .wrap_some();
             }
+            if let EntityNameWrapperParent::TypeInFront(type_in_front) = name.parent.reference() {
+                return type_in_front_hover_markdown(db, client, type_in_front.inner);
+            }
             let entity = name.inner.0;
             let hover = entity_hover_markdown(
                 entity,
@@ -121,6 +124,9 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 None => hover,
             }
             .wrap_some()
+        }
+        IsographResolutionNode::Starred(starred) => {
+            type_in_front_hover_markdown(db, client, starred.parent.inner)
         }
         IsographResolutionNode::OpaqueTypeName(name) => {
             let field = field_of_target_type(name.parent.reference()).inner;
@@ -245,7 +251,6 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::VariantSelection(_)
         | IsographResolutionNode::Block(_)
         | IsographResolutionNode::TypeInFront(_)
-        | IsographResolutionNode::Starred(_)
         | IsographResolutionNode::IntroducedNames(_)
         | IsographResolutionNode::IntroducedNameSlot(_)
         | IsographResolutionNode::Stays(_)
@@ -608,6 +613,35 @@ fn entity_hover_markdown(
 ) -> String {
     let description = description_paragraph(description);
     format!("{keyword} **{name}**{description}")
+}
+
+fn type_in_front_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_in_front: &TypeInFront,
+) -> Option<String> {
+    let entity = type_in_front.name.item.0;
+    let hover = entity_hover_markdown(
+        entity,
+        entity_keyword(db, client, entity).dereference()?,
+        entity_description(db, client, entity).dereference(),
+    );
+    let unwraps = match type_in_front.form.item.reference() {
+        TypeInFrontForm::Starred(_) => {
+            format!("`{entity}*` unwraps the `{entity}` of the fields in this selection set")
+        }
+        TypeInFrontForm::Names(names) => {
+            let names = every_item(names.0.reference());
+            let Some([name]) = names.as_deref() else {
+                return hover.wrap_some();
+            };
+            let name = name.item.0;
+            format!(
+                "`{entity}(*{name})` unwraps the `{entity}` of each field with `*{name}` in front"
+            )
+        }
+    };
+    format!("{hover}\n\n{unwraps}, and puts one `{entity}` around the selection set.").wrap_some()
 }
 
 fn generic_field_hover_markdown(
