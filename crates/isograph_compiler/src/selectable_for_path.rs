@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariantName};
 use indexmap::set::Slice;
-use iso_types::{IsoType, TypeParameterName, root_type};
+use iso_types::{
+    FieldType, IsoType, SelectableKey, TypeParameterName, field_key, field_key_on_record, root_type,
+};
 use isograph_parser::{
     ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode, MatchArmPath,
     MatchArmsPath, ParsedIsoLiteral, SelectableNameWrapperPath, SelectionBodyParent,
@@ -17,22 +19,22 @@ use crate::directive_set::Directive;
 use crate::entity_definition::declared_type;
 use crate::field_declaration::{declared_parent, field_declaration_diagnostic, selected_target};
 use crate::resolve_selection::{
-    SelectedField, SelectionDetails, bind_written_arguments, field_key, resolve_variant,
-    selected_field, selection_details, wildcard_payload,
+    SelectedField, SelectionDetails, bind_written_arguments, resolve_variant, selected_field,
+    selection_details, wildcard_payload,
 };
 use crate::type_parameter_for_path::{type_parameters_around_value, type_parameters_in_scope};
-use crate::validation::{ParentType, SelectableKey, no_target_message};
+use crate::validation::{ParentType, no_target_message};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, IsographDb, ParameterSource,
-    field_argument_definitions, field_parent, written_field_name,
+    field_argument_definitions, field_parent,
 };
 
 fn require_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    record: &FieldType,
     name: VariantName,
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     let parent = ParentType {
         type_: record,
         type_source: None,
@@ -45,9 +47,9 @@ fn require_payload<TProfile: CompilationProfile>(
 fn arm_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    record: &FieldType,
     arm: &MatchArmPath<'_>,
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     match arm.inner.pattern.item.reference() {
         ArmPattern::Variant(name) => require_payload(db, client, record, name.0),
         ArmPattern::Wildcard(_) => wildcard_payload().wrap_ok(),
@@ -59,14 +61,14 @@ fn arm_payload<TProfile: CompilationProfile>(
 pub fn selection_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    record: &FieldType,
     name: SelectableName,
 ) -> DiagnosticResult<SelectableKey> {
     if let Some(selected) = selected_field(db, client, record, name) {
         return selected.field.wrap_ok();
     }
-    let key = field_key(name, record);
-    if field_parent(db, client, key).is_ok() {
+    let key = field_key_on_record(name, record);
+    if matches!(record, FieldType::Opaque(_)) || field_parent(db, client, key).is_ok() {
         return field_declaration_diagnostic(key).wrap_err();
     }
     key.wrap_ok()
@@ -77,7 +79,7 @@ fn target_record<TProfile: CompilationProfile>(
     client: ClientId,
     selection: &SelectionPath<'_>,
     selected: SelectedField,
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     let selected = bind_written_arguments(
         db,
         client,
@@ -85,14 +87,12 @@ fn target_record<TProfile: CompilationProfile>(
         selected,
         selection.inner.type_arguments.as_ref(),
     );
-    selected_target(db, client, selected.reference()).ok_or_else(|| {
-        let field = written_field_name(db, client, selected.field);
-        Diagnostic::new(no_target_message(field.reference()), None)
-    })?
+    selected_target(db, client, selected.reference())
+        .ok_or_else(|| Diagnostic::new(no_target_message(db, client, selected.field), None))?
 }
 
 pub enum RecordStep<'a> {
-    Record(&'a IsoType),
+    Record(&'a FieldType),
     Field(SelectableKey),
     Variant((EntityName, VariantName)),
 }
@@ -101,7 +101,7 @@ pub fn item_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parent: &SelectionItemParent<'_>,
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     item_context_with(db, client, parent, &mut |_| {})
 }
 
@@ -113,7 +113,7 @@ pub fn item_context_with<TProfile: CompilationProfile>(
     client: ClientId,
     parent: &SelectionItemParent<'_>,
     visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     item_record(db, client, parent, &mut LiteralRecords::new(), visit)
 }
 
@@ -121,7 +121,7 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selection_set_path: &SelectionSetPath<'_>,
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     selection_set_record(
         db,
         client,
@@ -135,7 +135,7 @@ pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     arms: &MatchArmsPath<'_>,
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     selection_body_context_with(db, client, arms.parent.reference(), &mut |_| {})
 }
 
@@ -158,12 +158,12 @@ pub fn selection_body_context_with<TProfile: CompilationProfile>(
     client: ClientId,
     body: &SelectionBodyParent<'_>,
     visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     body_record(db, client, body, &mut LiteralRecords::new(), visit)
 }
 
 /// The key is the address of the set, which is unique while the parse is alive.
-pub struct LiteralRecords(HashMap<*const SelectionSet, DiagnosticResult<IsoType>>);
+pub struct LiteralRecords(HashMap<*const SelectionSet, DiagnosticResult<FieldType>>);
 
 impl LiteralRecords {
     fn new() -> Self {
@@ -175,7 +175,7 @@ impl LiteralRecords {
         db: &IsographDb<TProfile>,
         client: ClientId,
         parent: &SelectionItemParent<'_>,
-    ) -> DiagnosticResult<IsoType> {
+    ) -> DiagnosticResult<FieldType> {
         item_record(db, client, parent, self, &mut |_| {})
     }
 
@@ -184,7 +184,7 @@ impl LiteralRecords {
         db: &IsographDb<TProfile>,
         client: ClientId,
         body: &SelectionBodyParent<'_>,
-    ) -> DiagnosticResult<IsoType> {
+    ) -> DiagnosticResult<FieldType> {
         body_record(db, client, body, self, &mut |_| {})
     }
 
@@ -217,13 +217,13 @@ fn item_record<TProfile: CompilationProfile>(
     parent: &SelectionItemParent<'_>,
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     match parent.enclosing_item() {
         Ok(selection) => {
             let set = selection.parent.parent.reference();
             selection_set_record(db, client, set, records, visit)
         }
-        Err(_) => root_type().wrap_ok(),
+        Err(_) => FieldType::from(root_type()).wrap_ok(),
     }
 }
 
@@ -233,7 +233,7 @@ fn selection_set_record<TProfile: CompilationProfile>(
     set: &SelectionSetPath<'_>,
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     let key = std::ptr::from_ref(set.inner);
     if let Some(record) = records.0.get(key.reference()) {
         return record.clone();
@@ -249,10 +249,10 @@ fn new_selection_set_record<TProfile: CompilationProfile>(
     set: &SelectionSetPath<'_>,
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     let record = match set.parent.reference() {
         SelectionSetParent::SelectableDeclaration(declaration) => {
-            declared_parent(db, client, declaration.inner)?
+            declared_parent(db, client, declaration.inner)?.to()
         }
         SelectionSetParent::VariantSelection(selection) => {
             let parent = item_record(db, client, selection.parent.reference(), records, visit)?;
@@ -275,7 +275,7 @@ fn body_record<TProfile: CompilationProfile>(
     body: &SelectionBodyParent<'_>,
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     let record = match body {
         SelectionBodyParent::MatchArm(arm) => {
             let matched = arm.parent.parent.parent.reference();
@@ -288,8 +288,10 @@ fn body_record<TProfile: CompilationProfile>(
         SelectionBodyParent::Field(selection) => {
             let name = selection.inner.name.item.0.unchecked_conversion();
             let parent = item_record(db, client, selection.parent.reference(), records, visit)?;
-            let selected = selected_field(db, client, parent.reference(), name)
-                .ok_or_else(|| field_declaration_diagnostic(field_key(name, parent.reference())))?;
+            let selected =
+                selected_field(db, client, parent.reference(), name).ok_or_else(|| {
+                    field_declaration_diagnostic(field_key_on_record(name, parent.reference()))
+                })?;
             visit(RecordStep::Field(selected.field));
             target_record(db, client, selection, selected)?
         }
@@ -298,7 +300,7 @@ fn body_record<TProfile: CompilationProfile>(
     record.wrap_ok()
 }
 
-fn visit_variant(parent: &IsoType, name: VariantName, visit: &mut impl FnMut(RecordStep<'_>)) {
+fn visit_variant(parent: &FieldType, name: VariantName, visit: &mut impl FnMut(RecordStep<'_>)) {
     if let Some(entity) = parent.entity_name() {
         visit(RecordStep::Variant((entity, name)));
     }
@@ -357,13 +359,13 @@ pub(crate) fn argument_type<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     argument: &ArgumentPath<'_>,
-) -> Option<IsoType> {
+) -> Option<FieldType> {
     let selection = match argument.parent.parent.parent.reference() {
         ArgumentListParent::Selection(selection) => selection,
         ArgumentListParent::IsographFieldDirective(directive) => {
             let parameters = Directive::from_name(directive.inner.name.item.0)?.parameters();
             let parameter = parameters.into_iter().nth(argument_index(argument)?)?;
-            return parameter.type_.ok();
+            return parameter.type_.ok().map(FieldType::from);
         }
     };
     let (_, parameter, _) = parameter_for_argument(db, client, argument)?;

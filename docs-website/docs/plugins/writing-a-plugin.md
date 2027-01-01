@@ -431,7 +431,7 @@ fn flags_field<TProfile: CompilationProfile>(
         parent: root_type(),
         type_parameters: Vec::new(),
         parameters: Vec::new(),
-        target: entity_type("Flags").wrap_some(),
+        target: FieldType::from(entity_type("Flags")).wrap_some(),
         directive_set: SelectableDeclarationDirectiveSet::None,
         function: file.export("flags"),
     };
@@ -556,7 +556,7 @@ use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, Entity, EntityBody, Field,
-    FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex, PlanStep, Plugin,
+    FieldOwner, FieldType, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex, PlanStep, Plugin,
     PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct,
     WithFiles, file_contents, plugin_file, reached_plans, root_type,
 };
@@ -749,7 +749,7 @@ fn flags_field<TProfile: CompilationProfile>(
         parent: root_type(),
         type_parameters: Vec::new(),
         parameters: Vec::new(),
-        target: entity_type("Flags").wrap_some(),
+        target: FieldType::from(entity_type("Flags")).wrap_some(),
         directive_set: SelectableDeclarationDirectiveSet::None,
         function: file.export("flags"),
     };

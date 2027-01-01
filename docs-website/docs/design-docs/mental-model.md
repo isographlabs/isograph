@@ -223,15 +223,15 @@ struct AnonymousEntity {
 }
 ```
 
-The Rust types of the iso types in this document are those of `refactors/past/language/iso-types.md`: `NamedEntity`, `Shape`, `Payload` and `IsoType` in "Declarations" and "Types". A declaration as written is a node of the parser, `isograph_parser`: `EntityDeclaration` with its `EntityBody`, `SelectableDeclaration`, `TypeAnnotation` for a written type, `VariableDeclaration` for a parameter, and `NonConstantValue` for a value. A `TypeAnnotation` is what the literal writes, and an `IsoType` is the resolved type. An `EntityBody` is what a declaration writes, and a `Shape` is that body with each written type resolved. An entity declared with the keyword `entity` is an opaque entity, and its shape is `Shape::Opaque`. The iso call that declares it gives its type. If it has the directive `@provided`, the host language provides its type.
+The Rust types of the iso types in this document are those of `refactors/past/language/iso-types.md`: `NamedEntity`, `Shape`, `Payload` and `IsoType` in "Declarations" and "Types". A declaration as written is a node of the parser, `isograph_parser`: `EntityDeclaration` with its `EntityBody`, `SelectableDeclaration`, `TypeAnnotation` for a written type, `VariableDeclaration` for a parameter, and `NonConstantValue` for a value. A `TypeAnnotation` is what the literal writes, and an `IsoType` is the resolved type. The type after `to` of a field is written as a `TargetType` and resolved to a `FieldType`, because only this type can contain a `_`. An `EntityBody` is what a declaration writes, and a `Shape` is that body with each written type resolved. An entity declared with the keyword `entity` is an opaque entity, and its shape is `Shape::Opaque`. The iso call that declares it gives its type. If it has the directive `@provided`, the host language provides its type.
 
 A named entity has a name such as `User`, `Root`, `Cursor`, `String` or `Option`. The project declares some, `built_ins.iso` declares the built-in ones, and a compiler plugin can provide others. The built-in named entities are the opaque entities `String`, `Number`, `Boolean`, `Array<T>`, `Root` and `Unit`, the enums `Option<T>`, `Result<T>`, `Async<T>` and `Never`, and the struct `SourcePosition`. All of them have `@readonly`, so a declaration of one of their names without this directive is a later definition. If a file of the project declares such a name with `@readonly`, the order of the paths decides which definition is first. `Unit` has one value, and `Never` has none. The value checker assigns text to `String`, numbers to `Number`, booleans to `Boolean` and lists to `Array<T>` for the expected element type `T`. An application starts at `Root`: each `fn` literal loads a field of `Root`. The host determines how to represent the values of the built-in entities. In TypeScript the value of `Root` and the value of `Unit` are `null`.
 
 A named entity may take type parameters. A type is a named entity applied to type arguments, such as `Option<Cursor>` or `Array<Number>`, or a type parameter in scope. There is no null and no non-null wrapper: a value that may be absent has the type `Option<T>`, and a list has the type `Array<T>`.
 
-An anonymous entity is created by a selectable declaration with no `to` clause, for example `field Foo.Bar`. It has exactly one incoming selectable: the selectable that declaration defines. It has no name, so no other selectable can point at it.
+An anonymous entity is a `_` in the type of a selectable declaration, as in `field Foo.Bar to Async<Result<_>>`. A declaration with no `to` clause, for example `field Foo.Bar`, has the type `_`. Exactly one selectable defines the entity: the selectable of that declaration. It has no name, so no other declaration can point at it. Only the host language knows its type, which it takes from the function of the selectable.
 
-`defined_by` is that unique incoming selectable. The selectable itself belongs to the records whose type matches its parent.
+`defined_by` is that selectable. The selectable itself belongs to the records whose type matches its parent.
 
 A selectable declaration's parent is a type. The type may name an entity from an entity declaration or from a plugin (`field User.Avatar` where `User` is a type of a GraphQL schema).
 
@@ -281,7 +281,7 @@ struct Term {
 }
 ```
 
-Each literal defines a named entity. A selectable declaration can point at one with `to Friend` or `to Page<Number>`. Anonymous entities are not produced by an entity declaration; they are produced by a selectable declaration with no `to`.
+Each literal defines a named entity. A selectable declaration can point at one with `to Friend` or `to Page<Number>`. Anonymous entities are not produced by an entity declaration. They are produced by a selectable declaration with no `to` or with a `_` after `to`.
 
 The directive `@id` after the type of a key states that the key is the ID of the record. A struct has at most one key with `@id`. For an ID with several parts, the type of that key is a struct. The function of a field on the struct receives the ID as `self`. See “Arguments”.
 
@@ -312,14 +312,17 @@ struct Selectable {
     name: SelectableName,
     type_parameters: Vec<TypeParameterName>,
     parameters: Vec<Parameter>,
-    target: Target,
+    target: FieldType,
 }
 
-enum Target {
-    /// The type after `to`.
-    To(IsoType),
-    /// No `to`: the anonymous entity that the selectable defines.
-    Anonymous(AnonymousEntity),
+/// The type after `to`.
+enum FieldType {
+    /// `Friend` or `Async<Result<_>>`
+    Entity(EntityType<FieldType>),
+    Parameter(TypeParameterName),
+    /// `_`, and the type of a declaration with no `to`: the anonymous entity
+    /// that the selectable defines.
+    Opaque(AnonymousEntity),
 }
 ```
 
@@ -365,7 +368,7 @@ struct SelectableDeclaration {
     name: WithSpan<SelectableNameWrapper>,
     type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>,
     variable_definitions: Option<WithSpan<VariableDeclarationList>>,
-    target_type: Option<Result<WithSpan<TypeAnnotation>, ()>>,
+    target_type: Option<Result<WithSpan<TargetType>, ()>>,
     directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     selection_set: Option<WithSpan<SelectionSet>>,
 }
@@ -379,7 +382,7 @@ struct VariableDeclaration {
 
 A list of the parse holds a slot per item, and a slot that did not parse is an error of the parse; the readers of a declaration read the slots that parsed.
 
-If `target_type` is `None`, the declaration creates an anonymous entity and a selectable whose target is that entity. If it is `Some(Ok(type))`, the declaration creates a selectable whose target is that type. No new entity. It is `Some(Err(()))` if the text after `to` did not parse.
+If `target_type` is `None`, the declaration creates an anonymous entity and a selectable whose target is that entity. If it is `Some(Ok(type))`, the declaration creates a selectable whose target is that type, and one anonymous entity for each `_` in it. It is `Some(Err(()))` if the text after `to` did not parse.
 
 The selection set, when present, selects selectables of the parent. It is what the declaration reads. It does not declare selectables of the target.
 

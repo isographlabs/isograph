@@ -16,11 +16,11 @@ use prelude::Postfix;
 use serde::Deserialize;
 use span::Span;
 
+use crate::SelectableKey;
 use crate::host_language::{
     CompilationProfile, ExtractedIsoLiterals, HostLanguage, IncludeFile, IsoLiteral,
     IsoLiteralExtraction,
 };
-use crate::validation::SelectableKey;
 use crate::{
     Addition, ArtifactPath, ClientId, ConfigFile, ConfigText, Entity, EntityBody, Field,
     FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan,
@@ -194,7 +194,7 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
         parent: parent_type(parent),
         type_parameters: type_parameters.map(|name| name.intern().to()).collect(),
         parameters: parameters.collect(),
-        target: target.map(parent_type),
+        target: target.map(|target| parent_type(target).to()),
         directive_set,
         function: PluginFile::<TestHostLanguage>::named(name, String::new()).export(name),
     };

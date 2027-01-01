@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{Diagnostic, IsographDirectiveName};
+use iso_value_check::ArgumentDefinition;
 use isograph_parser::{
     IsographFieldDirectiveList, IsographFieldDirectiveListParent, IsographFieldDirectiveListPath,
 };
@@ -91,11 +92,13 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
                 LiteralSpan(directive.location),
             ));
         }
+        let parameters = accepted.parameters().into_iter();
+        let parameters = parameters.map(ArgumentDefinition::from);
         check_arguments(
             db,
             client,
             Callee::Directive(name),
-            accepted.parameters().as_slice(),
+            parameters.collect::<Vec<_>>().as_slice(),
             directive.item.name.location,
             directive.item.arguments.as_ref(),
             report,
@@ -105,6 +108,7 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
+    use iso_value_check::ArgumentDefinition;
     use isograph_parser::{IsoLiteralItem, parse_iso_literal};
     use prelude::Postfix;
 
@@ -294,7 +298,12 @@ mod tests {
                 db.reference(),
                 CLIENT,
                 Callee::Directive(directive.item.name.item.0),
-                parameters.as_slice(),
+                parameters
+                    .iter()
+                    .cloned()
+                    .map(ArgumentDefinition::from)
+                    .collect::<Vec<_>>()
+                    .as_slice(),
                 directive.item.name.location,
                 directive.item.arguments.as_ref(),
                 &mut |error| {

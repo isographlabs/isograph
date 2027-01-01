@@ -16,12 +16,13 @@ use swc_ecma_ast::{
     Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport, NewExpr, Null, Number,
     ObjectLit, Param, ParenExpr, Pat, Prop, PropName, PropOrSpread, RestPat, SimpleAssignTarget,
     Stmt, Str, ThrowStmt, TplElement, TsAsExpr, TsConditionalType, TsEntityName,
-    TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType, TsIntersectionType,
-    TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType, TsPropertySignature,
-    TsQualifiedName, TsTplLitType, TsTupleElement, TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn,
-    TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl,
-    TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType,
-    TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind, VarDeclarator,
+    TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType, TsInferType,
+    TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType,
+    TsPropertySignature, TsQualifiedName, TsTplLitType, TsTupleElement, TsTupleType, TsType,
+    TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp,
+    TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr,
+    TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind,
+    VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter, Node};
@@ -253,10 +254,12 @@ fn type_operand(ty: &TypeScriptType, minimum: TypePrecedence) -> Box<TsType> {
         TypeScriptType::Intersection(_) => TypePrecedence::Intersection,
         TypeScriptType::Tuple(_)
         | TypeScriptType::UnlabelledTuple(_)
-        | TypeScriptType::TypeofQuery(_) => TypePrecedence::TypeOperator,
+        | TypeScriptType::TypeofQuery(_)
+        | TypeScriptType::Infer(_) => TypePrecedence::TypeOperator,
         TypeScriptType::Keyword(_)
         | TypeScriptType::Reference(_)
         | TypeScriptType::StringLiteral(_)
+        | TypeScriptType::NumberLiteral(_)
         | TypeScriptType::TemplateLiteral(_)
         | TypeScriptType::Object(_)
         | TypeScriptType::IndexedAccess(_) => TypePrecedence::Postfix,
@@ -278,6 +281,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         TypeScriptType::Keyword(keyword) => TsType::TsKeywordType(TsKeywordType {
             span: DUMMY_SP,
             kind: match keyword {
+                TypeScriptKeyword::Any => TsKeywordTypeKind::TsAnyKeyword,
                 TypeScriptKeyword::Number => TsKeywordTypeKind::TsNumberKeyword,
                 TypeScriptKeyword::Boolean => TsKeywordTypeKind::TsBooleanKeyword,
                 TypeScriptKeyword::String => TsKeywordTypeKind::TsStringKeyword,
@@ -295,6 +299,14 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         TypeScriptType::StringLiteral(text) => TsType::TsLitType(TsLitType {
             span: DUMMY_SP,
             lit: TsLit::Str(string(text.as_str())),
+        }),
+        TypeScriptType::NumberLiteral(value) => TsType::TsLitType(TsLitType {
+            span: DUMMY_SP,
+            lit: TsLit::Number(number(value.dereference())),
+        }),
+        TypeScriptType::Infer(name) => TsType::TsInferType(TsInferType {
+            span: DUMMY_SP,
+            type_param: type_param(name.dereference(), None),
         }),
         TypeScriptType::TemplateLiteral(raw) => TsType::TsLitType(TsLitType {
             span: DUMMY_SP,
@@ -385,11 +397,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
             span: DUMMY_SP,
             readonly: false,
             obj_type: type_operand(access.object.reference(), TypePrecedence::Postfix),
-            index_type: TsType::TsLitType(TsLitType {
-                span: DUMMY_SP,
-                lit: TsLit::Number(number(access.index)),
-            })
-            .boxed(),
+            index_type: ts_type(access.index.reference()),
         }),
         TypeScriptType::Tuple(members) => TsType::TsTypeOperator(TsTypeOperator {
             span: DUMMY_SP,
@@ -597,19 +605,23 @@ fn type_param_decl(params: &[TypeParam]) -> Option<Box<TsTypeParamDecl>> {
         span: DUMMY_SP,
         params: params
             .iter()
-            .map(|param| TsTypeParam {
-                span: DUMMY_SP,
-                name: ident(param.name),
-                is_in: false,
-                is_out: false,
-                is_const: false,
-                constraint: param.constraint.as_ref().map(ts_type),
-                default: None,
-            })
+            .map(|param| type_param(param.name, param.constraint.as_ref()))
             .collect(),
     }
     .boxed()
     .wrap_some()
+}
+
+fn type_param(name: Identifier, constraint: Option<&TypeScriptType>) -> TsTypeParam {
+    TsTypeParam {
+        span: DUMMY_SP,
+        name: ident(name),
+        is_in: false,
+        is_out: false,
+        is_const: false,
+        constraint: constraint.map(ts_type),
+        default: None,
+    }
 }
 
 fn throwing_function(function: &ThrowingFunction) -> ModuleItem {

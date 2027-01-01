@@ -5,7 +5,7 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName, VariantName,
 };
 use intern::string_key::Intern;
-use iso_types::{EntityType, IsoType};
+use iso_types::{EntityType, FieldType, IsoType, field_key};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
     SelectableDeclaration, VariantDeclaration, canonical_entity_name, canonical_type,
@@ -15,6 +15,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::Span;
 
+use crate::SelectableKey;
 use crate::declaration::{resolve_wrapper, unknown_entity_message};
 use crate::declaration_index::{
     declaration_index, definitions_of_entity, field_names, field_names_in_literals, field_owners,
@@ -30,13 +31,12 @@ use crate::plugin::{
     plugin_names,
 };
 use crate::resolve_selection::{
-    SelectedField, definitions_of_field, field_key, first_field_parents, selected_field,
+    SelectedField, definitions_of_field, first_field_parents, selected_field,
 };
 use crate::selectable_definition::{
     SelectableDefinitionId, SelectableFunction, field_description, field_function, field_type,
     selectable_kind,
 };
-use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LiteralId, iso_literal,
     iso_literal_start, parsed_iso_literal,
@@ -206,7 +206,7 @@ fn variants(
 fn variant_on_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &EntityType,
+    record: &EntityType<FieldType>,
     variant: &VariantCandidate,
 ) -> CompletionCandidate<VariantName> {
     let candidate = variant.candidate.reference();
@@ -224,7 +224,7 @@ fn variant_on_record<TProfile: CompilationProfile>(
 pub fn variant_signature<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &EntityType,
+    record: &EntityType<FieldType>,
     name: VariantName,
 ) -> Option<(String, Option<String>, Option<DescriptionValue>)> {
     let variant = variant_candidate(db, client, record.name(), name).as_ref()?;
@@ -402,7 +402,7 @@ pub struct VariantCandidate {
 pub fn variants_for_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &EntityType,
+    record: &EntityType<FieldType>,
 ) -> Vec<CompletionCandidate<VariantName>> {
     variants_for_entity(db, client, record.name())
         .iter()
@@ -413,10 +413,11 @@ pub fn variants_for_record<TProfile: CompilationProfile>(
 pub(crate) fn fields_of_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    record: &FieldType,
 ) -> impl Iterator<Item = SelectedField> {
-    [record.to(), FieldOwner::EveryType]
+    FieldOwner::of_record(record)
         .into_iter()
+        .chain([FieldOwner::EveryType])
         .flat_map(|owner| field_names(db, client, owner))
         .copied()
         .collect::<BTreeSet<_>>()
@@ -428,20 +429,20 @@ pub(crate) fn fields_of_record<TProfile: CompilationProfile>(
 pub fn selectables_for_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: IsoType,
+    record: FieldType,
 ) -> Vec<CompletionCandidate> {
     fields_of_record(db, client, record.reference())
         .filter_map(|selected| {
             let description = field_description(db, client, selected.field);
-            let declared = || field_type(db, client, selected.field).clone()?.ok();
-            let detail = selected_type(db, client, selected.reference())
-                .and_then(Result::ok)
-                .or_else(declared)
-                .map(|ty| ty.to_string())
-                .or_else(|| {
-                    let kind = selectable_kind(db, client, selected.field).as_ref().ok()?;
-                    kind.target_entity().map(|name| name.to_string())
-                });
+            let kind = selectable_kind(db, client, selected.field).as_ref().ok()?;
+            let detail = match kind {
+                SelectableKind::Opaque => None,
+                SelectableKind::To(target) => selected_type(db, client, selected.reference())
+                    .or_else(|_| field_type(db, client, selected.field).clone())
+                    .map(|ty| ty.to_string())
+                    .ok()
+                    .or_else(|| target.map(|name| name.to_string())),
+            };
             CompletionCandidate {
                 name: selected.field.selectable,
                 description: description.as_ref().ok()?.dereference(),
@@ -525,7 +526,6 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
-    use indexmap::set::Slice;
     use intern::string_key::Intern;
     use iso_types::EntityType;
     use pico_macros::memo;
@@ -844,7 +844,7 @@ mod tests {
         name: EntityName,
     ) -> bool {
         PAYLOAD_READS.fetch_add(1, Ordering::SeqCst);
-        let record = EntityType::declared(name, Slice::new());
+        let record = EntityType::new(name, Vec::new());
         variant_payload(db, client, record.reference(), "Guest".intern().to()).is_ok()
     }
 

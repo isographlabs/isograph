@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
 use intern::Lookup;
+use iso_types::IsoType;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
     NestedSelectionSet, ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
@@ -14,7 +15,6 @@ use prelude::{ErrClone, Postfix};
 use crate::generated_names::{FieldArtifact, GeneratedModule, PROPERTY_KEY, RECORD, RETURN_TYPE};
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{ImportedName, LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
-use crate::iso_type_alias::typescript_entity_type;
 use crate::loadable::loadable_function_type;
 use crate::module::{
     Member, MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
@@ -100,7 +100,9 @@ fn self_type<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<TypeScriptType> {
     let owner = TypeOwner::Field(field);
     match field_self(db, client, field)? {
-        FieldSelf::Record(record) => typescript_entity_type(record, owner, imports)?,
+        FieldSelf::Record(record) => {
+            imports.iso_type(owner, IsoType::Entity(record.clone()).reference())?
+        }
         FieldSelf::UnknownRecord => TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
         FieldSelf::Id(id) => {
             let id_type = record_id_type(db, client, id)?;

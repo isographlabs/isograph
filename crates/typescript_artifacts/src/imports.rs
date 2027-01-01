@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
 use intern::Lookup;
 use iso_calls::LoadableHash;
-use iso_types::{IsoType, TypeParameterName};
+use iso_types::{FieldType, OpaqueType, TypeParameterName};
 use isograph_compiler::{
     ClientId, CompilationProfile, ExportOfPlugin, FieldOwner, HostLanguage, IsographDb,
     SelectableFunction, SelectableKey, field_function, field_type_parameters, opaque_entity_export,
@@ -12,12 +12,12 @@ use isograph_compiler::{
 use prelude::{ErrClone, Postfix};
 
 use crate::generated_names::{
-    DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, PROPERTY_KEY,
+    DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, PARAMETERS, PROPERTY_KEY,
     PluginModule, READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, constructed_field_name,
-    entity_alias, field_type_name, loadable_import_name, read_name, resolver_alias,
+    entity_alias, field_type_name, loadable_import_name, opaque_name, read_name, resolver_alias,
 };
 use crate::identifier::{Identifier, IdentifierError, PropertyName};
-use crate::iso_type_alias::typescript_entity_type;
+use crate::iso_type_alias::typescript_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
@@ -46,6 +46,9 @@ pub(crate) enum LocalName {
     FieldType((SelectableKey, FieldArtifact)),
     ConstructedField(SelectableKey),
     Read(SelectableKey),
+    Opaque((SelectableKey, usize)),
+    InferredType(usize),
+    UnusedInferredType(usize),
     RecordPlan(usize),
     GetRecordPlan(usize),
 }
@@ -69,6 +72,7 @@ pub(crate) enum ImportedName {
     IsoTypeAlias(EntityName),
     FieldType((SelectableKey, FieldArtifact)),
     Read(SelectableKey),
+    Opaque((SelectableKey, usize)),
     Loadable(LoadableHash),
 }
 
@@ -132,6 +136,13 @@ impl LocalName {
             Self::Read(key) | Self::Import(ImportedName::Read(key)) => {
                 Identifier::try_from(read_name(key))
             }
+            Self::Opaque((key, index)) | Self::Import(ImportedName::Opaque((key, index))) => {
+                Identifier::try_from(opaque_name(key, index))
+            }
+            Self::InferredType(0) => "TOpaque".parse::<Identifier>(),
+            Self::InferredType(index) => Identifier::try_from(format!("TOpaque{index}")),
+            Self::UnusedInferredType(0) => "_TOpaque".parse::<Identifier>(),
+            Self::UnusedInferredType(index) => Identifier::try_from(format!("_TOpaque{index}")),
             Self::ConstructedField(key) => Identifier::try_from(constructed_field_name(key)),
             Self::Import(ImportedName::RuntimeType(name)) => {
                 name.to::<&str>().parse::<Identifier>()
@@ -161,7 +172,9 @@ fn type_identifier(name: &str) -> Result<Identifier, IdentifierError> {
     match name {
         "any" | "unknown" | "never" | "number" | "bigint" | "boolean" | "string" | "symbol"
         | "object" | "undefined" | "infer" | "keyof" | "readonly" | "unique" | READONLY_ARRAY
-        | RECORD | PROPERTY_KEY | RETURN_TYPE => Identifier::try_from(format!("${name}")),
+        | RECORD | PROPERTY_KEY | RETURN_TYPE | PARAMETERS => {
+            Identifier::try_from(format!("${name}"))
+        }
         _ => Identifier::escape_reserved(name).map_err(IdentifierError::from),
     }
 }
@@ -208,7 +221,9 @@ impl ModuleImports {
                     ImportedName::EntityType(entity) | ImportedName::IsoTypeAlias(entity),
                 ) => entity,
                 LocalName::Import(
-                    ImportedName::Read(field) | ImportedName::FieldType((field, _)),
+                    ImportedName::Read(field)
+                    | ImportedName::FieldType((field, _))
+                    | ImportedName::Opaque((field, _)),
                 ) => match field.entity() {
                     FieldOwner::Entity(entity) => entity,
                     FieldOwner::EveryType => return None,
@@ -292,20 +307,21 @@ impl ModuleImports {
     pub(crate) fn iso_type(
         &mut self,
         owner: TypeOwner,
-        target: &IsoType,
+        target: &(impl Clone + Into<FieldType>),
     ) -> Result<TypeScriptType, IdentifierError> {
-        match target {
-            IsoType::Parameter(name) => self
-                .identifier(LocalName::TypeParameter((owner, name.dereference())))
-                .map(TypeScriptType::reference),
-            IsoType::Entity(entity) => typescript_entity_type(entity, owner, self),
-        }
+        let target: FieldType = target.clone().to();
+        let mut opaque = |opaque: &OpaqueType, imports: &mut Self| {
+            let name = ImportedName::Opaque((opaque.field(), opaque.index()));
+            let args = imports.type_arguments(owner, opaque.arguments())?;
+            TypeScriptType::generic(imports.identifier(LocalName::Import(name))?, args).wrap_ok()
+        };
+        typescript_type(target.reference(), owner, &mut opaque, self)
     }
 
     pub(crate) fn type_arguments(
         &mut self,
         owner: TypeOwner,
-        args: &[IsoType],
+        args: &[FieldType],
     ) -> Result<Vec<TypeScriptType>, IdentifierError> {
         args.iter().map(|arg| self.iso_type(owner, arg)).collect()
     }
@@ -561,6 +577,10 @@ where
         ImportedName::Read(key) => named_type(
             artifact(key, FieldArtifact::OutputType),
             ImportSpecifier::renamed(read_name(key).as_str(), local),
+        ),
+        ImportedName::Opaque((key, index)) => named_type(
+            artifact(key, FieldArtifact::OutputType),
+            ImportSpecifier::renamed(opaque_name(key, index).as_str(), local),
         ),
         ImportedName::Loadable(key) => ImportedBinding {
             from: relative_module(importer, GeneratedModule::Loadables(key)),

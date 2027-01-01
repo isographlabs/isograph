@@ -1,0 +1,3 @@
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"opaque type **_**\n\nIsograph does not act on a value of this type. TypeScript takes its type from the function of `Root.loaded`."},"range":{"end":{"character":56,"line":1},"start":{"character":55,"line":1}}}}
+{"id":2,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **Root.plain**"},"range":{"end":{"character":47,"line":2},"start":{"character":46,"line":2}}}}
+{"id":3,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **Root.loaded**: **Result<_>**"},"range":{"end":{"character":54,"line":2},"start":{"character":53,"line":2}}}}

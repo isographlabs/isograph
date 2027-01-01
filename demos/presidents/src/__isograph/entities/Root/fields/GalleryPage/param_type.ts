@@ -1,4 +1,5 @@
 import type { ReadonlyCell } from '@isograph/runtime';
+import type { President__BiographySection__output_type } from '../../../../entities/President/fields/BiographySection/output_type';
 import type { President__RevealFunFact__output_type } from '../../../../entities/President/fields/RevealFunFact/output_type';
 import type { President__ZoomablePortrait__output_type } from '../../../../entities/President/fields/ZoomablePortrait/output_type';
 import type { President__tabTitle__output_type } from '../../../../entities/President/fields/tabTitle/output_type';
@@ -53,6 +54,9 @@ type Type5__Term = {
               readonly value: Type2 | {
                 readonly kind: 'Result.Ok';
                 readonly value: {
+                  /** The section shows the panel as soon as its code is there. */
+                  readonly BiographySection:
+                    President__BiographySection__output_type;
                   /** Both requests start at the click. */
                   readonly RevealFunFact: President__RevealFunFact__output_type;
                   /** The controls magnify the portrait without enlarging its frame. */

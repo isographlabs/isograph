@@ -3,11 +3,13 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{ARRAY, EntityName, EntityType, IsoType, TypeParameterName, match_parent};
+use iso_types::{
+    ARRAY, EntityName, EntityType, FieldType, IsoType, TypeParameterName, field_key, match_parent,
+};
 use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
-use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
+use isograph_parser::{EntityNameWrapper, Selection, TypeAnnotation, TypeArgumentList};
 use pico_macros::memo;
-use prelude::{ErrClone, Postfix};
+use prelude::Postfix;
 use span::WithSpan;
 
 use crate::declaration::{
@@ -19,14 +21,14 @@ use crate::entity_definition::{
 };
 use crate::field_declaration::{selected_target, selected_type};
 use crate::plugin::{check_plugin_field, plugin_config_has_error};
-use crate::schema::selectable_name_locations;
+use crate::schema::{SelectableKind, selectable_name_locations};
 use crate::selectable_definition::{
     SelectableDefinitionId, every_field_type_parameter_parsed, field_parents,
-    parent_type_parameters,
+    parent_type_parameters, selectable_kind,
 };
 use crate::validation::{
     EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
-    field_to_create, selections_in_other_fields,
+    field_to_create, opaque_record_message, selections_in_other_fields,
 };
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, EntityKeyword,
@@ -34,21 +36,23 @@ use crate::{
     field_argument_definitions, field_parent, field_type_parameters,
 };
 
-pub(crate) use crate::field_key::field_key;
-
 /// The name of a declared type parameter starts with an uppercase letter, so no
 /// declaration has this name.
 fn wildcard_payload_parameter() -> TypeParameterName {
     "_".intern().to()
 }
 
-fn entity_type(parent: ParentType<'_>, selection: EnumSelection) -> Result<&EntityType, String> {
+fn entity_type(
+    parent: ParentType<'_>,
+    selection: EnumSelection,
+) -> Result<&EntityType<FieldType>, String> {
     let found = match parent.type_ {
-        IsoType::Entity(entity) => return entity.wrap_ok(),
-        IsoType::Parameter(name) if name.dereference() == wildcard_payload_parameter() => {
+        FieldType::Entity(entity) => return entity.wrap_ok(),
+        FieldType::Parameter(name) if name.dereference() == wildcard_payload_parameter() => {
             NonEnumType::WildcardPayload
         }
-        IsoType::Parameter(name) => NonEnumType::Parameter(name.dereference()),
+        FieldType::Parameter(name) => NonEnumType::Parameter(name.dereference()),
+        FieldType::Opaque(_) => return opaque_record_message(parent.type_source).wrap_err(),
     };
     expected_enum_message(parent, found.reference(), selection).wrap_err()
 }
@@ -59,7 +63,7 @@ fn enum_type<'a, TProfile: CompilationProfile>(
     parent: ParentType<'a>,
     selection: EnumSelection,
     report: &mut impl FnMut(String),
-) -> Option<&'a EntityType> {
+) -> Option<&'a EntityType<FieldType>> {
     let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
     let name = record.name();
     let non_enum = match entity_keyword(db, client, name).dereference()? {
@@ -94,9 +98,9 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     }
 }
 
-pub(crate) fn wildcard_payload() -> IsoType {
+pub(crate) fn wildcard_payload() -> FieldType {
     // A field's type arguments cannot name the payload of any wildcard.
-    IsoType::Parameter(wildcard_payload_parameter())
+    FieldType::Parameter(wildcard_payload_parameter())
 }
 
 pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
@@ -105,7 +109,7 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     variant: VariantName,
     report: &mut impl FnMut(String),
-) -> Option<(EntityName, IsoType)> {
+) -> Option<(EntityName, FieldType)> {
     let selection = EnumSelection::Variant(variant);
     let record = enum_type(db, client, parent, selection, report)?;
     if declared_variant(db, client, record.name(), variant)
@@ -123,12 +127,16 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SelectedField {
     pub field: SelectableKey,
-    pub bindings: BTreeMap<TypeParameterName, IsoType>,
+    pub bindings: BTreeMap<TypeParameterName, FieldType>,
 }
 
 impl SelectedField {
-    pub(crate) fn substitute(&self, ty: &DiagnosticResult<IsoType>) -> DiagnosticResult<IsoType> {
-        ty.clone_err()?
+    pub(crate) fn substitute<TType: Clone + Into<FieldType>>(
+        &self,
+        ty: &DiagnosticResult<TType>,
+    ) -> DiagnosticResult<FieldType> {
+        ty.clone()?
+            .into()
             .substitute(self.bindings.reference())
             .ok_or_else(invalid_type)
     }
@@ -139,10 +147,11 @@ impl SelectedField {
 pub(crate) fn selected_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    record: &FieldType,
     name: SelectableName,
 ) -> Option<SelectedField> {
-    first_field_parents(db, client, record.to(), name).find_map(|parent| {
+    let owner = FieldOwner::of_record(record)?;
+    first_field_parents(db, client, owner, name).find_map(|parent| {
         SelectedField {
             field: field_key(name, parent),
             bindings: match_parent(parent, record)?,
@@ -329,13 +338,17 @@ pub(crate) fn record_type<TProfile: CompilationProfile>(
 fn unmatched<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    parent: ParentType<'_>,
     field: SelectableName,
 ) -> Option<String> {
-    if let Err(message) = check_plugin_field(db, client, record.to(), field) {
+    let record = parent.type_;
+    let Some(owner) = FieldOwner::of_record(record) else {
+        return opaque_record_message(parent.type_source).wrap_some();
+    };
+    if let Err(message) = check_plugin_field(db, client, owner, field) {
         return message;
     }
-    let incomplete = field_parents(db, client, record.to(), field)
+    let incomplete = field_parents(db, client, owner, field)
         .iter()
         .any(|parent| {
             parent
@@ -357,7 +370,8 @@ fn unmatched<TProfile: CompilationProfile>(
     format!("Field `{record}.{field}` is not defined.").wrap_some()
 }
 
-pub(crate) type TypeArguments = Result<WithSpan<Box<TypeArgumentList>>, ()>;
+pub(crate) type TypeArguments<TName = EntityNameWrapper> =
+    Result<WithSpan<Box<TypeArgumentList<TName>>>, ()>;
 
 fn written_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -398,7 +412,7 @@ pub(crate) fn bind_written_arguments<TProfile: CompilationProfile>(
             if let Ok(item) = slot.item.as_ref()
                 && let Ok(argument) = record_type(db, client, scope, item.item.reference())
             {
-                selected.bindings.insert(name.dereference(), argument);
+                selected.bindings.insert(name.dereference(), argument.to());
             }
         });
     }
@@ -406,7 +420,7 @@ pub(crate) fn bind_written_arguments<TProfile: CompilationProfile>(
 }
 
 struct Instantiation {
-    type_arguments: Vec<IsoType>,
+    type_arguments: Vec<FieldType>,
     selected: SelectedField,
 }
 
@@ -443,7 +457,8 @@ fn instantiate<TProfile: CompilationProfile>(
         .iter()
         .map(|name| bindings.get(name).cloned())
         .collect::<Option<Vec<_>>>()?;
-    bindings.extend(own_parameters.iter().copied().zip(own.iter().cloned()));
+    let own = own.into_iter().map(FieldType::from);
+    bindings.extend(own_parameters.iter().copied().zip(own.clone()));
     type_arguments.extend(own);
     Instantiation {
         type_arguments,
@@ -453,8 +468,9 @@ fn instantiate<TProfile: CompilationProfile>(
 }
 
 pub struct SelectionDetails {
-    pub type_arguments: Vec<IsoType>,
-    pub type_: Option<IsoType>,
+    pub type_arguments: Vec<FieldType>,
+    /// `None` also for a field whose declared type is `_`.
+    pub type_: Option<FieldType>,
 }
 
 pub(crate) fn selection_details<TProfile: CompilationProfile>(
@@ -467,7 +483,12 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
     let own = written_arguments(db, client, scope, type_arguments, &mut |_| {})?;
     let applied = instantiate(db, client, selected, type_arguments, own, &mut |_| {})?;
     SelectionDetails {
-        type_: selected_type(db, client, applied.selected.reference()).and_then(Result::ok),
+        type_: match selectable_kind(db, client, applied.selected.field) {
+            Ok(SelectableKind::To(_)) => {
+                selected_type(db, client, applied.selected.reference()).ok()
+            }
+            Ok(SelectableKind::Opaque) | Err(_) => None,
+        },
         type_arguments: applied.type_arguments,
     }
     .wrap_some()
@@ -476,14 +497,15 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
 fn resolve_on_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    parent: ParentType<'_>,
     name: WithSpan<SelectableName>,
     replaceable: Option<ReplaceableSelection<'_>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<SelectedField> {
+    let record = parent.type_;
     let selected = selected_field(db, client, record, name.item);
     if selected.is_none()
-        && let Some(message) = unmatched(db, client, record, name.item)
+        && let Some(message) = unmatched(db, client, parent, name.item)
     {
         report(Diagnostic {
             code_actions: replaceable
@@ -503,19 +525,19 @@ fn resolve_on_record<TProfile: CompilationProfile>(
 }
 
 pub(crate) struct ResolvedSelection {
-    pub type_arguments: Vec<IsoType>,
+    pub type_arguments: Vec<FieldType>,
     /// The parameters whose position is known.
-    pub parameters: Vec<ArgumentDefinition>,
-    pub record: DiagnosticResult<Option<IsoType>>,
+    pub parameters: Vec<ArgumentDefinition<FieldType>>,
+    pub record: DiagnosticResult<Option<FieldType>>,
 }
 
-/// `None` when `record` has no such field. The resolved selection is `None`
+/// `None` when `parent` has no such field. The resolved selection is `None`
 /// when the type arguments or the type parameters of the field have an error.
 pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: &Slice<TypeParameterName>,
-    record: &IsoType,
+    parent: ParentType<'_>,
     selection: &Selection,
     replaceable: Option<ReplaceableSelection<'_>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
@@ -523,7 +545,7 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     let written = selection.type_arguments.as_ref();
     let own = written_arguments(db, client, scope, written, report);
     let name = selection.name.map(|name| name.0.unchecked_conversion());
-    let selected = resolve_on_record(db, client, record, name, replaceable, report)?;
+    let selected = resolve_on_record(db, client, parent, name, replaceable, report)?;
     let field = selected.field;
     let applied = own.and_then(|own| {
         instantiate(db, client, selected, written, own, &mut |message| {
@@ -564,12 +586,13 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use common_lang_types::SelectableName;
-    use iso_types::root_type;
+    use iso_types::{FieldType, root_type};
     use pico_macros::memo;
     use prelude::Postfix;
 
     use super::{overlapping_definitions, selected_field, unmatched};
     use crate::test_profile::{CLIENT, db_with, key, source_path};
+    use crate::validation::ParentType;
     use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, field_parent};
 
     static MOVES: AtomicUsize = AtomicUsize::new(0);
@@ -581,7 +604,8 @@ mod tests {
         name: SelectableName,
     ) -> Option<SelectableKey> {
         MOVES.fetch_add(1, Ordering::SeqCst);
-        selected_field(db, client, root_type().reference(), name).map(|selected| selected.field)
+        let root = FieldType::from(root_type());
+        selected_field(db, client, root.reference(), name).map(|selected| selected.field)
     }
 
     #[test]
@@ -609,7 +633,8 @@ mod tests {
         let definitions = field_parent(db, client, key)
             .iter()
             .flat_map(|parent| overlapping_definitions(db, client, parent, key.selectable));
-        let selected = selected_field(db, client, root_type().reference(), key.selectable);
+        let root = FieldType::from(root_type());
+        let selected = selected_field(db, client, root.reference(), key.selectable);
         selected.iter().count() + definitions.count()
     }
 
@@ -635,7 +660,12 @@ mod tests {
         name: SelectableName,
     ) -> Option<String> {
         MISSES.fetch_add(1, Ordering::SeqCst);
-        unmatched(db, client, root_type().reference(), name)
+        let root = FieldType::from(root_type());
+        let root = ParentType {
+            type_: root.reference(),
+            type_source: None,
+        };
+        unmatched(db, client, root, name)
     }
 
     #[test]

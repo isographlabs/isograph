@@ -62,7 +62,7 @@ use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, Entity, EntityBody, Field,
-    FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex, PlanStep, Plugin,
+    FieldOwner, FieldType, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex, PlanStep, Plugin,
     PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct,
     WithFiles, file_contents, plugin_file, reached_plans, root_type,
 };
@@ -255,7 +255,7 @@ fn flags_field<TProfile: CompilationProfile>(
         parent: root_type(),
         type_parameters: Vec::new(),
         parameters: Vec::new(),
-        target: entity_type("Flags").wrap_some(),
+        target: FieldType::from(entity_type("Flags")).wrap_some(),
         directive_set: SelectableDeclarationDirectiveSet::None,
         function: file.export("flags"),
     };
@@ -533,7 +533,7 @@ A plugin imports from these crates:
 
 - `isograph_compiler` has the trait `Plugin`, the types of its values, the plans and the functions that read the project.
 - `common_lang_types` has the names, such as `EntityName`, and `Diagnostic`, `DiagnosticResult`, `Location`, `TextSource`, `FileSpan`, `DefinitionLocation` and `RelativePathToSourceFile`.
-- `iso_types` has `EntityType`, `option_type`, `unit_type` and the names of the built-in types.
+- `iso_types` has `EntityType`, `OpaqueType`, `option_type`, `unit_type` and the names of the built-in types.
 - `typescript_artifacts` has `TypeScriptArtifact`, the content of a generated file.
 - `isograph_extract_typescript` has `TypeScriptHostLanguage`.
 - `intern` has the traits `Intern` and `Lookup`, which convert between a text and a name.
@@ -1222,18 +1222,26 @@ The compiler doesn't check that iso accepts the names of a plugin. If a name is 
 ### `IsoType`
 
 ```rust
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, strum::Display)]
+/// A type everywhere except after `to`, such as the type of a parameter or of a
+/// member.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, derive_more::From, strum::Display)]
 pub enum IsoType {
+    /// An entity with its type arguments, such as `Option<User>`.
     #[strum(transparent)]
     Entity(EntityType),
+    /// A type parameter in scope, such as `T`.
     #[strum(transparent)]
     Parameter(TypeParameterName),
 }
 
-impl EntityType {
-    pub fn new(name: EntityName, arguments: Vec<IsoType>) -> Self;
+pub struct EntityType<TArgument = IsoType> {
+    // private
+}
+
+impl<TArgument> EntityType<TArgument> {
+    pub fn new(name: EntityName, arguments: Vec<TArgument>) -> Self;
     pub fn name(&self) -> EntityName;
-    pub fn arguments(&self) -> &[IsoType];
+    pub fn arguments(&self) -> &[TArgument];
 }
 ```
 
@@ -1244,6 +1252,49 @@ For built-in types, `isograph_compiler` exports `root_type()` and `string_type()
 ```rust
 let boolean = IsoType::Entity(EntityType::new(BOOLEAN.intern().to(), Vec::new()));
 let list = IsoType::Entity(EntityType::new(*ARRAY, boolean.wrap_vec()));
+```
+
+### `FieldType`
+
+```rust
+/// The type after `to` of a field. It is also the type of a selection, because
+/// the type arguments of the record can contain a `_`. `FieldType::from` takes
+/// an `IsoType`. In a `FieldType<()>`, a `_` is `FieldType::Opaque(())`, and
+/// the compiler finds out which `_` of which field it is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, derive_more::From, strum::Display)]
+pub enum FieldType<TOpaque = OpaqueType> {
+    /// An entity with its type arguments, such as `Option<User>` or
+    /// `Option<_>`.
+    #[strum(transparent)]
+    #[from]
+    Entity(EntityType<FieldType<TOpaque>>),
+    /// A type parameter in scope, such as `T`.
+    #[strum(transparent)]
+    #[from]
+    Parameter(TypeParameterName),
+    /// `_`, a part whose type only TypeScript knows.
+    #[strum(to_string = "_")]
+    Opaque(TOpaque),
+}
+
+/// One `_` in the type of one field. Its type is known to TypeScript, from the
+/// function of that field.
+pub struct OpaqueType {
+    // private
+}
+
+impl OpaqueType {
+    pub fn field(&self) -> SelectableKey;
+    pub fn index(&self) -> usize;
+    pub fn arguments(&self) -> &[FieldType];
+}
+```
+
+`Field::target` is an `Option<FieldType<()>>`, and `field_type` returns a `FieldType`, in which each `_` has its `OpaqueType`. This is the `target` of a field `field Root.panel to Option<_>`:
+
+```rust
+let option = EntityType::new(OPTION.intern().to(), FieldType::Opaque(()).wrap_vec());
+let target = FieldType::Entity(option);
 ```
 
 ### `Entity`
@@ -1402,9 +1453,12 @@ pub struct Field {
     /// The parameters, in the order in which a selection passes the arguments.
     pub parameters: Vec<FieldParameter>,
     /// The type after `to`, such as `Owner` in `field Pet.owner to Owner`. A
-    /// selection can select from this type. `None` is a field without `to`. Its
-    /// value is what the function returns, and TypeScript infers the type.
-    pub target: Option<IsoType>,
+    /// selection can select from this type. `FieldType::from` takes an
+    /// `IsoType`. `FieldType::Opaque(())` is a `_`, a part of the value whose
+    /// type TypeScript takes from the function, as in `to Async<Result<_>>`.
+    /// `None` is a field without `to`. Its type is `_`, so its value is what
+    /// the function returns.
+    pub target: Option<FieldType<()>>,
     /// `Disposable` is `@disposable` in a `field` literal. The function then
     /// returns a pair of the value and a cleanup.
     pub directive_set: SelectableDeclarationDirectiveSet,
@@ -1886,7 +1940,7 @@ pub enum ExecutionPlanStepTarget {
 - `self_key` is the member with `@id`.
 - `arguments` has neither names nor globals. [`received_values`](#functions-that-read-the-project) returns the values with both.
 - `data` is the selection set of the field itself, with the position of each value.
-- `target` is `To` with the plan of the records for a field with `to`, and `Opaque` for a field without it.
+- `target` is `Opaque` for a field whose type is `_`, such as a field without `to`. It is `To` with the plan of the records for every other field.
 
 ### `SelectableKey`
 
@@ -2245,24 +2299,25 @@ pub fn named_type_parameters<TProfile: CompilationProfile>(
 ### Fields
 
 ```rust
-/// The type after `to`, or the type of the member, as it is declared. `None`
-/// and `Some(Err(_))` are as in `field_target`.
+/// The type after `to`, or the type of the member, as it is declared. The type
+/// of a field without `to` is `_`. `Err` when the type has an error, and when no
+/// definition has this key.
 #[memo]
 pub fn field_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<DiagnosticResult<IsoType>>
+) -> DiagnosticResult<FieldType>
 
-/// The record that a selection set on `field` reads. `None` when the field has
-/// no `to`. `Some(Err(_))` when the type has an error, and when no definition
+/// The record that a selection set on `field` reads. `None` when the type of the
+/// field is `_`. `Some(Err(_))` when the type has an error, and when no definition
 /// has this key. For a member of the type `Array<X>` this is `X`.
 #[memo]
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<DiagnosticResult<IsoType>>
+) -> Option<DiagnosticResult<FieldType>>
 
 #[memo]
 pub fn field_directive_set<TProfile: CompilationProfile>(

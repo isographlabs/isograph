@@ -10,9 +10,9 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
     Addition, ClientId, CompilationProfile, ConfigFile, ConfigText, Entity, EntityBody, Field,
-    FieldOwner, FieldParameter, IsographDb, LoadablePlanKey, Member, ParameterSource, PlanIndex,
-    Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, StepIndex, Struct, Variant,
-    WithFiles, root_type, string_type,
+    FieldOwner, FieldParameter, FieldType, IsographDb, LoadablePlanKey, Member, ParameterSource,
+    PlanIndex, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, StepIndex,
+    Struct, Variant, WithFiles, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -103,7 +103,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
                 description: description("What it says."),
             }
             .wrap_vec(),
-            target: string_type().wrap_some(),
+            target: FieldType::from(string_type()).wrap_some(),
             directive_set: SelectableDeclarationDirectiveSet::None,
             function: file.export("silly"),
         };

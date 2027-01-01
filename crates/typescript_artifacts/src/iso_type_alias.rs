@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use common_lang_types::{DescriptionValue, DiagnosticResult};
 use intern::Lookup;
 use iso_types::{
-    EntityName, EntityType, IsoType, NamedEntity, Payload, Shape, ValueKeyName, VariantName,
+    EntityName, FieldType, IsoType, NamedEntity, OpaqueType, Payload, Shape, ValueKeyName,
+    VariantName,
 };
 use prelude::Postfix;
 
@@ -19,11 +20,24 @@ use crate::module::{
 use crate::native_type::{NativeType, native_type};
 use crate::param_type::return_type;
 
-pub(crate) fn typescript_entity_type(
-    entity: &EntityType,
+/// `opaque` returns what is printed for a `_`.
+pub(crate) fn typescript_type<
+    TOpaque: FnMut(&OpaqueType, &mut ModuleImports) -> Result<TypeScriptType, IdentifierError>,
+>(
+    type_: &FieldType,
     owner: TypeOwner,
+    opaque: &mut TOpaque,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
+    let entity = match type_ {
+        FieldType::Entity(entity) => entity,
+        FieldType::Parameter(name) => {
+            return imports
+                .identifier(LocalName::TypeParameter((owner, name.dereference())))
+                .map(TypeScriptType::reference);
+        }
+        FieldType::Opaque(type_) => return opaque(type_, imports),
+    };
     let name = match native_type(entity.name()) {
         Some(NativeType::String) => {
             return TypeScriptType::Keyword(TypeScriptKeyword::String).wrap_ok();
@@ -46,7 +60,7 @@ pub(crate) fn typescript_entity_type(
     let arguments = entity
         .arguments()
         .iter()
-        .map(|argument| imports.iso_type(owner, argument))
+        .map(|argument| typescript_type(argument, owner, opaque, imports))
         .collect::<Result<_, _>>()?;
     TypeScriptType::generic(name, arguments).wrap_ok()
 }
@@ -95,13 +109,15 @@ pub(crate) fn iso_type_alias(
         }
         Shape::Struct(payload) => {
             let body = match payload {
-                Payload::Wrapper(ty) => match wrapper_form(ty.entity_name()) {
-                    WrapperForm::BrandedPrimitive => imports.iso_type(owner, ty)?,
-                    WrapperForm::Object => TypeScriptType::Object(BTreeMap::from([(
-                        MemberKey::Named(WRAPPER_VALUE.parse::<PropertyName>()?),
-                        Member::undescribed(imports.iso_type(owner, ty)?),
-                    )])),
-                },
+                Payload::Wrapper(ty) => {
+                    match wrapper_form(ty.clone().to::<FieldType>().entity_name()) {
+                        WrapperForm::BrandedPrimitive => imports.iso_type(owner, ty)?,
+                        WrapperForm::Object => TypeScriptType::Object(BTreeMap::from([(
+                            MemberKey::Named(WRAPPER_VALUE.parse::<PropertyName>()?),
+                            Member::undescribed(imports.iso_type(owner, ty)?),
+                        )])),
+                    }
+                }
                 Payload::Record(fields) => record(fields, key_descriptions, owner, imports)?,
             };
             branded(name, type_params.as_slice(), body, imports)?

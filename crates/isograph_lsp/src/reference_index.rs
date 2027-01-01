@@ -84,7 +84,8 @@ pub(crate) fn literal_references<TProfile: CompilationProfile>(
         let location = LiteralSpan(path.location);
         match path.item {
             Node::EntityNameWrapper(name) => {
-                if let EntityNameWrapperParent::TypeAnnotation(_) = name.parent.reference()
+                if let EntityNameWrapperParent::TypeAnnotation(_)
+                | EntityNameWrapperParent::TargetType(_) = name.parent.reference()
                     && type_parameter_for_path(name.reference()).is_none()
                 {
                     entities.insert(location, name.inner.0);

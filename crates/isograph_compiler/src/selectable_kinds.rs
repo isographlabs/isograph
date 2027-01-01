@@ -1,4 +1,4 @@
-use isograph_parser::{IsographResolutionNode as Node, SelectionNameWrapperParent};
+use isograph_parser::{IsographResolutionNode as Node, SelectionNameWrapperParent, TypeName};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
@@ -20,9 +20,12 @@ pub fn selectable_kinds_in_literal<TProfile: CompilationProfile>(
     for_each_path_with_records(parsed, |path, records| match path.item {
         Node::SelectableDeclaration(field) => {
             let target = field.inner.target_type.as_ref();
-            let kind = target.map_or(SelectableKind::Opaque, |target| {
-                SelectableKind::To(target.as_ref().ok().map(|target| target.item.name.item.0))
-            });
+            let kind = match target.map(|target| target.as_ref().map(|type_| type_.item.name.item))
+            {
+                None | Some(Ok(TypeName::Opaque(_))) => SelectableKind::Opaque,
+                Some(Ok(TypeName::Entity(name))) => SelectableKind::To(name.0.wrap_some()),
+                Some(Err(())) => SelectableKind::To(None),
+            };
             kinds.push(kind.with_span(field.inner.name.location));
         }
         Node::SelectionNameWrapper(name) => {

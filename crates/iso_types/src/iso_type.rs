@@ -5,21 +5,89 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
-use crate::{EntityName, OPTION, ROOT, SOURCE_POSITION, STRING, TypeParameterName, UNIT};
+use crate::{
+    EntityName, OPTION, ROOT, SOURCE_POSITION, STRING, SelectableKey, TypeParameterName, UNIT,
+};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, strum::Display)]
+/// A type everywhere except after `to`, such as the type of a parameter or of a
+/// member.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, derive_more::From, strum::Display)]
 pub enum IsoType {
+    /// An entity with its type arguments, such as `Option<User>`.
     #[strum(transparent)]
     Entity(EntityType),
+    /// A type parameter in scope, such as `T`.
     #[strum(transparent)]
     Parameter(TypeParameterName),
 }
 
+/// The type after `to` of a field. It is also the type of a selection, because
+/// the type arguments of the record can contain a `_`. `FieldType::from` takes
+/// an `IsoType`. In a `FieldType<()>`, a `_` is `FieldType::Opaque(())`, and
+/// the compiler finds out which `_` of which field it is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, derive_more::From, strum::Display)]
+pub enum FieldType<TOpaque = OpaqueType> {
+    /// An entity with its type arguments, such as `Option<User>` or
+    /// `Option<_>`.
+    #[strum(transparent)]
+    #[from]
+    Entity(EntityType<FieldType<TOpaque>>),
+    /// A type parameter in scope, such as `T`.
+    #[strum(transparent)]
+    #[from]
+    Parameter(TypeParameterName),
+    /// `_`, a part whose type only TypeScript knows.
+    #[strum(to_string = "_")]
+    Opaque(TOpaque),
+}
+
+impl<TOpaque> From<IsoType> for FieldType<TOpaque> {
+    fn from(type_: IsoType) -> Self {
+        match type_ {
+            IsoType::Entity(entity) => Self::Entity(entity.to()),
+            IsoType::Parameter(name) => Self::Parameter(name),
+        }
+    }
+}
+
+/// One `_` in the type of one field. Its type is known to TypeScript, from the
+/// function of that field.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct OpaqueType {
+    field: SelectableKey,
+    index: usize,
+    arguments: Vec<FieldType>,
+}
+
+impl OpaqueType {
+    pub fn field(&self) -> SelectableKey {
+        self.field
+    }
+
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    pub fn arguments(&self) -> &[FieldType] {
+        self.arguments.as_slice()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, derive_more::Display)]
 #[display("{name}{}", type_arguments_text(arguments))]
-pub struct EntityType {
+#[display(bound(TArgument: fmt::Display))]
+pub struct EntityType<TArgument = IsoType> {
     name: EntityName,
-    arguments: Vec<IsoType>,
+    arguments: Vec<TArgument>,
+}
+
+impl<TOpaque> From<EntityType> for EntityType<FieldType<TOpaque>> {
+    fn from(EntityType { name, arguments }: EntityType) -> Self {
+        Self {
+            name,
+            arguments: arguments.into_iter().map(FieldType::from).collect(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,10 +116,10 @@ impl EntityHead {
 
     /// `arguments` has one result for each argument, so that an argument with
     /// an error counts too.
-    pub fn apply<E>(
+    pub fn apply<TArgument, E>(
         self,
-        arguments: Vec<Result<IsoType, E>>,
-    ) -> Result<Result<EntityType, E>, TypeArgumentCountError> {
+        arguments: Vec<Result<TArgument, E>>,
+    ) -> Result<Result<EntityType<TArgument>, E>, TypeArgumentCountError> {
         if self.arity != arguments.len() {
             return TypeArgumentCountError {
                 entity: self.name,
@@ -72,11 +140,6 @@ impl EntityHead {
 }
 
 impl EntityType {
-    /// Does not check that `name` takes this number of arguments.
-    pub fn new(name: EntityName, arguments: Vec<IsoType>) -> Self {
-        Self { name, arguments }
-    }
-
     pub fn declared(name: EntityName, type_parameters: &Slice<TypeParameterName>) -> Self {
         Self {
             name,
@@ -87,21 +150,88 @@ impl EntityType {
                 .collect(),
         }
     }
+}
+
+impl<TArgument> EntityType<TArgument> {
+    /// Does not check that `name` takes this number of arguments.
+    pub fn new(name: EntityName, arguments: Vec<TArgument>) -> Self {
+        Self { name, arguments }
+    }
 
     pub fn name(&self) -> EntityName {
         self.name
     }
 
-    pub fn arguments(&self) -> &[IsoType] {
+    pub fn arguments(&self) -> &[TArgument] {
         self.arguments.as_slice()
     }
 }
 
-impl IsoType {
+fn substitute_each(
+    types: &[FieldType],
+    substitution: &BTreeMap<TypeParameterName, FieldType>,
+) -> Option<Vec<FieldType>> {
+    types
+        .iter()
+        .map(|type_| type_.substitute(substitution))
+        .collect()
+}
+
+impl FieldType<()> {
+    /// The type of `field`. `type_parameters` are those of the parent and then
+    /// those of the field itself.
+    pub fn of_field(
+        self,
+        field: SelectableKey,
+        type_parameters: &Slice<TypeParameterName>,
+    ) -> FieldType {
+        let arguments = type_parameters.iter().copied().map(FieldType::Parameter);
+        let arguments = arguments.collect::<Vec<_>>();
+        let mut index = 0;
+        self.with_opaque_types(&mut || {
+            let opaque = OpaqueType {
+                field,
+                index,
+                arguments: arguments.clone(),
+            };
+            index += 1;
+            opaque
+        })
+    }
+
+    fn with_opaque_types(self, next: &mut impl FnMut() -> OpaqueType) -> FieldType {
+        match self {
+            Self::Entity(EntityType { name, arguments }) => FieldType::Entity(EntityType {
+                name,
+                arguments: arguments
+                    .into_iter()
+                    .map(|argument| argument.with_opaque_types(next))
+                    .collect(),
+            }),
+            Self::Parameter(name) => FieldType::Parameter(name),
+            Self::Opaque(()) => FieldType::Opaque(next()),
+        }
+    }
+}
+
+impl FieldType {
+    /// The `_` in the order in which they are written.
+    pub fn opaque_types(&self) -> Vec<&OpaqueType> {
+        match self {
+            Self::Opaque(opaque) => opaque.wrap_vec(),
+            Self::Entity(entity) => entity
+                .arguments()
+                .iter()
+                .flat_map(Self::opaque_types)
+                .collect(),
+            Self::Parameter(_) => Vec::new(),
+        }
+    }
+
     pub fn entity_name(&self) -> Option<EntityName> {
         match self {
             Self::Entity(entity) => entity.name().wrap_some(),
-            Self::Parameter(_) => None,
+            Self::Parameter(_) | Self::Opaque(_) => None,
         }
     }
 
@@ -121,22 +251,22 @@ impl IsoType {
         self.substitute(substitution.reference())
     }
 
-    pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> Option<Self> {
+    pub fn substitute(
+        &self,
+        substitution: &BTreeMap<TypeParameterName, FieldType>,
+    ) -> Option<Self> {
         match self {
-            Self::Parameter(name) => substitution.get(name).cloned(),
-            Self::Entity(entity) => {
-                let arguments = entity
-                    .arguments
-                    .iter()
-                    .map(|argument| argument.substitute(substitution))
-                    .collect::<Option<_>>()?;
-                Self::Entity(EntityType {
-                    name: entity.name,
-                    arguments,
-                })
-                .wrap_some()
-            }
+            Self::Parameter(name) => return substitution.get(name).cloned(),
+            Self::Entity(entity) => Self::Entity(EntityType {
+                name: entity.name,
+                arguments: substitute_each(entity.arguments(), substitution)?,
+            }),
+            Self::Opaque(opaque) => Self::Opaque(OpaqueType {
+                arguments: substitute_each(opaque.arguments(), substitution)?,
+                ..opaque.clone()
+            }),
         }
+        .wrap_some()
     }
 }
 
@@ -174,7 +304,7 @@ fn type_arguments_text(arguments: &[impl fmt::Display]) -> impl fmt::Display + '
 
 #[cfg(test)]
 mod tests {
-    use super::{EntityHead, TypeArgumentCountError};
+    use super::{EntityHead, FieldType, IsoType, TypeArgumentCountError};
     use crate::test_types::{
         array, entity, entity_name, number, parameter, string, type_parameter,
     };
@@ -209,13 +339,13 @@ mod tests {
             }
             .wrap_err()
         };
-        assert_eq!(head.apply::<()>(Vec::new()), mismatch(0));
+        assert_eq!(head.apply::<IsoType, ()>(Vec::new()), mismatch(0));
         assert_eq!(
             head.apply(vec![string().wrap_ok(), ().wrap_err()]),
             mismatch(2)
         );
         let applied = head
-            .apply::<()>(number().wrap_ok().wrap_vec())
+            .apply::<_, ()>(number().wrap_ok().wrap_vec())
             .expect("Array takes one argument")
             .expect("the argument has no error");
         assert_eq!(applied.name(), head.name);
@@ -225,30 +355,32 @@ mod tests {
     #[test]
     fn arguments_replace_the_parameters_at_their_positions() {
         let parameters = IndexSet::from([type_parameter("T"), type_parameter("E")]);
-        let ty = entity("Pair", vec![array(parameter("E")), parameter("T")]);
+        let ty = FieldType::from(entity("Pair", vec![array(parameter("E")), parameter("T")]));
+        let with_arguments = |arguments: Vec<IsoType>| {
+            let arguments = arguments.into_iter().map(FieldType::from);
+            let arguments = arguments.collect::<Vec<_>>();
+            ty.with_arguments(parameters.as_slice(), arguments.as_slice())
+        };
         assert_eq!(
-            ty.with_arguments(parameters.as_slice(), [string(), number()].as_slice()),
-            entity("Pair", vec![array(number()), string()]).wrap_some()
+            with_arguments(vec![string(), number()]),
+            FieldType::from(entity("Pair", vec![array(number()), string()])).wrap_some()
         );
-        assert_eq!(
-            ty.with_arguments(parameters.as_slice(), [string()].as_slice()),
-            None
-        );
+        assert_eq!(with_arguments(string().wrap_vec()), None);
     }
 
     #[test]
     fn substitution_is_simultaneous_and_needs_a_type_for_every_parameter() {
         let substitutions = BTreeMap::from([
-            (type_parameter("T"), parameter("U")),
-            (type_parameter("U"), number()),
+            (type_parameter("T"), parameter("U").to::<FieldType>()),
+            (type_parameter("U"), number().to()),
         ]);
         let ty = entity("Pair", vec![array(parameter("T")), parameter("U")]);
         assert_eq!(
-            ty.substitute(substitutions.reference()),
-            entity("Pair", vec![array(parameter("U")), number()]).wrap_some()
+            FieldType::from(ty).substitute(substitutions.reference()),
+            FieldType::from(entity("Pair", vec![array(parameter("U")), number()])).wrap_some()
         );
         assert_eq!(
-            array(parameter("V")).substitute(substitutions.reference()),
+            FieldType::from(array(parameter("V"))).substitute(substitutions.reference()),
             None
         );
     }

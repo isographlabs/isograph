@@ -8,7 +8,7 @@ use common_lang_types::{
     SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
-use iso_types::EntityType;
+use iso_types::{EntityType, FieldType};
 use isograph_compiler::{
     Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, Entity,
     EntityBody, Field, FieldOwner, FieldParameter, HostLanguage, IsoType, IsographDb,
@@ -75,12 +75,16 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             }
             .wrap_some()
         });
+        let parent = IsoType::Entity(EntityType::new(entity, Vec::new()));
+        let target = config.get(format!("target {key}").as_str());
         let field = Field {
             description: None,
-            parent: IsoType::Entity(EntityType::new(entity, Vec::new())),
+            parent: parent.clone(),
             type_parameters: Vec::new(),
             parameters: parameters.collect(),
-            target: None,
+            target: target.map(|(entity, _)| {
+                EntityType::new(entity.intern().to(), FieldType::Opaque(()).wrap_vec()).to()
+            }),
             directive_set: SelectableDeclarationDirectiveSet::None,
             function: file(function).export(function.0.as_str()),
         };
@@ -192,6 +196,15 @@ const FOUR_KINDS: &str = "
     export const d = iso(`field Root.d to User @disposable`)(() => null);
     export const Page = iso(`field Root.Page => { a, b, c, d }`)(() => null);
     iso(`fn() => Page`);
+";
+
+const OPAQUE_TYPES: &str = "
+    iso(`struct Edge<T> { node: T }`);
+    iso(`struct Both<A, B, C> { a: A, b: B, c: C }`);
+    export const one = iso(`field Root.one to Option<_>`)(() => null);
+    export const edge = iso(`field Root.edge to Edge<_>`)(() => null);
+    export const two = iso(`field<T> Edge<T>.two to Both<Edge<_>, T, _> @disposable`)(() => null);
+    export const page = iso(`field Root.page => { one, edge { two } }`)(() => null);
 ";
 
 fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
@@ -602,6 +615,94 @@ fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
             "{return_type}\n{iso}"
         );
     }
+}
+
+#[test]
+fn the_overload_of_a_field_with_an_opaque_type_takes_any_type_at_its_place() {
+    let artifacts = generated(&[(HOME_PAGE, OPAQUE_TYPES)]);
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
+    for overload in [
+        "<F extends (input: Root__one__param) => unknown>(
+            field: & F & (F extends ((input: Root__one__param) => ConstructedField<Option<any>>)
+                ? unknown
+                : (input: Root__one__param) => ConstructedField<Option<unknown>>),
+        ) => F;",
+        "<F extends <T>(input: Edge__two__param<T>) => ItemCleanupPair<unknown>>(
+            field: & F & (F extends (<T>(
+                input: Edge__two__param<T>,
+            ) => ItemCleanupPair<ConstructedField<Both<Edge<any>, T, any>>>)
+                ? unknown
+                : <T>(
+                    input: Edge__two__param<T>,
+                ) => ItemCleanupPair<ConstructedField<Both<Edge<unknown>, T, unknown>>>),
+        ) => F;",
+    ] {
+        assert!(
+            iso.contains(without_whitespace(overload).as_str()),
+            "{overload}\n{iso}"
+        );
+    }
+}
+
+#[test]
+fn each_opaque_type_inside_another_type_has_an_alias() {
+    let artifacts = generated(&[(HOME_PAGE, OPAQUE_TYPES)]);
+    for (path, text) in [
+        (
+            "entities/Root/fields/one/output_type.ts",
+            "export type Root__one__opaque =
+                Parameters<Parameters<ReturnType<typeof resolver>['mergedSelectionSet']>[0]>[0]
+                extends Option<infer TOpaque> ? TOpaque : never;",
+        ),
+        (
+            "entities/Edge/fields/two/output_type.ts",
+            "export type Edge__two__opaque<T> =
+                Parameters<Parameters<
+                    ReturnType<typeof typed<T>>[0]['mergedSelectionSet']
+                >[0]>[0]
+                extends Both<Edge<infer TOpaque>, T, infer _TOpaque1> ? TOpaque : never;
+            export type Edge__two__opaque_1<T> =
+                Parameters<Parameters<
+                    ReturnType<typeof typed<T>>[0]['mergedSelectionSet']
+                >[0]>[0]
+                extends Both<Edge<infer _TOpaque>, T, infer TOpaque1> ? TOpaque1 : never;",
+        ),
+        (
+            "entities/Root/fields/page/param_type.ts",
+            "readonly one: ReturnType<typeof Root__one__read<Option<Root__one__opaque>>>;",
+        ),
+        (
+            "entities/Root/fields/page/param_type.ts",
+            "readonly two: ReturnType<
+                typeof Edge__two__read<
+                    Root__edge__opaque,
+                    Both<Edge<Edge__two__opaque<Root__edge__opaque>>, Root__edge__opaque, Edge__two__opaque_1<Root__edge__opaque>>
+                >
+            >;",
+        ),
+    ] {
+        let found = without_whitespace(text_at(artifacts.as_slice(), path));
+        assert!(
+            found.contains(without_whitespace(text).as_str()),
+            "{text}\n{found}"
+        );
+    }
+}
+
+#[test]
+fn a_field_of_a_plugin_can_have_an_opaque_type_inside_its_target() {
+    let db = project_with_plugin(
+        r#"{ "Root.silly": ["silly", ""], "target Root.silly": ["Option", ""] }"#,
+        "export const Page = iso(`field Root.Page => { silly }`)(() => null);",
+    );
+    let artifacts = artifacts_of(db.reference());
+    position(
+        text_at(
+            artifacts.as_slice(),
+            "entities/Root/fields/Page/param_type.ts",
+        ),
+        "typeof Root__silly__read<Option<Root__silly__opaque>>",
+    );
 }
 
 #[test]

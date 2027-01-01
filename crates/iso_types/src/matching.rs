@@ -5,14 +5,17 @@ use indexmap::IndexSet;
 use intern::intern_struct;
 use prelude::Postfix;
 
-use crate::{EntityName, EntityType, IsoType, TypeParameterName};
+use crate::{EntityName, EntityType, FieldType, IsoType, TypeParameterName};
 
 /// Parameters in the record are rigid, even when a parent parameter has
-/// the same name.
+/// the same name. No field is on a `_`, also not a field on every type.
 pub fn match_parent(
     parent: &IsoType,
-    record: &IsoType,
-) -> Option<BTreeMap<TypeParameterName, IsoType>> {
+    record: &FieldType,
+) -> Option<BTreeMap<TypeParameterName, FieldType>> {
+    if let FieldType::Opaque(_) = record {
+        return None;
+    }
     let mut bindings = BTreeMap::new();
     bind(parent, record, &mut bindings)?;
     bindings.wrap_some()
@@ -20,8 +23,8 @@ pub fn match_parent(
 
 fn bind(
     parent: &IsoType,
-    record: &IsoType,
-    bindings: &mut BTreeMap<TypeParameterName, IsoType>,
+    record: &FieldType,
+    bindings: &mut BTreeMap<TypeParameterName, FieldType>,
 ) -> Option<()> {
     match (parent, record) {
         (IsoType::Parameter(name), _) => match bindings.entry(name.dereference()) {
@@ -31,16 +34,16 @@ fn bind(
             }
             Entry::Occupied(entry) => (entry.get() == record).to_option(),
         },
-        (IsoType::Entity(_), IsoType::Parameter(_)) => None,
-        (IsoType::Entity(left), IsoType::Entity(right)) => matching_arguments(left, right)?
+        (IsoType::Entity(_), FieldType::Parameter(_) | FieldType::Opaque(_)) => None,
+        (IsoType::Entity(left), FieldType::Entity(right)) => matching_arguments(left, right)?
             .try_for_each(|(pattern, value)| bind(pattern, value, bindings)),
     }
 }
 
-fn matching_arguments<'a>(
-    left: &'a EntityType,
-    right: &'a EntityType,
-) -> Option<impl Iterator<Item = (&'a IsoType, &'a IsoType)>> {
+fn matching_arguments<'a, TLeft, TRight>(
+    left: &'a EntityType<TLeft>,
+    right: &'a EntityType<TRight>,
+) -> Option<impl Iterator<Item = (&'a TLeft, &'a TRight)>> {
     if left.name() != right.name() || left.arguments().len() != right.arguments().len() {
         return None;
     }
@@ -213,15 +216,21 @@ impl ParentKey {
 }
 
 pub fn parent_key(parent: &IsoType) -> ParentKey {
-    key_of(parent, &mut IndexSet::new())
+    record_key(parent.clone().to::<FieldType>().reference())
 }
 
-fn key_of(parent: &IsoType, positions: &mut IndexSet<TypeParameterName>) -> ParentKey {
-    match parent {
-        IsoType::Parameter(name) => {
-            ParentKey::Position(positions.insert_full(name.dereference()).0)
+/// The key of the most specific parent that matches `record`. That parent has a
+/// type parameter at each `_`, because no parent contains a `_`.
+pub fn record_key(record: &FieldType) -> ParentKey {
+    key_of(record, &mut IndexSet::new())
+}
+
+fn key_of<'a>(type_: &'a FieldType, positions: &mut IndexSet<&'a FieldType>) -> ParentKey {
+    match type_ {
+        FieldType::Parameter(_) | FieldType::Opaque(_) => {
+            ParentKey::Position(positions.insert_full(type_).0)
         }
-        IsoType::Entity(entity) => ParentKey::Entity(ParentKeyEntity {
+        FieldType::Entity(entity) => ParentKey::Entity(ParentKeyEntity {
             name: entity.name(),
             arguments: entity
                 .arguments()
@@ -236,13 +245,43 @@ fn key_of(parent: &IsoType, positions: &mut IndexSet<TypeParameterName>) -> Pare
 mod tests {
     use std::collections::BTreeMap;
 
+    use indexmap::set::Slice;
+    use intern::string_key::Intern;
     use prelude::Postfix;
 
-    use super::{ParentKeyKind, common_record, match_parent, parent_key};
-    use crate::IsoType;
+    use super::{ParentKeyKind, common_record, parent_key};
     use crate::test_types::{
         array, entity, entity_name, number, parameter, string, type_parameter,
     };
+    use crate::{EntityType, FieldType, IsoType, TypeParameterName, field_key};
+
+    fn match_parent(
+        parent: &IsoType,
+        record: &IsoType,
+    ) -> Option<BTreeMap<TypeParameterName, FieldType>> {
+        super::match_parent(parent, record.clone().to::<FieldType>().reference())
+    }
+
+    #[test]
+    fn a_field_is_on_no_opaque_type_and_a_type_parameter_inside_its_parent_binds_to_one() {
+        let field = field_key("x".intern().to(), string().reference());
+        let opaque = FieldType::Opaque(()).of_field(field, Slice::new());
+        assert_eq!(
+            super::match_parent(parameter("T").reference(), opaque.reference()),
+            None
+        );
+        let edge = FieldType::Entity(EntityType::new(
+            entity_name("Edge"),
+            opaque.clone().wrap_vec(),
+        ));
+        assert_eq!(
+            super::match_parent(
+                entity("Edge", parameter("T").wrap_vec()).reference(),
+                edge.reference()
+            ),
+            BTreeMap::from([(type_parameter("T"), opaque)]).wrap_some()
+        );
+    }
 
     fn cursor() -> IsoType {
         entity("Cursor", Vec::new())
@@ -271,7 +310,7 @@ mod tests {
                 option(parameter("T")).reference(),
                 option(number()).reference()
             ),
-            BTreeMap::from([(type_parameter("T"), number())]).wrap_some()
+            BTreeMap::from([(type_parameter("T"), number().to())]).wrap_some()
         );
     }
 
@@ -279,7 +318,7 @@ mod tests {
     fn a_parent_type_parameter_alone_binds_to_the_whole_record() {
         assert_eq!(
             match_parent(parameter("T").reference(), array(string()).reference()),
-            BTreeMap::from([(type_parameter("T"), array(string()))]).wrap_some()
+            BTreeMap::from([(type_parameter("T"), array(string()).to())]).wrap_some()
         );
     }
 
@@ -290,7 +329,7 @@ mod tests {
                 either(parameter("T"), parameter("T")).reference(),
                 either(number(), number()).reference()
             ),
-            BTreeMap::from([(type_parameter("T"), number())]).wrap_some()
+            BTreeMap::from([(type_parameter("T"), number().to())]).wrap_some()
         );
     }
 
@@ -317,7 +356,7 @@ mod tests {
     fn a_parent_parameter_binds_even_to_a_record_parameter_of_the_same_name() {
         assert_eq!(
             match_parent(parameter("T").reference(), parameter("T").reference()),
-            BTreeMap::from([(type_parameter("T"), parameter("T"))]).wrap_some()
+            BTreeMap::from([(type_parameter("T"), parameter("T").to())]).wrap_some()
         );
     }
 

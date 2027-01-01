@@ -10,6 +10,7 @@ use intern::Lookup;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::SelectableKey;
 use crate::anonymous_field::anonymous_field;
 use crate::field_declaration::{
     ArgumentValue, CapturedVariable, FieldSelf, LocalOrGlobal, ObjectArgumentValue,
@@ -21,7 +22,6 @@ use crate::globals::{declared_globals, field_globals};
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
 use crate::record_plan_key::{Reader, RecordPlanKey};
 use crate::selectable_definition::{field_argument_names, field_directive_set};
-use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
 };
@@ -126,7 +126,7 @@ pub(crate) type FieldValue<'db> = (FieldKey<'db>, ValueTarget<'db>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum ValueTarget<'db> {
-    /// The field is declared without `to`.
+    /// The type of the field is `_`.
     Opaque,
     /// `None` is the reader of the whole record.
     To(Option<Reader<'db>>),
@@ -1058,6 +1058,7 @@ mod tests {
         PlanReader, PlanSelectionSet, PlanStep, ValueIndex, composed_selection_set,
         loadable_record_plan_key, nested_record_plan, reached_plans,
     };
+    use crate::SelectableKey;
     use crate::field_declaration::{
         ArgumentValue, LocalOrGlobal, PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet,
     };
@@ -1067,7 +1068,6 @@ mod tests {
     use crate::test_profile::{
         self, CLIENT, DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path,
     };
-    use crate::validation::SelectableKey;
     use crate::{IsographDb, SelectableDeclarationDirectiveSet};
 
     const NO_DIRECTIVE: SelectableDeclarationDirectiveSet = SelectableDeclarationDirectiveSet::None;

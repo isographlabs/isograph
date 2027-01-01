@@ -10,10 +10,10 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::field_declaration::field_literal;
-use crate::field_key::field_name_in_declaration;
 use crate::selectable_for_path::parameter_for_argument;
 use crate::self_selection::ways_back;
 use crate::type_parameter_for_path::field_variable_for_path;
+use crate::written_field_name::field_name_in_declaration;
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WrittenFieldName,
     parsed_iso_literal,

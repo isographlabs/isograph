@@ -62,7 +62,7 @@ src/page.ts:11:26: Too many arguments for `Root.find`. Expected 1, got 2.
     text { name }
     g: feel(Mood.Sad)
 
-src/page.ts:12:10: Field `Root.text` has no target to select into.
+src/page.ts:12:10: Field `Root.text` declares no `to`, so its type is `_`. Nothing can be selected on a `_`.
     e: find(text) { name }
     f: find(PetId("p1"), 3) { name }
     text { name }

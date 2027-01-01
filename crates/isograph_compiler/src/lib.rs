@@ -9,7 +9,6 @@ mod entity_definition;
 mod execution_plan;
 mod expected_type;
 mod field_declaration;
-mod field_key;
 mod file_span;
 mod globals;
 mod growing_argument;
@@ -34,6 +33,7 @@ mod self_selection;
 mod test_profile;
 mod type_parameter_for_path;
 mod validation;
+mod written_field_name;
 
 pub use anonymous_field::anonymous_field;
 pub use built_ins_file::built_ins_file;
@@ -73,7 +73,6 @@ pub use field_declaration::{
     field_self, parameter_signature, parameter_signatures, record_id_type,
     selectable_reader_selection_set, target_detail_of_declaration,
 };
-pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};
 pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
 pub use globals::reachable_globals;
 pub use host_language::*;
@@ -83,7 +82,8 @@ pub use iso_literals::{
 };
 use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_start};
 pub use iso_types::{
-    ARRAY, BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING, root_type, string_type,
+    ARRAY, BOOLEAN, FieldOwner, FieldType, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING,
+    SelectableKey, root_type, string_type,
 };
 pub use iso_value_check::ConstructorShape;
 pub use isograph_database::{
@@ -131,10 +131,11 @@ pub use selectable_for_path::{
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{
-    annotation_that_can_name_a_type_parameter, parameter_uses, type_parameter_for_path,
-    type_parameters_for_annotation, variable_for_path,
+    field_of_target_type, parameter_uses, type_parameter_for_path, type_parameters_for_name,
+    variable_for_path,
 };
 pub use validation::{
-    SelectableKey, directives_to_add, entities_ignoring_case, fields_ignoring_case,
-    iso_literal_validation_errors, iso_literal_validation_errors_in_file, variable_name_error,
+    directives_to_add, entities_ignoring_case, fields_ignoring_case, iso_literal_validation_errors,
+    iso_literal_validation_errors_in_file, variable_name_error,
 };
+pub use written_field_name::{WrittenFieldName, written_field_name};

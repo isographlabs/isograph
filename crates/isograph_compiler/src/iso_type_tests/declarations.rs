@@ -314,24 +314,22 @@ fn type_and_variant_names_must_start_with_an_uppercase_letter() {
 
 #[test]
 fn type_parameter_names_must_start_with_an_uppercase_letter() {
-    for name in ["_", "item"] {
-        for declaration in [
-            format!("entity A<{name}>"),
-            format!("field<{name}> {name}.b"),
-            format!("field Root.b<{name}>(x: {name}) => {{ a<{name}>(x) }}"),
-            format!("fn<{name}>(x: {name}) => a<{name}>(x)"),
-        ] {
-            let db = db_with_fixture(
-                format!("iso(`field<T> T.a<U>(x: U)`) iso(`{declaration}`)").as_str(),
-            );
-            let message =
-                format!("The type parameter name `{name}` must start with an uppercase letter.");
-            assert_eq!(
-                fixture_errors(db.reference()),
-                [error(name, message.as_str())],
-                "{declaration}"
-            );
-        }
+    for (name, declaration) in [
+        ("_", "entity A<_>"),
+        ("item", "entity A<item>"),
+        ("item", "field<item> item.b"),
+        ("item", "field Root.b<item>(x: item) => { a<item>(x) }"),
+        ("item", "fn<item>(x: item) => a<item>(x)"),
+    ] {
+        let db =
+            db_with_fixture(format!("iso(`field<T> T.a<U>(x: U)`) iso(`{declaration}`)").as_str());
+        let message =
+            format!("The type parameter name `{name}` must start with an uppercase letter.");
+        assert_eq!(
+            fixture_errors(db.reference()),
+            [error(name, message.as_str())],
+            "{declaration}"
+        );
     }
 }
 

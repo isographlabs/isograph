@@ -26,6 +26,7 @@ export const GalleryPage = iso(`
                     tabTitle
                     ZoomablePortrait
                     RevealFunFact
+                    BiographySection
                   }
                 }
               }
@@ -141,8 +142,11 @@ export const GalleryPage = iso(`
                           </HeroPlaceholder>
                         );
                       }
-                      const { ZoomablePortrait, RevealFunFact } =
-                        fetch.value.value;
+                      const {
+                        ZoomablePortrait,
+                        RevealFunFact,
+                        BiographySection,
+                      } = fetch.value.value;
                       return (
                         <>
                           <Frame>
@@ -151,6 +155,7 @@ export const GalleryPage = iso(`
                           <div className="hero-text">
                             <Nameplate />
                             <RevealFunFact />
+                            <BiographySection />
                           </div>
                         </>
                       );

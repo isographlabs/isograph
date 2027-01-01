@@ -6,10 +6,11 @@ use crate::{
     IsographFieldDirectivePath, ListLiteralPath, ListLiteralValuePath, ListLiteralValueSlotPath,
     LoadableDeclarationPath, LoadableKeywordPath, MatchArmPath, MatchArmSlotPath, MatchArmsPath,
     NonBracketTokenPath, NumberValuePath, ObjectEntryPath, ObjectEntrySlotPath, ObjectLiteralPath,
-    OpenBracketPath, PayloadValuePath, PayloadValueSlotPath, RecordDeclarationPath,
-    RecordKeyDeclarationPath, RecordKeyDeclarationSlotPath, SelectableDeclarationPath,
-    SelectableNameWrapperPath, SelectionNameWrapperPath, SelectionPath, SelectionSetPath,
-    SelectionSlotPath, StringLiteralValueWrapperPath, TypeAnnotationPath, TypeArgumentListPath,
+    OpaqueTypeNamePath, OpenBracketPath, PayloadValuePath, PayloadValueSlotPath,
+    RecordDeclarationPath, RecordKeyDeclarationPath, RecordKeyDeclarationSlotPath,
+    SelectableDeclarationPath, SelectableNameWrapperPath, SelectionNameWrapperPath, SelectionPath,
+    SelectionSetPath, SelectionSlotPath, StringLiteralValueWrapperPath, TargetTypeArgumentListPath,
+    TargetTypeArgumentSlotPath, TargetTypePath, TypeAnnotationPath, TypeArgumentListPath,
     TypeArgumentSlotPath, TypeParameterListPath, TypeParameterNameWrapperPath,
     TypeParameterSlotPath, UnclosedAnglePath, UnparsedChunkItemsPath, ValueKeyNameWrapperPath,
     VariableDeclarationListPath, VariableDeclarationPath, VariableDeclarationSlotPath,
@@ -88,10 +89,19 @@ pub enum IsographResolutionNode<'a> {
     #[from]
     TypeParameterSlot(TypeParameterSlotPath<'a>),
     TypeParameterNameWrapper(TypeParameterNameWrapperPath<'a>),
+    #[from]
     TypeArgumentList(TypeArgumentListPath<'a>),
     #[from]
     TypeArgumentSlot(TypeArgumentSlotPath<'a>),
+    #[from]
     TypeAnnotation(TypeAnnotationPath<'a>),
+    #[from]
+    TargetTypeArgumentList(TargetTypeArgumentListPath<'a>),
+    #[from]
+    TargetTypeArgumentSlot(TargetTypeArgumentSlotPath<'a>),
+    #[from]
+    TargetType(TargetTypePath<'a>),
+    OpaqueTypeName(OpaqueTypeNamePath<'a>),
     WrappedType(WrappedTypePath<'a>),
     #[from]
     WrappedTypeItemSlot(WrappedTypeItemSlotPath<'a>),

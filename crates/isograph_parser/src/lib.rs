@@ -84,9 +84,11 @@ pub use standalone::{
     DeclarationKeyword, StandaloneItem, standalone_comment_tokens, standalone_items,
 };
 pub use types::{
-    RecordDeclaration, RecordDeclarationPath, RecordKeyDeclaration, RecordKeyDeclarationPath,
-    RecordKeyDeclarationSlotPath, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,
-    TypeArgumentList, TypeArgumentListParent, TypeArgumentListPath, TypeArgumentSlotPath,
+    OpaqueTypeName, OpaqueTypeNamePath, RecordDeclaration, RecordDeclarationPath,
+    RecordKeyDeclaration, RecordKeyDeclarationPath, RecordKeyDeclarationSlotPath, TargetType,
+    TargetTypeArgumentListParent, TargetTypeArgumentListPath, TargetTypeArgumentSlotPath,
+    TargetTypeParent, TargetTypePath, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,
+    TypeArgumentList, TypeArgumentListParent, TypeArgumentListPath, TypeArgumentSlotPath, TypeName,
     TypeParameterList, TypeParameterListParent, TypeParameterListPath, TypeParameterNameWrapper,
     TypeParameterNameWrapperPath, TypeParameterSlotPath, VariantDeclaration,
     VariantDeclarationPath, VariantDeclarationSlotPath, VariantList, VariantListPath,
@@ -117,6 +119,6 @@ pub(crate) use token_kind::IsographLangTokenKind;
 pub(crate) use tokenize::{comments, tokenize};
 pub(crate) use types::{
     consume_record_declaration, consume_type_parameter_list, consume_variant_list,
-    consume_wrapped_type, parse_type_annotation,
+    consume_wrapped_type, parse_target_type, parse_type_annotation,
 };
 pub(crate) use variables::consume_variable_declaration_list;

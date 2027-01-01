@@ -1,7 +1,7 @@
 use std::fmt;
 
 use common_lang_types::{SelectionName, VariantName};
-use iso_types::{EntityType, IsoType, TypeParameterName};
+use iso_types::{EntityType, FieldType, TypeParameterName};
 
 pub(crate) fn expected_enum_message(
     parent: ParentType<'_>,
@@ -16,7 +16,7 @@ pub(crate) fn expected_enum_message(
 
 #[derive(Clone, Copy)]
 pub(crate) struct ParentType<'a> {
-    pub type_: &'a IsoType,
+    pub type_: &'a FieldType,
     pub type_source: Option<TypeSource>,
 }
 
@@ -31,11 +31,11 @@ pub(crate) enum TypeSource {
 #[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
 pub(crate) enum NonEnumType {
     #[strum(to_string = "`{0}` is a struct")]
-    Struct(EntityType),
+    Struct(EntityType<FieldType>),
     #[strum(to_string = "`{0}` is an opaque entity")]
-    Opaque(EntityType),
+    Opaque(EntityType<FieldType>),
     #[strum(to_string = "`{0}` is a list")]
-    List(EntityType),
+    List(EntityType<FieldType>),
     #[strum(to_string = "`{0}` is a type parameter")]
     Parameter(TypeParameterName),
     #[strum(to_string = "The payload of `_` is treated as a type parameter")]

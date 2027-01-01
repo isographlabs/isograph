@@ -1,26 +1,9 @@
-use std::cmp::Ordering;
-
-use common_lang_types::{EntityName, SelectableName};
-use intern::InternId;
-use iso_types::{IsoType, ParentKey, ParentKeyId, parent_key};
+use iso_types::SelectableKey;
 use isograph_parser::{SelectableDeclaration, canonical_type};
 use prelude::Postfix;
 
 use crate::field_declaration::field_parent;
 use crate::{ClientId, CompilationProfile, IsographDb};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SelectableKey {
-    parent: ParentKeyId,
-    pub selectable: SelectableName,
-}
-
-pub(crate) fn field_key(selectable: SelectableName, parent: &IsoType) -> SelectableKey {
-    SelectableKey {
-        parent: ParentKeyId::intern(parent_key(parent)),
-        selectable,
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
 pub struct WrittenFieldName(String);
@@ -57,58 +40,6 @@ pub(crate) fn field_name_in_declaration<TProfile: CompilationProfile>(
         declaration.to()
     } else {
         written_field_name(db, client, selected)
-    }
-}
-
-impl SelectableKey {
-    pub fn entity(self) -> FieldOwner {
-        match self.parent() {
-            ParentKey::Entity(entity) => FieldOwner::Entity(entity.name()),
-            ParentKey::Position(_) => FieldOwner::EveryType,
-        }
-    }
-
-    pub fn parent(self) -> &'static ParentKey {
-        self.parent.get()
-    }
-
-    pub fn bare(entity: EntityName, selectable: SelectableName) -> Self {
-        Self {
-            parent: ParentKeyId::intern(ParentKey::bare(entity)),
-            selectable,
-        }
-    }
-}
-
-impl Ord for SelectableKey {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.entity()
-            .cmp(other.entity().reference())
-            .then_with(|| self.selectable.cmp(other.selectable.reference()))
-            .then_with(|| self.parent().cmp(other.parent()))
-    }
-}
-
-impl PartialOrd for SelectableKey {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::Display)]
-pub enum FieldOwner {
-    #[display("{_0}")]
-    Entity(EntityName),
-    #[display("every_type")]
-    EveryType,
-}
-
-impl From<&IsoType> for FieldOwner {
-    fn from(parent: &IsoType) -> Self {
-        match parent {
-            IsoType::Entity(entity) => Self::Entity(entity.name()),
-            IsoType::Parameter(_) => Self::EveryType,
-        }
     }
 }
 

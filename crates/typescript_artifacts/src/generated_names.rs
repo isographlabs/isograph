@@ -17,12 +17,14 @@ pub(crate) const VARIANT_VALUE: &str = "value";
 
 pub(crate) const WRAPPER_VALUE: &str = "value";
 
+pub(crate) const MERGED_SELECTION_SET: &str = "mergedSelectionSet";
 pub(crate) const READER_SELECTION_SET: &str = "readerSelectionSet";
 
 pub(crate) const READONLY_ARRAY: &str = "ReadonlyArray";
 pub(crate) const RECORD: &str = "Record";
 pub(crate) const PROPERTY_KEY: &str = "PropertyKey";
 pub(crate) const RETURN_TYPE: &str = "ReturnType";
+pub(crate) const PARAMETERS: &str = "Parameters";
 
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
 pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
@@ -178,6 +180,15 @@ pub(crate) fn constructed_field_name(key: SelectableKey) -> String {
 
 pub(crate) fn read_name(key: SelectableKey) -> String {
     field_name(key, "read")
+}
+
+pub(crate) fn opaque_name(key: SelectableKey, index: usize) -> String {
+    let name = field_name(key, "opaque");
+    if index == 0 {
+        name
+    } else {
+        format!("{name}_{index}")
+    }
 }
 
 pub(crate) fn resolver_alias(key: SelectableKey) -> String {

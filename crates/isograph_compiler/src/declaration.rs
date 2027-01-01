@@ -4,19 +4,24 @@ use std::collections::BTreeSet;
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariantName};
 use indexmap::{IndexSet, set::Slice};
 use intern::Lookup;
-use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterName};
+use intern::string_key::Intern;
+use iso_types::{
+    EntityType, FieldType, IsoType, NamedEntity, Payload, Shape, TypeArgumentCountError,
+    TypeParameterName,
+};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    EntityBody, EntityDeclaration, TypeAnnotation, TypeArgumentList, TypeParameterList,
-    TypeParameterNameWrapper, WrappedType, complete, every_item, items_that_parsed,
+    EntityBody, EntityDeclaration, EntityNameWrapper, TargetType, TypeAnnotation, TypeArgumentList,
+    TypeName, TypeParameterList, TypeParameterNameWrapper, WrappedType, complete, every_item,
+    items_that_parsed,
 };
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
-use span::{Span, WithSpan};
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::directive_set::{Directive, directive_named, readonly_directive_of};
 use crate::entity_definition::{
-    entity_body, entity_is_defined, every_type_parameter_parsed, named_type_head,
-    named_type_parameters, record_key_type, variant_payload, wrapper_payload,
+    declared_key_type, declared_variant_payload, declared_wrapper_payload, entity_body,
+    entity_is_defined, every_type_parameter_parsed, named_type_head, named_type_parameters,
 };
 use crate::plugin::{check_plugin_entity, plugin_config_has_error};
 use crate::resolve_selection::TypeArguments;
@@ -53,16 +58,15 @@ pub fn entity_host_shape<TProfile: CompilationProfile>(
         .ok_or_else(|| unknown_entity_diagnostic(name))?;
     let invalid = || Diagnostic::new(format!("The declaration of `{name}` has an error."), None);
     let type_parameters = named_type_parameters(db, client, name).ok_or_else(invalid)?;
-    let declared = EntityType::declared(name, type_parameters);
     let shape = match body.as_ref().map_err(|_| invalid())? {
         ConstructorShape::Opaque => Shape::Opaque,
         ConstructorShape::Wrapper => {
-            let payload = wrapper_payload(db, client, declared.reference());
+            let payload = declared_wrapper_payload(db, client, name).clone();
             Shape::Struct(Payload::Wrapper(payload.map_err(|()| invalid())?))
         }
         ConstructorShape::Record(MemberNames::Complete(keys)) => {
             let keys = keys.keys().map(|key| {
-                let ty = record_key_type(db, client, declared.reference(), key.dereference())?;
+                let ty = declared_key_type(db, client, name, key.dereference()).clone()?;
                 (key.dereference(), ty).wrap_ok()
             });
             let keys = keys.collect::<Result<_, ()>>().map_err(|()| invalid())?;
@@ -71,7 +75,7 @@ pub fn entity_host_shape<TProfile: CompilationProfile>(
         ConstructorShape::Enum(MemberNames::Complete(variants)) => {
             let variants = variants.keys().map(|variant| {
                 let payload =
-                    variant_payload(db, client, declared.reference(), variant.dereference())?;
+                    declared_variant_payload(db, client, name, variant.dereference()).clone()?;
                 (variant.dereference(), payload).wrap_ok()
             });
             let variants = variants.collect::<Result<_, ()>>();
@@ -373,8 +377,76 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> DiagnosticResult<IsoType> {
-    let name = annotation.item.name.item.0;
-    if let Some(parameter) = scoped_type_parameter(type_parameters, name) {
+    resolve_named_type(
+        db,
+        client,
+        type_parameters,
+        annotation.item.name,
+        annotation,
+        report,
+        &mut |argument, report| resolve_type_with(db, client, type_parameters, argument, report),
+    )
+}
+
+pub(crate) fn resolve_target_type_with<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &WithSpan<TargetType>,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) -> DiagnosticResult<FieldType<()>> {
+    let WithSpan { item, location } = annotation.item.name;
+    let name = match item {
+        TypeName::Entity(name) => {
+            return resolve_named_type(
+                db,
+                client,
+                type_parameters,
+                name.with_span(location),
+                annotation,
+                report,
+                &mut |argument, report| {
+                    resolve_target_type_with(db, client, type_parameters, argument, report)
+                },
+            );
+        }
+        TypeName::Opaque(name) => name,
+    };
+    let Some(arguments) = annotation.item.arguments.as_ref() else {
+        return FieldType::Opaque(()).wrap_ok();
+    };
+    let arguments = arguments.as_ref().map_err(|()| unparsed_type())?;
+    let arguments = resolve_type_arguments(arguments.item.as_ref(), |argument| {
+        resolve_target_type_with(db, client, type_parameters, argument, report)
+    })?;
+    let error = TypeArgumentCountError {
+        entity: name.to_string().intern().to(),
+        declared: 0,
+        passed: arguments.len(),
+    };
+    report(Diagnostic::new(
+        error.to_string(),
+        LiteralSpan(annotation.location),
+    ));
+    invalid_type().wrap_err()
+}
+
+fn resolve_named_type<
+    TProfile: CompilationProfile,
+    TName,
+    TType: From<EntityType<TType>> + From<TypeParameterName>,
+    TReport: FnMut(Diagnostic<LiteralSpan>),
+    TResolve: FnMut(&WithSpan<TypeAnnotation<TName>>, &mut TReport) -> DiagnosticResult<TType>,
+>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    name: WithSpan<EntityNameWrapper>,
+    annotation: &WithSpan<TypeAnnotation<TName>>,
+    report: &mut TReport,
+    resolve: &mut TResolve,
+) -> DiagnosticResult<TType> {
+    if let Some(parameter) = scoped_type_parameter(type_parameters, name.item.0) {
         if let Some(arguments) = annotation.item.arguments.as_ref() {
             let arguments = arguments.as_ref().map_err(|_| unparsed_type())?;
             report(Diagnostic::new(
@@ -382,13 +454,13 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
                 LiteralSpan(annotation.location),
             ));
             let _ = resolve_type_arguments(arguments.item.as_ref(), |argument| {
-                resolve_type_with(db, client, type_parameters, argument, report)
+                resolve(argument, report)
             });
             return invalid_type().wrap_err();
         }
-        return IsoType::Parameter(parameter).wrap_ok();
+        return TType::from(parameter).wrap_ok();
     }
-    resolve_entity_type_with(db, client, type_parameters, annotation, report).map(IsoType::Entity)
+    resolve_entity_type(db, client, name, annotation, report, resolve).map(TType::from)
 }
 
 /// The caller has checked that the name is not a type parameter.
@@ -399,21 +471,43 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
     annotation: &WithSpan<TypeAnnotation>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> DiagnosticResult<EntityType> {
-    let name = annotation.item.name.item.0;
+    resolve_entity_type(
+        db,
+        client,
+        annotation.item.name,
+        annotation,
+        report,
+        &mut |argument, report| resolve_type_with(db, client, type_parameters, argument, report),
+    )
+}
+
+fn resolve_entity_type<
+    TProfile: CompilationProfile,
+    TName,
+    TType,
+    TReport: FnMut(Diagnostic<LiteralSpan>),
+    TResolve: FnMut(&WithSpan<TypeAnnotation<TName>>, &mut TReport) -> DiagnosticResult<TType>,
+>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: WithSpan<EntityNameWrapper>,
+    annotation: &WithSpan<TypeAnnotation<TName>>,
+    report: &mut TReport,
+    resolve: &mut TResolve,
+) -> DiagnosticResult<EntityType<TType>> {
+    let location = LiteralSpan(name.location);
+    let name = name.item.0;
     let head = named_type_head(db, client, name).dereference();
     if head.is_none()
         && let Some(message) = undefined_entity_message(db, client, name)
     {
-        report(Diagnostic::new(
-            message,
-            LiteralSpan(annotation.item.name.location),
-        ));
+        report(Diagnostic::new(message, location));
     }
     let arguments = match annotation.item.arguments.as_ref() {
         None => Vec::new().wrap_ok(),
         Some(Err(())) => unparsed_type().wrap_err(),
         Some(Ok(arguments)) => resolve_type_arguments(arguments.item.as_ref(), |argument| {
-            resolve_type_with(db, client, type_parameters, argument, report)
+            resolve(argument, report)
         }),
     };
     head.and_then(Result::ok)
@@ -444,11 +538,40 @@ pub(crate) fn unchecked_type(
     type_parameters: &Slice<TypeParameterName>,
     annotation: &TypeAnnotation,
 ) -> Result<IsoType, ()> {
-    let name = annotation.name.item.0;
+    unchecked_named_type(
+        type_parameters,
+        annotation.name.item,
+        annotation.arguments.as_ref(),
+        |argument| unchecked_type(type_parameters, argument),
+    )
+}
+
+pub(crate) fn unchecked_target_type(
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &TargetType,
+) -> Result<FieldType<()>, ()> {
     let arguments = annotation.arguments.as_ref();
+    match (annotation.name.item, arguments) {
+        (TypeName::Entity(name), _) => {
+            unchecked_named_type(type_parameters, name, arguments, |argument| {
+                unchecked_target_type(type_parameters, argument)
+            })
+        }
+        (TypeName::Opaque(_), None) => FieldType::Opaque(()).wrap_ok(),
+        (TypeName::Opaque(_), Some(_)) => ().wrap_err(),
+    }
+}
+
+fn unchecked_named_type<TName, TType: From<EntityType<TType>> + From<TypeParameterName>>(
+    type_parameters: &Slice<TypeParameterName>,
+    name: EntityNameWrapper,
+    arguments: Option<&TypeArguments<TName>>,
+    mut unchecked: impl FnMut(&TypeAnnotation<TName>) -> Result<TType, ()>,
+) -> Result<TType, ()> {
+    let name = name.0;
     if let Some(parameter) = scoped_type_parameter(type_parameters, name) {
         return match arguments {
-            None => IsoType::Parameter(parameter).wrap_ok(),
+            None => TType::from(parameter).wrap_ok(),
             Some(_) => ().wrap_err(),
         };
     }
@@ -457,10 +580,10 @@ pub(crate) fn unchecked_type(
         Some(list) => every_item(list.as_ref().map_err(Postfix::dereference)?.item.0.iter())
             .ok_or(())?
             .into_iter()
-            .map(|argument| unchecked_type(type_parameters, argument.item.reference()))
+            .map(|argument| unchecked(argument.item.reference()))
             .collect::<Result<_, _>>()?,
     };
-    IsoType::Entity(EntityType::new(name, arguments)).wrap_ok()
+    TType::from(EntityType::new(name, arguments)).wrap_ok()
 }
 
 /// The message is `None` when the error is in the declaration of an entity, in
@@ -469,34 +592,34 @@ pub(crate) fn check_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
-    type_: &IsoType,
-) -> Result<IsoType, Option<String>> {
+    type_: &FieldType<()>,
+) -> Result<(), Option<String>> {
     let entity = match type_ {
-        IsoType::Parameter(name) => {
+        FieldType::Parameter(name) => {
             return scoped_type_parameter(type_parameters, name.unchecked_conversion())
-                .map(IsoType::Parameter)
+                .map(|_| ())
                 .ok_or_else(|| {
                     format!("The type parameter `{name}` is not declared.").wrap_some()
                 });
         }
-        IsoType::Entity(entity) => entity,
+        FieldType::Opaque(_) => return ().wrap_ok(),
+        FieldType::Entity(entity) => entity,
     };
     let head = named_type_head(db, client, entity.name())
         .ok_or_else(|| undefined_entity_message(db, client, entity.name()))?;
-    let arguments = entity
-        .arguments()
-        .iter()
-        .map(|argument| check_type(db, client, type_parameters, argument).map(Ok))
-        .collect::<Result<Vec<_>, _>>()?;
+    let arguments = entity.arguments().iter();
+    arguments
+        .clone()
+        .try_for_each(|argument| check_type(db, client, type_parameters, argument))?;
     head.map_err(|()| None)?
-        .apply(arguments)
-        .map_err(|error| error.to_string().wrap_some())?
-        .map(IsoType::Entity)
+        .apply(arguments.map(Ok::<_, ()>).collect())
+        .map(|_| ())
+        .map_err(|error| error.to_string().wrap_some())
 }
 
-pub(crate) fn shorter_list_is_complete(
+pub(crate) fn shorter_list_is_complete<TName>(
     passed: usize,
-    arguments: Option<&TypeArguments>,
+    arguments: Option<&TypeArguments<TName>>,
     declared: usize,
     every_parameter_parsed: bool,
 ) -> Option<()> {
@@ -508,10 +631,10 @@ pub(crate) fn shorter_list_is_complete(
     }
 }
 
-pub(crate) fn resolve_type_arguments(
-    arguments: &TypeArgumentList,
-    resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> DiagnosticResult<IsoType>,
-) -> DiagnosticResult<Vec<DiagnosticResult<IsoType>>> {
+pub(crate) fn resolve_type_arguments<TName, TType>(
+    arguments: &TypeArgumentList<TName>,
+    resolve: impl FnMut(&WithSpan<TypeAnnotation<TName>>) -> DiagnosticResult<TType>,
+) -> DiagnosticResult<Vec<DiagnosticResult<TType>>> {
     let types = items_that_parsed(arguments.0.reference())
         .map(resolve)
         .collect::<Vec<_>>();

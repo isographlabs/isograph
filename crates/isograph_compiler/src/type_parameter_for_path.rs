@@ -5,9 +5,10 @@ use indexmap::{IndexMap, IndexSet};
 use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
     IsographResolutionNode as Node, LoadableDeclarationParent, LoadableDeclarationPath,
-    NonConstantValueParent, SelectableDeclaration, SelectionBodyParent, SelectionItemParent,
-    SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath, TypeArgumentListParent,
-    TypeParameterList, TypeParameterNameWrapper, VariableDeclaration, VariableDeclarationList,
+    NonConstantValueParent, SelectableDeclaration, SelectableDeclarationPath, SelectionBodyParent,
+    SelectionItemParent, SelectionSetParent, TargetTypeArgumentListParent, TargetTypeParent,
+    TargetTypePath, TypeAnnotationParent, TypeArgumentListParent, TypeParameterList,
+    TypeParameterNameWrapper, VariableDeclaration, VariableDeclarationList,
     VariableDeclarationListParent, VariableDeclarationPath, VariableNameWrapperParent,
     VariableNameWrapperPath, WrappedTypeParent, complete, items_that_parsed,
 };
@@ -163,32 +164,51 @@ impl<'a> SelectingDeclaration<'_, 'a> {
     }
 }
 
-/// The name at the start of a value, as in `Item(1)`, cannot be a type
-/// parameter.
-pub fn annotation_that_can_name_a_type_parameter<'b, 'a>(
-    path: &'b EntityNameWrapperPath<'a>,
-) -> Option<&'b TypeAnnotationPath<'a>> {
-    let EntityNameWrapperParent::TypeAnnotation(annotation) = path.parent.reference() else {
-        return None;
+/// Those of the innermost declaration are first. A name refers to the first
+/// type parameter that has it. `None` for a name that cannot be a type
+/// parameter, as the one at the start of a value, such as `Item(1)`.
+fn type_parameters_around_name<'p, 'a>(
+    path: &'p EntityNameWrapperPath<'a>,
+) -> Option<Box<dyn Iterator<Item = &'a WithSpan<TypeParameterNameWrapper>> + 'p>> {
+    let parameters: Box<dyn Iterator<Item = _>> = match path.parent.reference() {
+        EntityNameWrapperParent::EntityDeclaration(_) => return None,
+        EntityNameWrapperParent::TypeAnnotation(annotation) => match annotation.parent {
+            TypeAnnotationParent::Entity(_) | TypeAnnotationParent::Variant(_) => return None,
+            TypeAnnotationParent::FieldParent(_)
+            | TypeAnnotationParent::VariableDeclaration(_)
+            | TypeAnnotationParent::TypeArgumentSlot(_)
+            | TypeAnnotationParent::RecordKeyDeclaration(_)
+            | TypeAnnotationParent::WrappedTypeItem(_) => {
+                type_parameters_around_type(annotation.parent.reference())
+            }
+        },
+        EntityNameWrapperParent::TargetType(target) => {
+            SelectingDeclaration::Selectable(field_of_target_type(target).inner)
+                .declared_type_parameters()
+                .boxed()
+        }
     };
-    match annotation.parent {
-        TypeAnnotationParent::Entity(_) | TypeAnnotationParent::Variant(_) => None,
-        TypeAnnotationParent::FieldParent(_)
-        | TypeAnnotationParent::SelectableDeclaration(_)
-        | TypeAnnotationParent::VariableDeclaration(_)
-        | TypeAnnotationParent::TypeArgumentSlot(_)
-        | TypeAnnotationParent::RecordKeyDeclaration(_)
-        | TypeAnnotationParent::WrappedTypeItem(_) => annotation.wrap_some(),
+    parameters.wrap_some()
+}
+
+pub fn field_of_target_type<'p, 'a>(
+    target: &'p TargetTypePath<'a>,
+) -> &'p SelectableDeclarationPath<'a> {
+    match target.parent.reference() {
+        TargetTypeParent::SelectableDeclaration(field) => field,
+        TargetTypeParent::TypeArgumentSlot(slot) => {
+            let TargetTypeArgumentListParent::TypeAnnotation(outer) =
+                slot.parent.parent.reference();
+            field_of_target_type(outer)
+        }
     }
 }
 
 pub fn type_parameter_for_path<'a>(
     path: &EntityNameWrapperPath<'a>,
 ) -> Option<&'a WithSpan<TypeParameterNameWrapper>> {
-    let annotation = annotation_that_can_name_a_type_parameter(path)?;
     let name = path.inner.0.unchecked_conversion::<TypeParameterName>();
-    type_parameters_around_type(annotation.parent.reference())
-        .find(|parameter| parameter.item.0 == name)
+    type_parameters_around_name(path)?.find(|parameter| parameter.item.0 == name)
 }
 
 #[memo]
@@ -215,16 +235,17 @@ pub fn parameter_uses<TProfile: CompilationProfile>(
     uses
 }
 
-pub fn type_parameters_for_annotation(
-    annotation: &TypeAnnotationPath<'_>,
-) -> IndexSet<TypeParameterName> {
-    type_parameters_around_type(annotation.parent.reference())
+/// The type parameters that `path` can refer to. `None` for a name that cannot
+/// be a type parameter.
+pub fn type_parameters_for_name(
+    path: &EntityNameWrapperPath<'_>,
+) -> Option<IndexSet<TypeParameterName>> {
+    type_parameters_around_name(path)?
         .map(|parameter| parameter.item.0)
-        .collect()
+        .collect::<IndexSet<_>>()
+        .wrap_some()
 }
 
-/// Those of the innermost declaration are first. A name refers to the first
-/// type parameter that has it.
 fn type_parameters_around_type<'p, 'a>(
     parent: &'p TypeAnnotationParent<'a>,
 ) -> Box<dyn Iterator<Item = &'a WithSpan<TypeParameterNameWrapper>> + 'p> {
@@ -241,9 +262,6 @@ fn type_parameters_around_type<'p, 'a>(
                 WrappedTypeParent::Variant(variant) => variant.parent.parent.parent.inner,
             };
             return entity_type_parameters(entity).boxed();
-        }
-        TypeAnnotationParent::SelectableDeclaration(field) => {
-            SelectingDeclaration::Selectable(field.inner).wrap_some()
         }
         TypeAnnotationParent::VariableDeclaration(variable) => {
             declaration_of_variable(variable).wrap_some()

@@ -12,14 +12,14 @@ use crate::{
     BracketError, BracketKind, ChunkedRoot, Comment, DECLARATION_KEYWORD, DeclarationOrReference,
     Expectation, ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordedToken, Selection,
-    SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing, TypeAnnotation,
-    TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
+    SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing, TargetType, TargetTypePath,
+    TypeAnnotation, TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
     UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList, VariantList,
     VariantSelection, WrappedType, chunk, comments, consume_directives, consume_record_declaration,
     consume_selection_set, consume_type_parameter_list, consume_variable_declaration_list,
     consume_variant_list, consume_wrapped_type, declaration_keyword, first_token, is_group,
-    items_that_parsed, match_brackets, parse_selection_item, parse_stream, parse_type_annotation,
-    require_arrow, require_interned_identifier, token_of_kind, tokenize,
+    items_that_parsed, match_brackets, parse_selection_item, parse_stream, parse_target_type,
+    parse_type_annotation, require_arrow, require_interned_identifier, token_of_kind, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -124,7 +124,7 @@ pub struct SelectableDeclaration {
     pub variable_definitions: Option<WithSpan<VariableDeclarationList>>,
     #[resolve_field(ok)]
     #[parent_variant(SelectableDeclaration)]
-    pub target_type: Option<Result<WithSpan<TypeAnnotation>, ()>>,
+    pub target_type: Option<Result<WithSpan<TargetType>, ()>>,
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
@@ -147,10 +147,11 @@ pub struct EntityNameWrapper(pub common_lang_types::EntityName);
 #[resolve_position(parent_type = SelectableDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectableNameWrapper(pub common_lang_types::SelectableName);
 
-#[derive(Debug)]
+#[derive(Debug, derive_more::From)]
 pub enum EntityNameWrapperParent<'a> {
     EntityDeclaration(EntityDeclarationPath<'a>),
     TypeAnnotation(TypeAnnotationPath<'a>),
+    TargetType(TargetTypePath<'a>),
 }
 
 pub type EntityDeclarationPath<'a> =
@@ -616,9 +617,9 @@ fn consume_field_type_parameter_list(
     consume_type_parameter_list(cursor).map(|list| list.map(|spanned| spanned.map(Box::new)))
 }
 
-fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<TypeAnnotation>, ()>> {
+fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<TargetType>, ()>> {
     cursor.consume_keyword("to", IsographSemanticToken::Keyword)?;
-    parse_type_annotation(cursor)
+    parse_target_type(cursor)
         .map_err(|error| cursor.report_error(error))
         .wrap_some()
 }
@@ -643,8 +644,8 @@ mod tests {
         AliasedSelection, ChunkContentItemParent, DECLARATION_KEYWORD, Expectation, Found,
         IsographDirectiveNameWrapper, IsographFieldDirectiveListParent, IsographResolutionNode,
         NonBracketTokenKind, OpenBracket, SelectionBody, SelectionNameWrapper,
-        SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot, UnparsedChunkItems,
-        UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
+        SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot, TypeName,
+        UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
         VariableNameWrapper, VariableNameWrapperParent,
         assert_semantic_tokens::assert_semantic_tokens,
         chunk, match_brackets,
@@ -2508,7 +2509,7 @@ mod tests {
         assert_eq!(target.location, span_of(text, "Owner"));
         assert_eq!(
             target.item.name.item,
-            EntityNameWrapper("Owner".intern().to())
+            TypeName::Entity(EntityNameWrapper("Owner".intern().to()))
         );
         assert_eq!(selections(selection_set_of(declaration)).len(), 1);
     }
@@ -2762,11 +2763,12 @@ mod tests {
         }
         match parse.resolve((), span_of(text, "Owner")) {
             IsographResolutionNode::EntityNameWrapper(name) => match name.parent {
-                EntityNameWrapperParent::TypeAnnotation(annotation) => assert!(matches!(
-                    annotation.parent,
-                    crate::TypeAnnotationParent::SelectableDeclaration(_)
+                EntityNameWrapperParent::TargetType(target) => assert!(matches!(
+                    target.parent,
+                    crate::TargetTypeParent::SelectableDeclaration(_)
                 )),
-                parent @ EntityNameWrapperParent::EntityDeclaration(_) => {
+                parent @ (EntityNameWrapperParent::EntityDeclaration(_)
+                | EntityNameWrapperParent::TypeAnnotation(_)) => {
                     panic!("expected the field as type parent, got {parent:?}")
                 }
             },
@@ -3214,7 +3216,8 @@ mod tests {
                     };
                     assert_eq!(variable.inner.name.location, span_of(text, "pets"));
                 }
-                parent @ EntityNameWrapperParent::EntityDeclaration(_) => {
+                parent @ (EntityNameWrapperParent::EntityDeclaration(_)
+                | EntityNameWrapperParent::TargetType(_)) => {
                     panic!("expected the declared variable, got {parent:?}")
                 }
             },
@@ -3840,7 +3843,7 @@ mod tests {
                 .as_ref()
                 .and_then(|target| target.as_ref().ok())
                 .map(|target| target.item.name.item),
-            EntityNameWrapper("to".intern().to()).wrap_some()
+            TypeName::Entity(EntityNameWrapper("to".intern().to())).wrap_some()
         );
     }
 
@@ -4784,7 +4787,8 @@ mod tests {
                     EntityNameWrapperParent::EntityDeclaration(declaration) => {
                         assert_eq!(declaration.inner.name.location, span_of(text, "Pet"));
                     }
-                    parent @ EntityNameWrapperParent::TypeAnnotation(_) => {
+                    parent @ (EntityNameWrapperParent::TypeAnnotation(_)
+                    | EntityNameWrapperParent::TargetType(_)) => {
                         panic!("expected an entity declaration parent, got {parent:?}")
                     }
                 }

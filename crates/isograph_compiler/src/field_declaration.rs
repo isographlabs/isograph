@@ -12,11 +12,11 @@ use common_lang_types::{
 };
 use indexmap::{IndexSet, set::Slice};
 use intern::string_key::Intern;
-use iso_types::{EntityType, IsoType, TypeParameterName};
+use iso_types::{EntityType, FieldType, IsoType, SelectableKey, TypeParameterName, field_key};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, SelectableDeclaration, Selection, SelectionBody,
-    SelectionItem, SelectionSet, TypeAnnotation, VariableDeclaration, VariableDeclarationList,
-    canonical_type, complete, every_item, items_that_parsed,
+    SelectionItem, SelectionSet, VariableDeclaration, VariableDeclarationList, canonical_type,
+    complete, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -25,11 +25,13 @@ use span::WithSpan;
 use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
-use crate::declaration::{check_type_parameter, invalid_type, resolve_type_with};
+use crate::declaration::{
+    check_type_parameter, invalid_type, resolve_target_type_with, resolve_type_with,
+};
 use crate::directive_set::{is_global, written_description};
 use crate::entity_definition::{id_member, record_key_type};
 use crate::resolve_selection::{
-    SelectedField, definition_with_key, enum_variants, field_key, record_type, resolve_selection,
+    SelectedField, definition_with_key, enum_variants, record_type, resolve_selection,
     resolve_variant,
 };
 use crate::schema::{FieldLiteral, LiteralContextOf, literal_context, literal_item};
@@ -38,8 +40,8 @@ use crate::selectable_definition::{
     field_argument_definitions, field_function, field_parents, field_target, field_type,
     field_type_parameters, parent_type_parameters,
 };
-use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
+use crate::validation::{EnumSelection, ParentType, TypeSource, no_target_message};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -109,12 +111,12 @@ pub fn parameter_signatures(list: &VariableDeclarationList) -> Vec<Result<Parame
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelectionSet<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType>(
+pub struct ReaderSelectionSet<TVariable, TTypeArguments = Vec<FieldType>, TRecord = FieldType>(
     pub BTreeMap<SelectionName, ReaderSelectionItem<TVariable, TTypeArguments, TRecord>>,
 );
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
+pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<FieldType>, TRecord = FieldType> {
     Field(ReaderSelection<TVariable, TTypeArguments, TRecord>),
     Variant(ReaderVariant<TVariable, TTypeArguments, TRecord>),
     SelectionSet(ReaderSelectionSet<TVariable, TTypeArguments, TRecord>),
@@ -122,7 +124,7 @@ pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>, TRecord =
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
+pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<FieldType>, TRecord = FieldType> {
     pub type_parameters: Vec<TypeParameterName>,
     pub parameters: Vec<TVariable>,
     pub parameter_types: TTypeArguments,
@@ -139,7 +141,7 @@ pub struct CapturedVariable<TVariable> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
+pub struct ReaderVariant<TVariable, TTypeArguments = Vec<FieldType>, TRecord = FieldType> {
     pub entity: EntityName,
     pub variant: common_lang_types::VariantName,
     pub selection_set: ReaderSelectionSet<TVariable, TTypeArguments, TRecord>,
@@ -148,7 +150,7 @@ pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>, TRecord = Iso
 /// The derived `Ord` decides the order of the selection sets in the generated
 /// files, so another order of these fields changes the files.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
+pub struct ReaderSelection<TVariable, TTypeArguments = Vec<FieldType>, TRecord = FieldType> {
     pub name: SelectableKey,
     pub type_arguments: TTypeArguments,
     pub arguments: Vec<ArgumentValue<TVariable>>,
@@ -156,7 +158,7 @@ pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>, TRecord = I
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum SelectedTarget<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
+pub enum SelectedTarget<TVariable, TTypeArguments = Vec<FieldType>, TRecord = FieldType> {
     Opaque,
     WholeRecord(TRecord),
     Body(NestedSelectionSet<TVariable, TTypeArguments, TRecord>),
@@ -177,11 +179,11 @@ impl<F, M> ReaderBody<F, M> {
     }
 }
 
-pub type NestedSelectionSet<V, A = Vec<IsoType>, R = IsoType> =
+pub type NestedSelectionSet<V, A = Vec<FieldType>, R = FieldType> =
     ReaderBody<ReaderSelectionSet<V, A, R>, ReaderMatch<V, A, R>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderMatch<V, A = Vec<IsoType>, R = IsoType> {
+pub struct ReaderMatch<V, A = Vec<FieldType>, R = FieldType> {
     pub entity: EntityName,
     pub arms: BTreeMap<VariantName, NestedSelectionSet<V, A, R>>,
 }
@@ -209,12 +211,11 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
         .declared_type_parameters()
         .map(|parameter| parameter.item.0)
         .collect::<IndexSet<_>>();
-    record_type(db, client, type_parameters.as_slice(), target)
-        .map_or_else(
-            |_| target.item.name.item.0.to_string(),
-            |target| target.to_string(),
-        )
-        .wrap_some()
+    match resolve_target_type_with(db, client, type_parameters.as_slice(), target, &mut |_| {}) {
+        Ok(FieldType::Opaque(())) => None,
+        Ok(target) => target.to_string().wrap_some(),
+        Err(_) => target.item.name.item.to_string().wrap_some(),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,16 +259,22 @@ pub fn record_id_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     id: RecordId<'_>,
-) -> DiagnosticResult<IsoType> {
+) -> DiagnosticResult<FieldType> {
     let key = id.member.selectable.unchecked_conversion();
-    record_key_type(db, client, id.record, key).map_err(|()| invalid_type())
+    record_key_type(
+        db,
+        client,
+        id.record.clone().to::<EntityType<_>>().reference(),
+        key,
+    )
+    .map_err(|()| invalid_type())
 }
 
 pub(crate) fn selected_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selected: &SelectedField,
-) -> Option<DiagnosticResult<IsoType>> {
+) -> Option<DiagnosticResult<FieldType>> {
     let target = field_target(db, client, selected.field).as_ref()?;
     selected.substitute(target).wrap_some()
 }
@@ -276,17 +283,8 @@ pub(crate) fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selected: &SelectedField,
-) -> Option<DiagnosticResult<IsoType>> {
-    let ty = field_type(db, client, selected.field).as_ref()?;
-    selected.substitute(ty).wrap_some()
-}
-
-fn header_types(
-    declaration: &SelectableDeclaration,
-) -> impl Iterator<Item = &WithSpan<TypeAnnotation>> {
-    parsed_variables(declaration.variable_definitions.as_ref())
-        .map(|parameter| parameter.item.type_.reference())
-        .chain(declaration.target_type.iter().flatten())
+) -> DiagnosticResult<FieldType> {
+    selected.substitute(field_type(db, client, selected.field))
 }
 
 fn span_in_header(declaration: &SelectableDeclaration, part: HeaderPart) -> Option<LiteralSpan> {
@@ -337,9 +335,13 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
             Diagnostic::new(message, span_in_header(declaration, part)?).wrap_some()
         })
         .for_each(&mut *report);
-    header_types(declaration).for_each(|annotation| {
+    parsed_variables(declaration.variable_definitions.as_ref()).for_each(|parameter| {
+        let annotation = parameter.item.type_.reference();
         let _ = resolve_type_with(db, client, scope.as_slice(), annotation, report);
     });
+    if let Some(Ok(annotation)) = declaration.target_type.as_ref() {
+        let _ = resolve_target_type_with(db, client, scope.as_slice(), annotation, report);
+    }
     (parent, scope)
 }
 
@@ -420,8 +422,9 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         variables: field_argument_definitions(db, client, field).clone_err()?,
         enclosing_sets: EnclosingSets::EachIsClosed,
     };
+    let record = FieldType::from(parent.clone());
     let parent = ParentType {
-        type_: parent,
+        type_: record.reference(),
         type_source: None,
     };
     reader_selection_set(db, client, scope, parent, selection_set.item.reference()).map(Some)
@@ -492,7 +495,7 @@ fn reader_item<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<ReaderSelectionItem<VariableName>> {
     match item {
         SelectionItem::Field(field) => {
-            reader_selection(db, client, scope, parent.type_, field).map(ReaderSelectionItem::Field)
+            reader_selection(db, client, scope, parent, field).map(ReaderSelectionItem::Field)
         }
         SelectionItem::Variant(variant) => {
             let nested = variant
@@ -646,7 +649,7 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         .map(|parameter| {
             parameter.source.map_err(|_| unchecked())?;
             let type_ = parameter.type_.map_err(|_| unchecked())?;
-            (parameter.name, type_).wrap_ok()
+            (parameter.name, type_.to()).wrap_ok()
         })
         .collect::<DiagnosticResult<(Vec<_>, Vec<_>)>>()?;
     let selection = reader_item(
@@ -740,7 +743,7 @@ fn reader_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
-    parent: &IsoType,
+    parent: ParentType<'_>,
     selection: &Selection,
 ) -> DiagnosticResult<ReaderSelection<VariableName>> {
     let unchecked = || unchecked_arguments(scope.owner);
@@ -776,8 +779,7 @@ fn reader_selection<TProfile: CompilationProfile>(
     let target = match (record, selection.selection_set.as_ref()) {
         (None, None) => SelectedTarget::Opaque,
         (None, Some(_)) => {
-            let field = written_field_name(db, client, field);
-            return Diagnostic::new(no_target_message(field.reference()), None).wrap_err();
+            return Diagnostic::new(no_target_message(db, client, field), None).wrap_err();
         }
         (Some(record), None) => SelectedTarget::WholeRecord(record),
         (Some(record), Some(nested)) => {
@@ -812,15 +814,15 @@ mod tests {
     use indexmap::set::Slice;
     use intern::Lookup;
     use intern::string_key::Intern;
-    use iso_types::{EntityType, IsoType};
+    use iso_types::{EntityType, FieldType, IsoType};
     use prelude::Postfix;
 
     use super::{
         ArgumentDefinition, ParameterSource, ReaderSelection, ReaderSelectionItem,
         ReaderSelectionSet, SelectedTarget, selectable_reader_selection_set,
     };
+    use crate::SelectableKey;
     use crate::test_profile::{CLIENT, DEMO, TestProfile, db_with, key, number};
-    use crate::validation::SelectableKey;
     use crate::{IsographDb, field_argument_definitions, field_argument_names};
 
     fn declaration_selection_set_of(
@@ -939,7 +941,11 @@ mod tests {
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),
-            Diagnostic::new("Field `Root.name` has no target to select into.", None).wrap_err()
+            Diagnostic::new(
+                "Field `Root.name` declares no `to`, so its type is `_`. Nothing can be selected on a `_`.",
+                None,
+            )
+            .wrap_err()
         );
     }
 
@@ -953,9 +959,9 @@ mod tests {
                 "at".intern().to(),
                 ReaderSelectionItem::Field(ReaderSelection {
                     name: key("Root", "at"),
-                    type_arguments: primitive("Number").wrap_vec(),
+                    type_arguments: FieldType::from(primitive("Number")).wrap_vec(),
                     arguments: Vec::new(),
-                    target: SelectedTarget::WholeRecord(primitive("Number")),
+                    target: SelectedTarget::WholeRecord(primitive("Number").to()),
                 }),
             )]))
             .wrap_some()

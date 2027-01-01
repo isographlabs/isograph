@@ -1,20 +1,22 @@
 use common_lang_types::DiagnosticResult;
+use iso_types::{FieldType, OpaqueType};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
-    SelectableDeclarationDirectiveSet, SelectableKey, SelectableKind, field_directive_set,
-    selectable_kind,
+    SelectableDeclarationDirectiveSet, SelectableKey, field_directive_set, field_target,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::generated_names::{
-    CONSTRUCTED_FIELD, FieldArtifact, GeneratedModule, READER_SELECTION_SET,
+    CONSTRUCTED_FIELD, FieldArtifact, GeneratedModule, MERGED_SELECTION_SET, PARAMETERS,
+    READER_SELECTION_SET,
 };
 use crate::identifier::{IdentifierError, PropertyName};
-use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
+use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
+use crate::iso_type_alias::typescript_type;
 use crate::module::{
-    FunctionSignature, FunctionType, IndexedAccess, TypeAlias, TypeParam, TypeScriptItem,
-    TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    ConditionalType, FunctionSignature, FunctionType, IndexedAccess, TypeAlias, TypeParam,
+    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 
@@ -40,16 +42,23 @@ where
     TProfile::HostLanguage:
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
-    let kind = selectable_kind(db, client, field).clone_err()?;
+    let target = field_target(db, client, field).as_ref();
+    let target = target.map(ErrClone::clone_err).transpose()?;
+    let opaque_types = target.map_or_else(Vec::new, FieldType::opaque_types);
     let directives = field_directive_set(db, client, field).clone_err()?;
     let mut imports = ModuleImports::default();
-    let exports = match kind {
-        SelectableKind::Opaque => &[LocalName::FieldType((field, FieldArtifact::OutputType))][..],
-        SelectableKind::To(_) => &[LocalName::ConstructedField(field), LocalName::Read(field)][..],
+    let exports = match target {
+        None => &[LocalName::FieldType((field, FieldArtifact::OutputType))][..],
+        Some(_) => &[LocalName::ConstructedField(field), LocalName::Read(field)][..],
     };
+    let opaque_names = opaque_types
+        .iter()
+        .map(|opaque| LocalName::Opaque((field, opaque.index())));
     exports
         .iter()
-        .try_for_each(|name| imports.identifier(name.dereference()).map(drop))?;
+        .copied()
+        .chain(opaque_names)
+        .try_for_each(|name| imports.identifier(name).map(drop))?;
     let type_params = imports.field_parameters(db, client, field)?;
     let (declaration, returned) = resolver_return_type(
         field,
@@ -57,14 +66,36 @@ where
         directives.dereference(),
         &mut imports,
     )?;
-    let mut items = match kind {
-        SelectableKind::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
+    let mut items = match target {
+        None => TypeScriptItem::ExportedTypeAlias(TypeAlias {
             type_params,
             name: imports.identifier(LocalName::FieldType((field, FieldArtifact::OutputType)))?,
             aliased: returned,
         })
         .wrap_vec(),
-        SelectableKind::To(_) => constructed_functions(field, type_params, returned, &mut imports)?,
+        Some(target) => {
+            let aliases = opaque_types
+                .iter()
+                .map(|opaque| {
+                    TypeAlias {
+                        type_params: type_params.clone(),
+                        name: imports.identifier(LocalName::Opaque((field, opaque.index())))?,
+                        aliased: inferred_type(
+                            field,
+                            target,
+                            opaque.index(),
+                            returned.clone(),
+                            &mut imports,
+                        )?,
+                    }
+                    .wrap_ok()
+                })
+                .collect::<Result<Vec<_>, IdentifierError>>()?;
+            constructed_functions(field, type_params, returned, &mut imports)?
+                .into_iter()
+                .chain(aliases.into_iter().map(TypeScriptItem::ExportedTypeAlias))
+                .collect()
+        }
     };
     if let Some(declaration) = declaration {
         items.insert(0, TypeScriptItem::DeclaredConst(declaration));
@@ -75,6 +106,61 @@ where
         file,
         items,
     }
+    .wrap_ok()
+}
+
+/// The type that the function of `field` returns at the `_` with `index`.
+fn inferred_type(
+    field: SelectableKey,
+    type_: &FieldType,
+    index: usize,
+    returned: TypeScriptType,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    let construct_record = first_parameter(
+        TypeScriptType::IndexedAccess(
+            IndexedAccess {
+                object: returned,
+                index: TypeScriptType::StringLiteral(MERGED_SELECTION_SET.to_owned()),
+            }
+            .boxed(),
+        ),
+        imports,
+    )?;
+    let mut infer = |opaque: &OpaqueType, imports: &mut ModuleImports| {
+        let name = if opaque.index() == index {
+            LocalName::InferredType(opaque.index())
+        } else {
+            LocalName::UnusedInferredType(opaque.index())
+        };
+        imports.identifier(name).map(TypeScriptType::Infer)
+    };
+    TypeScriptType::Conditional(
+        ConditionalType {
+            check: first_parameter(construct_record, imports)?,
+            extends: typescript_type(type_, TypeOwner::Field(field), &mut infer, imports)?,
+            true_type: TypeScriptType::reference(
+                imports.identifier(LocalName::InferredType(index))?,
+            ),
+            false_type: TypeScriptType::Keyword(TypeScriptKeyword::Never),
+        }
+        .boxed(),
+    )
+    .wrap_ok()
+}
+
+fn first_parameter(
+    function: TypeScriptType,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    let parameters = imports.identifier(LocalName::Generated(PARAMETERS))?;
+    TypeScriptType::IndexedAccess(
+        IndexedAccess {
+            object: TypeScriptType::generic(parameters, function.wrap_vec()),
+            index: TypeScriptType::NumberLiteral(0),
+        }
+        .boxed(),
+    )
     .wrap_ok()
 }
 
@@ -159,7 +245,7 @@ fn resolver_return_type(
         SelectableDeclarationDirectiveSet::Disposable => TypeScriptType::IndexedAccess(
             IndexedAccess {
                 object: returned,
-                index: 0,
+                index: TypeScriptType::NumberLiteral(0),
             }
             .boxed(),
         ),
@@ -178,7 +264,7 @@ fn checked_constructed_field(
             TypeScriptType::typeof_query(constructed_field, Vec::new(), Vec::new()),
             TypeScriptType::typeof_query(
                 constructed_field,
-                "mergedSelectionSet".parse::<PropertyName>()?.wrap_vec(),
+                MERGED_SELECTION_SET.parse::<PropertyName>()?.wrap_vec(),
                 on_record.clone().wrap_vec(),
             ),
             TypeScriptType::typeof_query(

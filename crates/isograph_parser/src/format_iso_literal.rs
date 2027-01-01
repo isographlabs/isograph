@@ -1,3 +1,5 @@
+use std::fmt;
+
 use intern::Lookup;
 use prelude::Postfix;
 use span::Span;
@@ -44,14 +46,14 @@ fn push_type_parameters(text: &mut String, parameters: &TypeParameterList) {
     );
 }
 
-pub fn canonical_type(annotation: &TypeAnnotation) -> String {
+pub fn canonical_type<TName: fmt::Display>(annotation: &TypeAnnotation<TName>) -> String {
     let mut text = String::new();
     push_type(&mut text, annotation);
     text
 }
 
-fn push_type(text: &mut String, annotation: &TypeAnnotation) {
-    text.push_str(annotation.name.item.0.lookup());
+fn push_type<TName: fmt::Display>(text: &mut String, annotation: &TypeAnnotation<TName>) {
+    text.push_str(annotation.name.item.to_string().as_str());
     match annotation.arguments.as_ref() {
         None => {}
         Some(Err(())) => text.push_str("<?>"),

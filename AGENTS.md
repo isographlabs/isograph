@@ -93,8 +93,8 @@ Write only `fn` if the sentence is about both.
 
 The fields that a project declares itself have two kinds:
 
-- A scalar client field has no `to`, such as `field Pet.Card => { name }`.
-- A linked client field has a `to`, such as `field Root.favoriteUser to User`.
+- A scalar client field has `_` as its innermost type. `field Pet.Card => { name }` has the type `_`, and `field Pet.upload to Async<Result<_>>` has it inside two enums.
+- A linked client field has a named type as its innermost type, such as `field Root.favoriteUser to User`.
 
 ## Docs
 

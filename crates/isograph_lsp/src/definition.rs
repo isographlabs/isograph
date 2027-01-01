@@ -45,7 +45,9 @@ fn source_of_declared_name<'a>(node: &Node<'a>) -> Option<SourceDirective<'a>> {
             EntityNameWrapperParent::EntityDeclaration(declaration) => {
                 declaration.inner.directive_set.as_ref()
             }
-            EntityNameWrapperParent::TypeAnnotation(_) => None,
+            EntityNameWrapperParent::TypeAnnotation(_) | EntityNameWrapperParent::TargetType(_) => {
+                None
+            }
         },
         Node::SelectableNameWrapper(name) => name.parent.inner.directive_set.as_ref(),
         Node::VariantNameWrapper(name) => match name.parent.reference() {

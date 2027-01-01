@@ -11,9 +11,9 @@ use intern::string_key::Intern;
 use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, Entity, EntityBody, Field, FieldOwner,
-    FieldParameter, IsoType, IsographDb, LoadablePlanKey, Member, ParameterSource, PlanIndex,
-    Plugin, PluginExport, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, StepIndex,
-    Struct, WithFiles, string_type,
+    FieldParameter, FieldType, IsoType, IsographDb, LoadablePlanKey, Member, ParameterSource,
+    PlanIndex, Plugin, PluginExport, PluginFile, PluginStep, SelectableDeclarationDirectiveSet,
+    StepIndex, Struct, WithFiles, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
@@ -222,7 +222,7 @@ export const {export} = {read}('{object}', '{name}', {convert});
             parent: entity_type(entity, Vec::new()),
             type_parameters: Vec::new(),
             parameters: parameters.chain(std::iter::once(store)).collect(),
-            target: target.wrap_some(),
+            target: FieldType::from(target).wrap_some(),
             directive_set: SelectableDeclarationDirectiveSet::None,
             function: file.export(export.as_str()),
         };

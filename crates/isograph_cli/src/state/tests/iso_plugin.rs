@@ -8,7 +8,7 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::EntityType;
+use iso_types::{EntityType, FieldType};
 use isograph_compiler::{
     ClientId, CompilationProfile, Entity, EntityBody, Field, FieldOwner, FieldParameter, FileSpan,
     HostLanguage, IsoLiteralExtraction, IsoType, IsographDb, LiteralSpan, Member, ParameterSource,
@@ -17,9 +17,9 @@ use isograph_compiler::{
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use isograph_parser::{
-    EntityDeclaration, IsoLiteralItem, IsographFieldDirectiveList, ParsedIsoLiteral,
-    SelectableDeclaration, TypeAnnotation, TypeParameterList, VariableDeclaration, WrappedType,
-    items_that_parsed, parse_iso_literal,
+    EntityDeclaration, EntityNameWrapper, IsoLiteralItem, IsographFieldDirectiveList,
+    ParsedIsoLiteral, SelectableDeclaration, TargetType, TypeAnnotation, TypeName,
+    TypeParameterList, VariableDeclaration, WrappedType, items_that_parsed, parse_iso_literal,
 };
 use prelude::Postfix;
 use span::{Span, WithSpan};
@@ -235,6 +235,22 @@ fn iso_type(scope: &[TypeParameterName], annotation: &TypeAnnotation) -> IsoType
     IsoType::Entity(EntityType::new(name, arguments.collect()))
 }
 
+fn field_type(scope: &[TypeParameterName], annotation: &TargetType) -> FieldType<()> {
+    let TypeName::Entity(EntityNameWrapper(name)) = annotation.name.item else {
+        return FieldType::Opaque(());
+    };
+    let parameter = name.unchecked_conversion::<TypeParameterName>();
+    if scope.contains(parameter.reference()) {
+        return FieldType::Parameter(parameter);
+    }
+    let arguments = annotation
+        .arguments
+        .iter()
+        .flat_map(|list| items_that_parsed(&list.as_ref().expect(PARSES).item.0))
+        .map(|argument| field_type(scope, argument.item.reference()));
+    FieldType::Entity(EntityType::new(name, arguments.collect()))
+}
+
 fn wrapped_type(scope: &[TypeParameterName], wrapped: &WrappedType) -> IsoType {
     let item = items_that_parsed(&wrapped.0).next().expect(PARSES);
     iso_type(scope, item.item.0.item.reference())
@@ -352,7 +368,7 @@ fn field_of_literal(declaration: &Declaration, field: &SelectableDeclaration) ->
         parameters: parameters.collect(),
         target: target.map(|target| {
             let target = target.as_ref().expect(PARSES);
-            iso_type(scope.as_slice(), target.item.reference())
+            field_type(scope.as_slice(), target.item.reference())
         }),
         directive_set: directive_set(has_directive(directives, "disposable")),
         function: declaration.export(functions().reference()),

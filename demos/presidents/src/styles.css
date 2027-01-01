@@ -565,10 +565,10 @@ button {
   line-height: 1.3;
 }
 
-/* Room for the longest nameplate and the button of the fun fact, so that the
-   wall has one height for every president. */
+/* Room for the longest nameplate, the button of the fun fact and the biography,
+   so that the wall has one height for every president. */
 .hero-text {
-  min-height: 17.25rem;
+  min-height: 19.75rem;
   margin-top: 1rem;
 }
 
@@ -653,6 +653,7 @@ button {
   outline-color: var(--wall-ink);
 }
 
+.biography,
 .fun-fact {
   display: grid;
   justify-items: center;
@@ -662,6 +663,7 @@ button {
   text-align: center;
 }
 
+.biography p,
 .fun-fact p {
   margin: 0;
   font-style: italic;

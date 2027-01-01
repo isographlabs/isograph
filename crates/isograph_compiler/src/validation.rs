@@ -12,8 +12,8 @@ pub(crate) use expected_enum::{
 pub(crate) use extra_arguments::extra_argument_removal;
 use missing_field::closed_selection;
 pub(crate) use missing_field::{ReplaceableSelection, field_to_create, selections_in_other_fields};
-pub(crate) use opaque_selection::no_target_message;
 use opaque_selection::selection_set_removal;
+pub(crate) use opaque_selection::{no_target_message, opaque_record_message};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,7 +25,9 @@ use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{IsoType, OpaqueBuiltIn, root_type};
+use iso_types::{
+    FieldOwner, FieldType, IsoType, OpaqueBuiltIn, SelectableKey, field_key, root_type,
+};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
@@ -49,13 +51,12 @@ use crate::entity_definition::{EntityDefinitionId, declared_type};
 use crate::field_declaration::{
     argument_definitions, field_header_check, field_literal, span_of_parameter,
 };
-use crate::field_key::FieldOwner;
 use crate::globals::{global_type, reachable_globals};
 use crate::growing_argument::growing_argument_errors;
 use crate::plugin::{PluginFieldId, PluginKeyId};
 use crate::resolve_selection::{
-    definitions_of_field, definitions_on, earlier_definitions, enum_variants, field_key,
-    resolve_selection, resolve_variant, wildcard_payload,
+    definitions_of_field, definitions_on, earlier_definitions, enum_variants, resolve_selection,
+    resolve_variant, wildcard_payload,
 };
 use crate::schema::{
     EntityKeyword, declared_keys, keyword_of_declaration, literal_context, literal_item,
@@ -89,8 +90,6 @@ pub enum DirectiveTarget {
     #[strum(to_string = "Selections")]
     Selection,
 }
-
-pub use crate::field_key::SelectableKey;
 
 #[memo]
 pub fn iso_literal_validation_errors_in_file<TProfile: CompilationProfile>(
@@ -295,7 +294,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
             enclosing_sets: EnclosingSets::EachIsClosed,
         },
         ParentType {
-            type_: root_type().reference(),
+            type_: FieldType::from(root_type()).reference(),
             type_source: None,
         },
         declaration,
@@ -745,6 +744,8 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         declaration.name.location,
     ));
     if let Some(parent) = parent {
+        let key = field_key(declaration.name.item.0, parent.reference());
+        let record = FieldType::from(parent);
         let variables = argument_definitions(
             db,
             client,
@@ -765,20 +766,19 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             literal,
             scope,
             ParentType {
-                type_: parent.reference(),
+                type_: record.reference(),
                 type_source: None,
             },
             text,
             selection_set.item.reference(),
             &mut |error| problems.push(error),
         );
-        let key = field_key(declaration.name.item.0, parent.reference());
         self_selection_errors(
             db,
             client,
             key,
             declaration,
-            parent.reference(),
+            record.reference(),
             selection_set.item.reference(),
             &mut |error| problems.push(error),
         );
@@ -1054,7 +1054,7 @@ fn validate_selection<TProfile: CompilationProfile>(
         db,
         client,
         scope.type_parameters,
-        parent.type_,
+        parent,
         selection,
         replaceable,
         report,
@@ -1092,7 +1092,7 @@ fn validate_selection<TProfile: CompilationProfile>(
                     .into_iter()
                     .collect(),
                 ..Diagnostic::new(
-                    no_target_message(written_field_name(db, client, field).reference()),
+                    no_target_message(db, client, field),
                     LiteralSpan(nested.location),
                 )
             }),

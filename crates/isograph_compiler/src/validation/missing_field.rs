@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{SelectableName, SelectionName};
 use intern::string_key::Intern;
-use iso_types::IsoType;
+use iso_types::{FieldOwner, FieldType};
 use isograph_parser::{Selection, SelectionBody, SelectionSet};
 use pico_macros::memo;
 use prelude::Postfix;
@@ -10,7 +10,6 @@ use span::WithSpan;
 
 use super::fields_ignoring_case;
 use crate::field_declaration::selected_target;
-use crate::field_key::FieldOwner;
 use crate::resolve_selection::{definitions_on, selected_field};
 use crate::schema::fields_of_record;
 use crate::selectable_definition::field_takes_arguments;
@@ -45,8 +44,8 @@ pub(super) fn closed_selection(selection: &Selection) -> Option<()> {
 fn fields_with_targets<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: IsoType,
-) -> Vec<(SelectableName, IsoType)> {
+    record: FieldType,
+) -> Vec<(SelectableName, FieldType)> {
     fields_of_record(db, client, record.reference())
         .filter_map(|selected| {
             let field = selected.field;
@@ -62,7 +61,7 @@ fn fields_with_targets<TProfile: CompilationProfile>(
 pub(crate) fn selections_in_other_fields<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    record: &FieldType,
     name: SelectableName,
     selection: ReplaceableSelection<'_>,
 ) -> impl Iterator<Item = QuickFix> {
@@ -96,7 +95,7 @@ pub(crate) fn selections_in_other_fields<TProfile: CompilationProfile>(
 pub(crate) fn field_to_create<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    record: &FieldType,
     selection: &Selection,
 ) -> Option<EntityNameAndSelectableName> {
     let Selection {

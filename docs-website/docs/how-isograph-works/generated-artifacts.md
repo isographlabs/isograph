@@ -267,8 +267,8 @@ A plan is created when it is first needed, and not when the file is loaded, beca
 
 There are five kinds of steps:
 
-- `ConstructField` and `ConstructDisposableField` are for fields with `to`. A `ConstructField` step also reads a member of a struct.
-- `ConstructOpaqueField` and `ConstructDisposableOpaqueField` are for fields without `to` and for the steps that a plugin adds.
+- `ConstructField` and `ConstructDisposableField` are for fields with `to`, except for `to _`. A `ConstructField` step also reads a member of a struct.
+- `ConstructOpaqueField` and `ConstructDisposableOpaqueField` are for fields whose type is `_`, such as a field without `to`, and for the steps that a plugin adds.
 - `Loadable` is for a selection with `fn` in front. It constructs the function that the component receives.
 
 The two `Disposable` kinds are for fields with `@disposable` and for added steps whose function returns a value and its cleanup.

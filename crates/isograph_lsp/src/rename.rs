@@ -7,16 +7,15 @@ use common_lang_types::{
 };
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, IsoType, IsographDb,
-    LiteralId, LiteralSpan, RecordStep, SelectableKey, annotation_that_can_name_a_type_parameter,
-    editable_calls, entities_ignoring_case, entity_definition_locations,
-    entity_locations_in_literals, entity_name_error, field_parent, fields_ignoring_case,
-    iso_literals_in_file, item_context, item_context_with, member_key,
+    ClientId, CompilationProfile, DefinitionLocation, FieldType, FileOffset, FileSpan, IsographDb,
+    LiteralId, LiteralSpan, RecordStep, SelectableKey, editable_calls, entities_ignoring_case,
+    entity_definition_locations, entity_locations_in_literals, entity_name_error, field_parent,
+    fields_ignoring_case, iso_literals_in_file, item_context, item_context_with, member_key,
     overlapping_field_definitions, parsed_iso_literal, read_only_declaration, root_type,
     selectable_for_selectable_name_path, selection_body_context_with, selection_key,
-    source_file_paths, type_parameter_for_path, type_parameter_name_error, unreadable_source_files,
-    variable_for_path, variable_name_error, variant_definitions, variant_name_error,
-    written_field_name,
+    source_file_paths, type_parameter_for_path, type_parameter_name_error,
+    type_parameters_for_name, unreadable_source_files, variable_for_path, variable_name_error,
+    variant_definitions, variant_name_error, written_field_name,
 };
 use isograph_parser::{
     IsographResolutionNode as Node, LoadableDeclarationParent, LoadableDeclarationPath,
@@ -223,7 +222,7 @@ fn selectable_places<TProfile: CompilationProfile>(
     let parent = field_parent(db, client, field)
         .as_ref()
         .map_err(|_| LSPRuntimeError::ExpectedError)?;
-    check_parent_type(db, client, parent)?;
+    check_parent_type(db, client, parent.clone().to::<FieldType>().reference())?;
     let definition = one_definition_in_literal(
         written_field_name(db, client, field),
         overlapping_field_definitions(db, client, field, field.selectable),
@@ -471,7 +470,7 @@ fn check_type_parameter_name<TProfile: CompilationProfile>(
     let parameters = parameters_in_scope(scopes.as_slice(), scope, new_name).map(drop);
     let undefined = undefined_use_in_literal(parsed, literal.path, new_name, |node| {
         matches!(node.item, Node::EntityNameWrapper(name)
-            if annotation_that_can_name_a_type_parameter(name.reference()).is_some()
+            if type_parameters_for_name(name.reference()).is_some()
                 && name.inner.0 == entity
                 && scope.contains(node.location))
     });
@@ -692,9 +691,9 @@ fn type_parameters_in_project<TProfile: CompilationProfile>(
 fn check_parent_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    record: &FieldType,
 ) -> LSPRuntimeResult<()> {
-    let IsoType::Entity(entity) = record else {
+    let FieldType::Entity(entity) = record else {
         return ().wrap_ok();
     };
     check_parent_entity(db, client, entity.name()).clone()?;
@@ -767,7 +766,7 @@ fn check_selection<TProfile: CompilationProfile>(
         None => {
             let item = selection_item(node.reference()).ok_or(LSPRuntimeError::ExpectedError)?;
             if item.enclosing_item().is_err() {
-                return check_parent_type(db, client, root_type().reference());
+                return check_parent_type(db, client, FieldType::from(root_type()).reference());
             }
             item_context_with(db, client, item, &mut check)
         }

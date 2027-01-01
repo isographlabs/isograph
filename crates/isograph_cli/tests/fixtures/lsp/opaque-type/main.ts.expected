@@ -1,0 +1,12 @@
+export const plain = iso(`
+  field Root.plain
+`)(f);
+export const loaded = iso(`
+  field Root.loaded to Result<_>
+`)(f);
+export const page = iso(`
+  field Root.page => {
+    plain
+    loaded
+  }
+`)(f);

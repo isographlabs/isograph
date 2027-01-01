@@ -1,6 +1,6 @@
 use common_lang_types::EntityName;
 use indexmap::set::Slice;
-use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName};
+use iso_types::{ARRAY, EntityType, FieldType, TypeParameterName};
 use iso_value_check::{WrittenValueType, constructed_type, fitting_type, is_known, variable_fits};
 use isograph_parser::{
     NonConstantValueParent, ValueType, VariableDeclaration, WrappedValueParent, positioned_items,
@@ -22,7 +22,7 @@ pub fn expected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parent: &NonConstantValueParent<'_>,
-) -> Option<IsoType> {
+) -> Option<FieldType> {
     let type_parameters = type_parameters_around_value(parent);
     expected_type_with(db, client, type_parameters.as_slice(), parent)
 }
@@ -32,7 +32,7 @@ fn expected_type_with<TProfile: CompilationProfile>(
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     parent: &NonConstantValueParent<'_>,
-) -> Option<IsoType> {
+) -> Option<FieldType> {
     match parent {
         NonConstantValueParent::Argument(argument) => {
             argument_type(db, client, type_parameters, argument)
@@ -101,8 +101,8 @@ fn constructed_member_type<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     entity: &WithSpan<ValueType>,
     outer: &NonConstantValueParent<'_>,
-    member: impl FnOnce(&EntityType) -> Option<IsoType>,
-) -> Option<IsoType> {
+    member: impl FnOnce(&EntityType<FieldType>) -> Option<FieldType>,
+) -> Option<FieldType> {
     let (declared, written) =
         resolve_constructor(db, client, type_parameters, entity, &mut |_| {})?;
     let expected = match written.reference() {
@@ -112,7 +112,7 @@ fn constructed_member_type<TProfile: CompilationProfile>(
             .filter(|expected| fitting_type(expected, written.reference()).is_some()),
     };
     let record = constructed_type(expected.as_ref(), declared.reference(), written.reference())?;
-    member(record).filter(|ty| is_known(ty, expected.as_ref(), written.reference()))
+    member(record.reference()).filter(|ty| is_known(ty, expected.as_ref(), written.reference()))
 }
 
 /// A variable whose own type has an error fits.
@@ -120,7 +120,7 @@ pub fn variables_for_value<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parent: &NonConstantValueParent<'a>,
-    expected: Option<&IsoType>,
+    expected: Option<&FieldType>,
 ) -> impl Iterator<Item = &'a VariableDeclaration> {
     variables_in_scope(parent)
         .filter(move |(variable, type_parameters)| {
@@ -136,7 +136,7 @@ pub fn variables_for_value<'a, TProfile: CompilationProfile>(
 pub fn entities_for_value<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    expected: Option<&IsoType>,
+    expected: Option<&FieldType>,
 ) -> impl Iterator<Item = EntityName> {
     entity_names(db, client)
         .iter()

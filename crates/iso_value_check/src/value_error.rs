@@ -1,10 +1,10 @@
-use iso_types::{EntityName, EntityType, IsoType, Parameter, VariableName};
+use iso_types::{EntityName, EntityType, FieldType, Parameter, VariableName};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ValueError {
     Message(String),
     UndeclaredVariable(VariableName),
-    VariableTypeMismatch((Parameter, IsoType)),
+    VariableTypeMismatch((Parameter, FieldType)),
     MissingFieldArgument(VariableName),
     TooManyFieldArguments((usize, usize)),
 }

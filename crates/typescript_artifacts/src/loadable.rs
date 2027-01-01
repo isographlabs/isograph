@@ -159,6 +159,7 @@ fn globals_parameter<TProfile: CompilationProfile>(
                 )
                 .wrap_err();
             };
+            let type_ = type_.dereference();
             (
                 MemberKey::Named(name.lookup().parse::<PropertyName>()?),
                 Member::undescribed(imports.iso_type(TypeOwner::Loadable, type_)?),

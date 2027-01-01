@@ -37,6 +37,38 @@ fn a_type_parameter_constructs_no_value() {
     }
 }
 
+fn errors_of_a_fallback_of_an_opaque_type(fallback: &str) -> Vec<(String, String)> {
+    selection_errors(
+        "iso(`entity Edge<T>`) iso(`field<T> Edge<T>.withFallback(fallback: Option<T>)`) \
+         iso(`field String.edge to Edge<_>`)",
+        format!("edge {{ withFallback({fallback}) }}").as_str(),
+    )
+}
+
+#[test]
+fn no_value_fits_an_opaque_type() {
+    assert_eq!(
+        errors_of_a_fallback_of_an_opaque_type("Option.Some(1)"),
+        [error(
+            "1",
+            "The expected type is `_`. No value can be passed to a `_`."
+        )]
+    );
+}
+
+#[test]
+fn a_variant_without_a_payload_fits_an_option_of_an_opaque_type() {
+    assert_eq!(errors_of_a_fallback_of_an_opaque_type("Option.None"), []);
+}
+
+#[test]
+fn an_undeclared_variable_at_an_opaque_type_has_one_error() {
+    assert_eq!(
+        errors_of_a_fallback_of_an_opaque_type("Option.Some(x)"),
+        [error("x", "Undeclared variable `x` in `String.page`.")]
+    );
+}
+
 #[test]
 fn a_variant_payload_checks_each_element_of_the_expected_array() {
     let errors = selection_errors(

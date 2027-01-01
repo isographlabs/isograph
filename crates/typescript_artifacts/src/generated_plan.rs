@@ -742,7 +742,7 @@ fn record_plan_expression<TProfile: CompilationProfile>(
 #[cfg(test)]
 mod tests {
     use intern::string_key::Intern;
-    use iso_types::{EntityName, STRING, root_type};
+    use iso_types::{EntityName, FieldType, STRING, root_type};
     use iso_value_check::finite_number;
     use isograph_compiler::{
         ArgumentValue, LocalOrGlobal, MatchProjection, PlanVariable, ValueIndex,
@@ -836,7 +836,7 @@ mod tests {
     fn a_wrapper_of_root_is_an_object() {
         let wrapper = WrapperArgumentValue {
             entity: "Boxed".intern().to(),
-            declared_payload: root_type().entity_name(),
+            declared_payload: FieldType::from(root_type()).entity_name(),
             payload: ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(0))),
         };
         assert!(

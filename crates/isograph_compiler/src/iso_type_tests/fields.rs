@@ -1,6 +1,5 @@
 use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors, related_starts};
 use crate::entity_definition::id_member;
-use crate::resolve_selection::field_key;
 use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, key, source_path, unmarked};
 use crate::{
     IsographDb, QuickFix, ReaderSelectionItem, SelectableDeclarationDirectiveSet, SelectableKind,
@@ -11,7 +10,8 @@ use crate::{
 use common_lang_types::{Diagnostic, EntityName};
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::IsoType;
+use iso_types::field_key;
+use iso_types::{FieldType, IsoType};
 use prelude::Postfix;
 
 #[test]
@@ -64,6 +64,77 @@ fn a_variant_requires_an_enum_parent() {
         );
         assert_eq!(fixture_errors(db.reference()), [error("Some", message)]);
     }
+}
+
+#[test]
+fn nothing_can_be_selected_on_a_field_that_writes_an_opaque_type() {
+    let db = db_with_fixture(
+        "iso(`field Root.plain to _`) iso(`field Root.page => { plain { level } }`)",
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "{ level }",
+            "Field `Root.plain` has type `_`. Nothing can be selected on a `_`."
+        )]
+    );
+}
+
+#[test]
+fn an_arm_selects_nothing_from_an_opaque_payload() {
+    for (arm, at) in [("{ level }", "level"), ("match {}", "Ok")] {
+        let db = db_with_fixture(
+            format!(
+                "iso(`field Root.loaded to Result<_>`) \
+                 iso(`field Root.page => {{ match loaded {{ Ok => {arm}, Err => {{}} }} }}`)"
+            )
+            .as_str(),
+        );
+        assert_eq!(
+            fixture_errors(db.reference()),
+            [error(
+                at,
+                "The payload of `Ok` has type `_`. Nothing can be selected on a `_`."
+            )],
+            "{arm}"
+        );
+    }
+}
+
+#[test]
+fn an_arm_of_an_opaque_payload_can_be_empty() {
+    let db = db_with_fixture(
+        "iso(`field Root.loaded to Result<_>`) \
+         iso(`field Root.page => { match loaded { Ok => {}, Err => {} } }`)",
+    );
+    assert_eq!(fixture_errors(db.reference()), []);
+}
+
+#[test]
+fn nothing_can_be_selected_on_a_member_whose_type_parameter_is_an_opaque_type() {
+    let db = db_with_fixture(
+        "iso(`struct Edge<T> { node: T }`) iso(`field Root.edge to Edge<_>`) \
+         iso(`field Root.page => { edge { node { level } } }`)",
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "level",
+            "`node` has type `_`. Nothing can be selected on a `_`."
+        )]
+    );
+}
+
+#[test]
+fn an_opaque_type_takes_no_type_arguments() {
+    let db = db_with_fixture("iso(`field Root.loaded to Result<_<String>>`)");
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "_<String>",
+            "Wrong number of type arguments: `_` takes 0, and this type passes 1."
+        )]
+    );
 }
 
 #[test]
@@ -300,7 +371,7 @@ fn a_message_names_a_field_with_the_type_parameters_that_its_declaration_writes(
                 ),
                 error(
                     "{ b }",
-                    "Field `Option<T>.a` has no target to select into.",
+                    "Field `Option<T>.a` declares no `to`, so its type is `_`. Nothing can be selected on a `_`.",
                 ),
             ],
         ),
@@ -399,7 +470,7 @@ fn loadable_type_arguments_put_the_inferred_types_first() {
         selection
             .type_arguments
             .iter()
-            .map(IsoType::to_string)
+            .map(FieldType::to_string)
             .eq(["Root", "String"])
     );
 }
@@ -929,7 +1000,7 @@ fn a_literal_cannot_define_the_entity_of_a_plugin() {
 fn completion_offers_the_field_of_a_plugin() {
     let db = plugin_db(r#"{ "a": [["Root", "silly"]] }"#, &[]);
     assert_eq!(
-        selectables_for_record(db.reference(), CLIENT, root_type())
+        selectables_for_record(db.reference(), CLIENT, root_type().to())
             .iter()
             .map(|candidate| candidate.name.to_string())
             .collect::<Vec<_>>(),

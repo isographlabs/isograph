@@ -16,6 +16,10 @@ import {
   selectVariant,
   wholeRecord,
 } from '@isograph/runtime';
+import {
+  BiographySection as President__BiographySection__resolver,
+  Biography as President__Biography__resolver,
+} from '../../../application/components/BiographySection.tsx';
 import { Card as Term__Card__resolver } from '../../../application/components/Card.tsx';
 import { Nameplate as Term__Nameplate__resolver } from '../../../application/components/Nameplate.tsx';
 import { NameplateControls as President__NameplateControls__resolver } from '../../../application/components/NameplateControls.tsx';
@@ -707,7 +711,7 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
         },
         {
           alias: 'president' as SelectionName,
-          valueIndex: 1 as ValueIndex,
+          valueIndex: 2 as ValueIndex,
         },
         {
           alias: 'termEnd' as SelectionName,
@@ -728,7 +732,7 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
       },
       {
         alias: 'president' as SelectionName,
-        valueIndex: 2 as ValueIndex,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],
@@ -1303,23 +1307,31 @@ let recordPlan23: NestedPlan | null = null;
 const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
   steps: [
     {
+      kind: 'ConstructField',
+      field: President__Biography__resolver,
+      selfKey: 'id',
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__BiographySection__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'Biography' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+    },
+    {
       kind: 'ConstructOpaqueField',
       field: President__isFavorite__resolver,
       selfKey: 'id',
       args: [],
       data: null,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: President__NameplateControls__resolver,
-      selfKey: 'id',
-      args: [],
-      data: [
-        {
-          alias: 'isFavorite' as SelectionName,
-          valueIndex: 0 as ValueIndex,
-        },
-      ],
     },
     {
       kind: 'ConstructField',
@@ -1353,11 +1365,11 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       data: [
         {
           alias: 'credit' as SelectionName,
-          valueIndex: 4 as ValueIndex,
+          valueIndex: 5 as ValueIndex,
         },
         {
           alias: 'url' as SelectionName,
-          valueIndex: 5 as ValueIndex,
+          valueIndex: 6 as ValueIndex,
         },
       ],
     },
@@ -1369,15 +1381,15 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       data: [
         {
           alias: 'isFavorite' as SelectionName,
-          valueIndex: 0 as ValueIndex,
-        },
-        {
-          alias: 'name' as SelectionName,
           valueIndex: 2 as ValueIndex,
         },
         {
+          alias: 'name' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+        {
           alias: 'portrait' as SelectionName,
-          valueIndex: 6 as ValueIndex,
+          valueIndex: 7 as ValueIndex,
         },
       ],
     },
@@ -1396,7 +1408,7 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       data: [
         {
           alias: 'zoom' as SelectionName,
-          valueIndex: 8 as ValueIndex,
+          valueIndex: 9 as ValueIndex,
         },
       ],
     },
@@ -1408,15 +1420,15 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       data: [
         {
           alias: 'Portrait' as SelectionName,
-          valueIndex: 7 as ValueIndex,
+          valueIndex: 8 as ValueIndex,
         },
         {
           alias: 'ZoomControls' as SelectionName,
-          valueIndex: 9 as ValueIndex,
+          valueIndex: 10 as ValueIndex,
         },
         {
           alias: 'zoom' as SelectionName,
-          valueIndex: 8 as ValueIndex,
+          valueIndex: 9 as ValueIndex,
         },
       ],
     },
@@ -1428,6 +1440,18 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       data: [
         {
           alias: 'name' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__NameplateControls__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'isFavorite' as SelectionName,
           valueIndex: 2 as ValueIndex,
         },
       ],
@@ -1437,7 +1461,7 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       plan: getRecordPlan27,
       capturedVariables: [],
       capturedValues: [
-        2 as ValueIndex,
+        3 as ValueIndex,
       ],
     },
     {
@@ -1448,7 +1472,7 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       data: [
         {
           alias: 'loadFacts' as SelectionName,
-          valueIndex: 12 as ValueIndex,
+          valueIndex: 14 as ValueIndex,
         },
       ],
     },
@@ -1456,30 +1480,34 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
   selectionSets: [
     readFields([
       {
-        alias: 'NameplateControls' as SelectionName,
+        alias: 'BiographySection' as SelectionName,
         valueIndex: 1 as ValueIndex,
       },
       {
-        alias: 'name' as SelectionName,
-        valueIndex: 3 as ValueIndex,
+        alias: 'RevealFunFact' as SelectionName,
+        valueIndex: 15 as ValueIndex,
       },
       {
-        alias: 'portraitCredit' as SelectionName,
-        valueIndex: 4 as ValueIndex,
+        alias: 'ZoomablePortrait' as SelectionName,
+        valueIndex: 11 as ValueIndex,
+      },
+      {
+        alias: 'tabTitle' as SelectionName,
+        valueIndex: 12 as ValueIndex,
       },
     ]),
     readFields([
       {
-        alias: 'RevealFunFact' as SelectionName,
+        alias: 'NameplateControls' as SelectionName,
         valueIndex: 13 as ValueIndex,
       },
       {
-        alias: 'ZoomablePortrait' as SelectionName,
-        valueIndex: 10 as ValueIndex,
+        alias: 'name' as SelectionName,
+        valueIndex: 4 as ValueIndex,
       },
       {
-        alias: 'tabTitle' as SelectionName,
-        valueIndex: 11 as ValueIndex,
+        alias: 'portraitCredit' as SelectionName,
+        valueIndex: 5 as ValueIndex,
       },
     ]),
   ],

@@ -1,7 +1,7 @@
 use std::fmt::{self, Display};
 
 use isograph_compiler::{
-    ClientId, CompilationProfile, EntryPointField, EntryPointSelection, GraphSelection,
+    ClientId, CompilationProfile, EntryPointField, EntryPointSelection, FieldType, GraphSelection,
     GraphSelectionItem, IsographDb, ParentKey, ParentKeyKind, ProjectGraph, RootField,
     SelectableKey, field_type, project_graph, written_field_name,
 };
@@ -185,7 +185,7 @@ fn field_label<TProfile: CompilationProfile>(
     let name = written_field_name(db, client, field).to_string();
     let type_ = field_type(db, client, field)
         .iter()
-        .flatten()
+        .filter(|type_| !matches!(type_, FieldType::Opaque(_)))
         .flat_map(|type_| {
             [
                 LabelPart::Plain(" to ".to_owned()),

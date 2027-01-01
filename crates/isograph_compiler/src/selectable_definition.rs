@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fmt::Display;
 
 use common_lang_types::{
@@ -6,7 +6,7 @@ use common_lang_types::{
     VariableName,
 };
 use indexmap::{IndexSet, set::Slice};
-use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName, match_parent};
+use iso_types::{ARRAY, EntityType, FieldType, IsoType, TypeParameterName};
 use isograph_parser::{
     IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, VariableDeclarationList,
     complete,
@@ -17,7 +17,8 @@ use span::WithSpan;
 
 use crate::declaration::{
     TypeParameterNames, check_type, every_parameter_parsed, invalid_type, names_that_parsed,
-    type_parameter_list, type_parameter_names, unchecked_type, unparsed_type,
+    type_parameter_list, type_parameter_names, unchecked_target_type, unchecked_type,
+    unparsed_type,
 };
 use crate::declaration_index::definitions_of_name;
 use crate::directive_set::{
@@ -74,7 +75,7 @@ pub(crate) struct SelectableDefinition {
     type_parameters: TypeParameterNames,
     every_type_parameter_parsed: bool,
     parameters: Vec<Result<SelectableParameter, ()>>,
-    target: Option<Result<IsoType, ()>>,
+    target: Option<Result<FieldType<()>, ()>>,
     directive_set: DiagnosticResult<SelectableDeclarationDirectiveSet>,
     description: Option<DescriptionValue>,
     function: SelectableFunction,
@@ -128,15 +129,16 @@ pub(crate) fn definition_of_literal(declaration: &SelectableDeclaration) -> Sele
     let scope = scope(&parent_type_parameters, &type_parameters);
     let parameters = declaration.variable_definitions.as_ref();
     let parameters = selectable_parameters(scope.as_slice(), parameters);
+    let parent = unchecked_type(
+        names_that_parsed(parent_type_parameters.reference()),
+        declaration.parent_type.item.reference(),
+    );
     let target = declaration.target_type.as_ref().map(|target| {
         let target = target.as_ref().map_err(Postfix::dereference)?;
-        unchecked_type(scope.as_slice(), target.item.reference())
+        unchecked_target_type(scope.as_slice(), target.item.reference())
     });
     SelectableDefinition {
-        parent: unchecked_type(
-            names_that_parsed(parent_type_parameters.reference()),
-            declaration.parent_type.item.reference(),
-        ),
+        parent,
         parent_type_parameters,
         type_parameters,
         every_type_parameter_parsed: every_parameter_parsed(own_list),
@@ -166,7 +168,7 @@ fn definition_of_key<TProfile: CompilationProfile>(
         type_parameters: IndexSet::new().into_boxed_slice().wrap_ok(),
         every_type_parameter_parsed: true,
         parameters: Vec::new(),
-        target: type_.clone().wrap_some(),
+        target: type_.clone().map(FieldType::from).wrap_some(),
         directive_set: SelectableDeclarationDirectiveSet::None.wrap_ok(),
         description: description.dereference(),
         function: if is_list {
@@ -196,9 +198,11 @@ pub(crate) fn definition_of_plugin_field(
         .collect();
     SelectableDefinition {
         parent: field.parent.clone().wrap_ok(),
-        parent_type_parameters: type_parameters_in(field.parent.reference())
-            .into_boxed_slice()
-            .wrap_ok(),
+        parent_type_parameters: type_parameters_in(
+            field.parent.clone().to::<FieldType<()>>().reference(),
+        )
+        .into_boxed_slice()
+        .wrap_ok(),
         type_parameters: field
             .type_parameters
             .iter()
@@ -218,11 +222,18 @@ pub(crate) fn definition_of_plugin_field(
     }
 }
 
-pub(crate) fn type_parameters_in(type_: &IsoType) -> IndexSet<TypeParameterName> {
-    match_parent(type_, type_)
-        .into_iter()
-        .flat_map(BTreeMap::into_keys)
-        .collect()
+pub(crate) fn type_parameters_in(type_: &FieldType<()>) -> IndexSet<TypeParameterName> {
+    let mut names = match type_ {
+        FieldType::Parameter(name) => IndexSet::from([name.dereference()]),
+        FieldType::Entity(entity) => entity
+            .arguments()
+            .iter()
+            .flat_map(type_parameters_in)
+            .collect(),
+        FieldType::Opaque(()) => IndexSet::new(),
+    };
+    names.sort();
+    names
 }
 
 fn declared_directive_set(
@@ -248,21 +259,32 @@ fn scope(parent: &TypeParameterNames, own: &TypeParameterNames) -> IndexSet<Type
 }
 
 impl SelectableDefinition {
-    fn checked<TProfile: CompilationProfile>(
+    fn checked<TProfile: CompilationProfile, TType: Clone + Into<FieldType<()>>>(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        type_: Result<&IsoType, &()>,
-    ) -> DiagnosticResult<IsoType> {
+        type_: Result<&TType, &()>,
+    ) -> DiagnosticResult<TType> {
         let scope = scope(&self.parent_type_parameters, &self.type_parameters);
         checked_type(db, client, scope.as_slice(), type_)
+    }
+
+    fn checked_target<TProfile: CompilationProfile>(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+    ) -> Option<DiagnosticResult<FieldType<()>>> {
+        let target = self.target.as_ref()?.as_ref();
+        self.checked(db, client, target).wrap_some()
     }
 
     pub(crate) fn header_errors(&self, owner: &impl Display) -> Vec<(HeaderPart, String)> {
         let of_parent = names_that_parsed(self.parent_type_parameters.reference())
             .iter()
             .copied()
-            .filter(|name| leaves_out(self.parent.reference(), name.dereference()))
+            .filter(|name| {
+                leaves_out(self.parent.clone().map(FieldType::from), name.dereference())
+            })
             .map(|name| {
                 let message = format!(
                     "The type parameter `{name}` is declared after `field` and is not in the parent."
@@ -292,11 +314,12 @@ impl SelectableDefinition {
     fn uses_nowhere(&self, name: TypeParameterName) -> bool {
         self.parameters.iter().all(|parameter| {
             parameter.as_ref().is_ok_and(|parameter| {
-                parameter.source.is_ok() && leaves_out(parameter.type_.reference(), name)
+                let type_ = parameter.type_.clone().map(FieldType::from);
+                parameter.source.is_ok() && leaves_out(type_, name)
             })
         }) && self
             .target
-            .as_ref()
+            .clone()
             .is_none_or(|target| leaves_out(target, name))
     }
 }
@@ -315,10 +338,8 @@ pub(crate) enum ParameterPart {
 }
 
 /// `false` for a type that did not parse, because it can have `name`.
-fn leaves_out(type_: &Result<IsoType, ()>, name: TypeParameterName) -> bool {
-    type_
-        .as_ref()
-        .is_ok_and(|type_| !type_parameters_in(type_).contains(name.reference()))
+fn leaves_out(type_: Result<FieldType<()>, ()>, name: TypeParameterName) -> bool {
+    type_.is_ok_and(|type_| !type_parameters_in(type_.reference()).contains(name.reference()))
 }
 
 pub(crate) fn parameter_errors(
@@ -357,7 +378,7 @@ fn generic_global_error(
     else {
         return None;
     };
-    let in_type = type_parameters_in(type_);
+    let in_type = type_parameters_in(type_.clone().to::<FieldType<()>>().reference());
     let type_parameter = type_parameters
         .iter()
         .find(|name| in_type.contains(*name))?;
@@ -375,8 +396,8 @@ pub fn written_name(type_: &IsoType) -> EntityName {
     }
 }
 
-fn only_type_argument(type_: &IsoType) -> Option<&IsoType> {
-    let IsoType::Entity(entity) = type_ else {
+fn only_type_argument(type_: &FieldType) -> Option<&FieldType> {
+    let FieldType::Entity(entity) = type_ else {
         return None;
     };
     let [argument] = entity.arguments() else {
@@ -638,45 +659,71 @@ pub(crate) fn global_parameters<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// The type after `to`, or the type of the member, as it is declared. `None`
-/// and `Some(Err(_))` are as in `field_target`.
+/// The type after `to`, or the type of the member, as it is declared. The type
+/// of a field without `to` is `_`. `Err` when the type has an error, and when
+/// no definition has this key.
 #[memo]
 pub fn field_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<DiagnosticResult<IsoType>> {
-    let definition = match field_definition(db, client, field) {
-        Ok(definition) => definition,
-        Err(error) => return error.wrap_err().wrap_some(),
-    };
-    let target = definition.target.as_ref()?.as_ref();
-    definition.checked(db, client, target).wrap_some()
+) -> DiagnosticResult<FieldType> {
+    let definition = field_definition(db, client, field)?;
+    let target = definition.checked_target(db, client);
+    let scope = scope(
+        &definition.parent_type_parameters,
+        &definition.type_parameters,
+    );
+    target
+        .unwrap_or_else(|| FieldType::Opaque(()).wrap_ok())
+        .map(|target| target.of_field(field, scope.as_slice()))
 }
 
-/// The record that a selection set on `field` reads. `None` when the field has
-/// no `to`. `Some(Err(_))` when the type has an error, and when no definition
-/// has this key. For a member of the type `Array<X>` this is `X`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TargetClause {
+    Omitted,
+    Written,
+}
+
+#[memo]
+pub(crate) fn target_clause<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<TargetClause> {
+    match field_definition(db, client, field)?.target {
+        None => TargetClause::Omitted,
+        Some(_) => TargetClause::Written,
+    }
+    .wrap_ok()
+}
+
+/// The record that a selection set on `field` reads. `None` when the type of
+/// the field is `_`. `Some(Err(_))` when the type has an error, and when no
+/// definition has this key. For a member of the type `Array<X>` this is `X`.
 #[memo]
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<DiagnosticResult<IsoType>> {
-    let definition = match field_definition(db, client, field) {
-        Ok(definition) => definition,
-        Err(error) => return error.wrap_err().wrap_some(),
+) -> Option<DiagnosticResult<FieldType>> {
+    let target = match field_type(db, client, field) {
+        Ok(FieldType::Opaque(_)) => return None,
+        Ok(target) => target,
+        Err(error) => return error.clone().wrap_err().wrap_some(),
     };
-    let target = definition.target.as_ref()?.as_ref();
-    let record = match definition.function {
-        SelectableFunction::SelectListMember => {
-            target.and_then(|list| only_type_argument(list).ok_or(&()))
+    let record = match field_function(db, client, field) {
+        Ok(SelectableFunction::SelectListMember) => {
+            only_type_argument(target).ok_or_else(invalid_type)
         }
-        SelectableFunction::Attached
-        | SelectableFunction::SelectMember
-        | SelectableFunction::Plugin(_) => target,
+        Ok(
+            SelectableFunction::Attached
+            | SelectableFunction::SelectMember
+            | SelectableFunction::Plugin(_),
+        ) => target.wrap_ok(),
+        Err(error) => error.clone().wrap_err(),
     };
-    definition.checked(db, client, record).wrap_some()
+    record.cloned().wrap_some()
 }
 
 #[memo]
@@ -727,18 +774,29 @@ pub fn selectable_kind<TProfile: CompilationProfile>(
     key: SelectableKey,
 ) -> DiagnosticResult<SelectableKind> {
     match field_definition(db, client, key)?.target.as_ref() {
-        None => SelectableKind::Opaque,
-        Some(target) => SelectableKind::To(target.as_ref().ok().map(written_name)),
+        None | Some(Ok(FieldType::Opaque(()))) => SelectableKind::Opaque,
+        Some(Err(())) => SelectableKind::To(None),
+        Some(Ok(FieldType::Entity(entity))) => SelectableKind::To(entity.name().wrap_some()),
+        Some(Ok(FieldType::Parameter(name))) => {
+            SelectableKind::To(name.unchecked_conversion::<EntityName>().wrap_some())
+        }
     }
     .wrap_ok()
 }
 
-fn checked_type<TProfile: CompilationProfile>(
+fn checked_type<TProfile: CompilationProfile, TType: Clone + Into<FieldType<()>>>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
-    type_: Result<&IsoType, &()>,
-) -> DiagnosticResult<IsoType> {
+    type_: Result<&TType, &()>,
+) -> DiagnosticResult<TType> {
     let type_ = type_.map_err(|()| unparsed_type())?;
-    check_type(db, client, type_parameters, type_).map_err(|_| invalid_type())
+    check_type(
+        db,
+        client,
+        type_parameters,
+        type_.clone().into().reference(),
+    )
+    .map(|()| type_.clone())
+    .map_err(|_| invalid_type())
 }

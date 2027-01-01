@@ -7,13 +7,13 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::EntityType;
+use iso_types::{EntityType, OPTION};
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, Entity, EntityBody, Field, FieldOwner,
-    FieldParameter, FileSpan, IsoType, IsographDb, LoadablePlanKey, Member, ParameterSource,
-    PlanIndex, PlanStep, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet,
-    SelectableKey, StepIndex, Struct, Variant, WithFiles, file_contents, plugin_file,
-    reached_plans, string_type,
+    FieldParameter, FieldType, FileSpan, IsoType, IsographDb, LoadablePlanKey, Member,
+    ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile, PluginStep,
+    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, Variant, WithFiles,
+    file_contents, plugin_file, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
@@ -79,14 +79,14 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             ("Root", "silly") => (
                 Vec::new(),
                 Vec::new(),
-                string_type().wrap_some(),
+                FieldType::from(string_type()).wrap_some(),
                 silly_file(),
                 text_file(db, client, config)?.wrap_vec(),
             ),
             ("Root", "sillyPet") => (
                 Vec::new(),
                 Vec::new(),
-                entity_type("SillyPet").wrap_some(),
+                FieldType::from(entity_type("SillyPet")).wrap_some(),
                 silly_file(),
                 text_file(db, client, config)?.wrap_vec(),
             ),
@@ -100,6 +100,14 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 let shout = TypeScriptArtifact(SHOUT.to());
                 let file = PluginFile::hashed("functions/shout", shout);
                 (Vec::new(), voice.wrap_vec(), None, file, Vec::new())
+            }
+            ("SillyPet", "birthday") => {
+                let date = FieldType::Opaque(()).wrap_vec();
+                let birthday = EntityType::new(OPTION.intern().to(), date);
+                let birthday = FieldType::Entity(birthday).wrap_some();
+                let text = TypeScriptArtifact(BIRTHDAY.to());
+                let file = PluginFile::hashed("functions/birthday", text);
+                (Vec::new(), Vec::new(), birthday, file, Vec::new())
             }
             ("SillyPet", "bring") => {
                 let type_parameter = "U".intern().to();
@@ -148,7 +156,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             FieldOwner::EveryType => &["log"],
             FieldOwner::Entity(entity) => match entity.lookup() {
                 "Root" => &["silly", "sillyPet"],
-                "SillyPet" => &["shout", "bring"],
+                "SillyPet" => &["shout", "birthday", "bring"],
                 _ => &[],
             },
         };
@@ -422,6 +430,15 @@ type Input = {
 
 export const shout = ({ self, parameters: { voice } }: Input) =>
   voice(self.name);
+";
+
+const BIRTHDAY: &str = "import { applyDirectly, brand } from '@isograph/runtime';
+import type { Option } from '../../../types';
+
+export const birthday = () =>
+  applyDirectly(
+    brand<Option<Date>>({ kind: 'Option.Some', value: new Date(2019, 4, 1) }),
+  );
 ";
 
 const BRING: &str = "type Input<U> = { readonly parameters: { readonly toy: U } };

@@ -7,12 +7,12 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, BOOLEAN, ClientId, CompilationProfile, Directive, DocumentLanguage,
-    EntityKeyword, FileOffset, FileSpan, HostLanguage, IsoType, IsographDb, KeySignature,
+    EntityKeyword, FieldType, FileOffset, FileSpan, HostLanguage, IsographDb, KeySignature,
     LiteralId, LiteralSpan, NUMBER, ParameterSignature, ParameterSource, ParentKeyKind, STRING,
-    anonymous_field, document_language, entity_description, entity_for_match_arms_path,
-    entity_for_selection_set_path, entity_keyword, field_description, field_header,
-    field_parameter_signature, field_parameter_signatures, field_parent, field_type,
-    field_type_parameters, globals_of_steps, item_context, key_signature,
+    WrittenFieldName, anonymous_field, document_language, entity_description,
+    entity_for_match_arms_path, entity_for_selection_set_path, entity_keyword, field_description,
+    field_header, field_of_target_type, field_parameter_signature, field_parameter_signatures,
+    field_parent, field_type, field_type_parameters, globals_of_steps, item_context, key_signature,
     key_signature_of_declaration, keyword_of_declaration, literal_context, loadable_has_errors,
     loadable_literals, loadable_text, parameter_for_argument, parameter_signature,
     parameter_signatures, parent_type_parameters, reachable_globals, selectable_kind,
@@ -83,7 +83,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
                     }
                     SelectionItem::Variant(variant) => {
                         let set = selection.parent.parent.reference();
-                        let IsoType::Entity(record) =
+                        let FieldType::Entity(record) =
                             entity_for_selection_set_path(db, client, set).ok()?
                         else {
                             return None;
@@ -122,6 +122,10 @@ fn hover_markdown<TProfile: CompilationProfile>(
             }
             .wrap_some()
         }
+        IsographResolutionNode::OpaqueTypeName(name) => {
+            let field = field_of_target_type(name.parent.reference()).inner;
+            opaque_type_hover_markdown(field.to::<WrittenFieldName>().reference()).wrap_some()
+        }
         IsographResolutionNode::ValueKeyNameWrapper(name) => {
             let signature = match name.parent.reference() {
                 ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
@@ -146,7 +150,9 @@ fn hover_markdown<TProfile: CompilationProfile>(
                     let signature = variant_signature_of_declaration(parent, variant.inner);
                     return variant_hover_markdown(name.inner.0, signature.reference()).wrap_some();
                 }
-                VariantNameWrapperParent::Value(value) => type_of_variant_value(db, client, value)?,
+                VariantNameWrapperParent::Value(value) => {
+                    type_of_variant_value(db, client, value)?.to()
+                }
                 VariantNameWrapperParent::MatchArm(arm) => {
                     entity_for_match_arms_path(db, client, arm.parent.parent.reference()).ok()?
                 }
@@ -154,7 +160,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
                     item_context(db, client, selection.parent.reference()).ok()?
                 }
             };
-            let IsoType::Entity(record) = record else {
+            let FieldType::Entity(record) = record else {
                 return None;
             };
             let signature = variant_signature(db, client, record.reference(), name.inner.0)?;
@@ -246,6 +252,9 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::TypeParameterSlot(_)
         | IsographResolutionNode::TypeArgumentList(_)
         | IsographResolutionNode::TypeArgumentSlot(_)
+        | IsographResolutionNode::TargetTypeArgumentList(_)
+        | IsographResolutionNode::TargetTypeArgumentSlot(_)
+        | IsographResolutionNode::TargetType(_)
         | IsographResolutionNode::TypeAnnotation(_)
         | IsographResolutionNode::WrappedType(_)
         | IsographResolutionNode::WrappedTypeItemSlot(_)
@@ -459,7 +468,6 @@ fn constructed_value_parent<'p, 'a>(
         TypeAnnotationParent::Entity(value) => value.parent.reference().wrap_some(),
         TypeAnnotationParent::Variant(value) => value.parent.reference().wrap_some(),
         TypeAnnotationParent::FieldParent(_)
-        | TypeAnnotationParent::SelectableDeclaration(_)
         | TypeAnnotationParent::VariableDeclaration(_)
         | TypeAnnotationParent::RecordKeyDeclaration(_)
         | TypeAnnotationParent::WrappedTypeItem(_)
@@ -525,8 +533,7 @@ fn selection_hover_markdown<TProfile: CompilationProfile>(
         let name = kind.target_entity()?;
         field_type(db, client, key)
             .as_ref()
-            .and_then(|ty| ty.as_ref().ok())
-            .map_or_else(|| name.to_string(), ToString::to_string)
+            .map_or_else(|_| name.to_string(), ToString::to_string)
             .wrap_some()
     };
     let value_parameters = field_parameter_signatures(db, client, key);
@@ -574,6 +581,12 @@ fn selection_hover_markdown<TProfile: CompilationProfile>(
             });
     }
     text.wrap_some()
+}
+
+fn opaque_type_hover_markdown(field: &WrittenFieldName) -> String {
+    format!(
+        "opaque type **_**\n\nIsograph does not act on a value of this type. TypeScript takes its type from the function of `{field}`."
+    )
 }
 
 fn entity_hover_markdown(

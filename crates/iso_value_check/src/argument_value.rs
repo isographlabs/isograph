@@ -1,5 +1,7 @@
 use common_lang_types::DiagnosticResult;
-use iso_types::{EntityName, IsoType, StringLiteralValue, ValueKeyName, VariableName, VariantName};
+use iso_types::{
+    EntityName, FieldType, IsoType, StringLiteralValue, ValueKeyName, VariableName, VariantName,
+};
 use isograph_parser::Boolean;
 use std::collections::BTreeMap;
 
@@ -42,10 +44,20 @@ pub struct VariantArgumentValue<TVariable> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ArgumentDefinition {
+pub struct ArgumentDefinition<TType = IsoType> {
     pub name: VariableName,
-    pub type_: DiagnosticResult<IsoType>,
+    pub type_: DiagnosticResult<TType>,
     pub source: DiagnosticResult<ParameterSource>,
+}
+
+impl From<ArgumentDefinition> for ArgumentDefinition<FieldType> {
+    fn from(definition: ArgumentDefinition) -> Self {
+        Self {
+            name: definition.name,
+            type_: definition.type_.map(FieldType::from),
+            source: definition.source,
+        }
+    }
 }
 
 /// Who passes the value of a parameter.

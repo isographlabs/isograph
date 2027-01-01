@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 
 use prelude::Postfix;
 
+use crate::SelectableKey;
 use crate::execution_plan::{FieldValue, ValueIndex, ValueTarget};
 use crate::field_declaration::{ArgumentValue, LocalOrGlobal, PlanVariable};
 use crate::record_plan_key::{RecordPlanKey, RecordPlanReader};
-use crate::validation::SelectableKey;
 use crate::{CompilationProfile, IsographDb};
 
 /// The value of the step is a function that runs the plan of `selection` on the
@@ -27,7 +27,7 @@ pub struct LoadableStep {
 pub struct CapturedValue {
     pub(crate) field: SelectableKey,
     pub(crate) arguments: Vec<ArgumentValue<LocalOrGlobal>>,
-    /// `None` when the field is declared without `to`.
+    /// `None` when the type of the field is `_`.
     pub(crate) reader: Option<RecordPlanReader>,
 }
 

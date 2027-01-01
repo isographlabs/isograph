@@ -8,6 +8,8 @@ import type {
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
 import type { Name__asString__param } from './entities/Name/fields/asString/param_type';
+import type { President__Biography__param } from './entities/President/fields/Biography/param_type';
+import type { President__BiographySection__param } from './entities/President/fields/BiographySection/param_type';
 import type { President__NameplateControls__param } from './entities/President/fields/NameplateControls/param_type';
 import type { President__Portrait__param } from './entities/President/fields/Portrait/param_type';
 import type { President__RevealFunFact__param } from './entities/President/fields/RevealFunFact/param_type';
@@ -70,6 +72,24 @@ export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Name.asString', $T>,
 ): <F extends (input: Name__asString__param) => ConstructedField<string>>(
   field: F,
+) => F;
+export function iso<$T>(
+  literal:
+    & $T
+    & MatchesWhitespaceAndString<'field President.BiographySection', $T>,
+): IdentityWithInput<President__BiographySection__param>;
+export function iso<$T>(
+  literal: $T & MatchesWhitespaceAndString<'field President.Biography', $T>,
+): <F extends (input: President__Biography__param) => unknown>(
+  field:
+    & F
+    & (F extends
+      ((
+        input: President__Biography__param,
+      ) => ConstructedField<Async<Result<any>>>) ? unknown
+      : (
+        input: President__Biography__param,
+      ) => ConstructedField<Async<Result<unknown>>>),
 ) => F;
 export function iso<$T>(
   literal:

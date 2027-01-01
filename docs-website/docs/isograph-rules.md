@@ -101,6 +101,7 @@ export const Avatar = iso(`
 ```
 
 - A component is a field without `to`. The function returns the component.
+- A field without `to` has the type `_`, the part of a value whose type only TypeScript knows. `_` can also be a type argument after `to`, as in `to Async<Result<_>>`. It is an error in every other type.
 - The inner function can use hooks and can take props.
 - Do not pass data from a parent to a child as props if the child can select it. Use props for things that only the parent knows, such as a width or an event handler.
 - In a list, give each child a `key`.
@@ -134,7 +135,7 @@ export const Banner = iso(`
 - An argument is a parameter of the enclosing declaration or a constant such as `PetId("p1")` or `3`. A selection in a `fn` can use the parameters of that `fn` and of the field around it. [Parameters](./parameters.md#passing-arguments) lists all forms.
 - Pass every argument, except for a parameter with `@global`. There are no default values.
 - `details: { ... }` groups selections of the same record under one key. The alias is required.
-- A member, or a field with `to`, that is selected without braces gives the whole value.
+- A member, or a field with `to`, that is selected without braces gives the whole value. A selection in braces on a `_` is an error.
 - If a member is a list, the braces select from each item, and the selection gives an array.
 
 ### Enums

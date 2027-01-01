@@ -141,13 +141,13 @@ What `self` is depends on the type of the record:
 
 `to String` states the type that the field leads to. A selection of the field can then select from that type, as in `pickupTime { weekday }`. Without braces, the selection reads the whole value.
 
-The function of a field with `to` returns two functions, which tell Isograph how to construct what is selected under it. For a value that you already have, `applyDirectly(value)` returns both. [Fetching data](./external-data-sources.md) shows a field whose value arrives later, and a field that leads to a list.
+The function of a field with `to`, except for `to _`, returns two functions, which tell Isograph how to construct what is selected under it. For a value that you already have, `applyDirectly(value)` returns both. [Fetching data](./external-data-sources.md) shows a field whose value arrives later, and a field that leads to a list.
 
 A member works like a field with `to`. If its type is a list, as in `children: Array<Category>`, the braces select from each item, and the selection gives an array.
 
 ### Fields without `to`
 
-A field without `to` returns any value. The function can return the value directly, and TypeScript infers its type. A component is such a field. This one returns a string. It selects the name of the owner with `when Some`, because a pet can be without an owner. [Enums and `match`](./match.md#when) explains `when`.
+A field without `to` returns any value, and its type is `_`. The function can return the value directly, and TypeScript infers its type. A component is such a field. This one returns a string. It selects the name of the owner with `when Some`, because a pet can be without an owner. [Enums and `match`](./match.md#when) explains `when`.
 
 ```ts title="src/pets/greeting.ts"
 import { iso } from '../__isograph/iso';
@@ -170,6 +170,25 @@ export const greeting = iso(`
 ```
 
 A selection cannot have braces after such a field, because Isograph does not know its type.
+
+### `_` in the type after `to`
+
+`_` is the part of a value whose type only TypeScript knows. It can stand alone after `to` or as a type argument. `to _` means the same as no `to`. `to Async<Result<_>>` says that the value arrives later and that loading it can fail. This field loads the code of a component:
+
+```ts title="src/pets/careGuide.ts"
+import { wrapPromise } from '@isograph/runtime';
+import { iso } from '../__isograph/iso';
+import { latestRecord, loaded } from '../data/latestRecord';
+
+export const careGuide = iso(`
+  field Pet.careGuide to Async<Result<_>>
+`)(() => {
+  const guide = import('./CareGuide').then((module) => module.CareGuide);
+  return latestRecord(loaded(wrapPromise(guide)));
+});
+```
+
+[Pagination](./pagination.md#the-field) contains `loaded` and `latestRecord`. They return an `Async` with a `Result` in it, as the type after `to` says. TypeScript takes the type in place of the `_` from the function, so a component that selects `careGuide` gets the type of `CareGuide`. You can't select anything on a `_`, and `_` can't stand in any other type, such as the type of a parameter.
 
 ### Fields with a cleanup
 

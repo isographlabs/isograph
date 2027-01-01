@@ -3,13 +3,34 @@ use isograph_parser::{Selection, SelectionBody};
 use prelude::Postfix;
 use span::Span;
 
-use super::{removal, unique_declaration};
+use super::{TypeSource, removal, unique_declaration};
 use crate::check_value::EnclosingSets;
-use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey, WrittenFieldName};
+use crate::selectable_definition::{TargetClause, target_clause};
+use crate::{
+    ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey, written_field_name,
+};
 
-pub(crate) fn no_target_message(field: &WrittenFieldName) -> String {
-    format!("Field `{field}` has no target to select into.")
+pub(crate) fn no_target_message<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> String {
+    let type_ = match target_clause(db, client, field) {
+        Ok(TargetClause::Omitted) => "declares no `to`, so its type is `_`",
+        Ok(TargetClause::Written) | Err(_) => "has type `_`",
+    };
+    let field = written_field_name(db, client, field);
+    format!("Field `{field}` {type_}. {NOTHING_TO_SELECT}")
 }
+
+pub(crate) fn opaque_record_message(source: Option<TypeSource>) -> String {
+    match source {
+        Some(source) => format!("{source} has type `_`. {NOTHING_TO_SELECT}"),
+        None => NOTHING_TO_SELECT.to_owned(),
+    }
+}
+
+const NOTHING_TO_SELECT: &str = "Nothing can be selected on a `_`.";
 
 pub(super) fn selection_set_removal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -66,8 +87,11 @@ mod tests {
             };
             let problem = iso_literal_validation_errors(db.reference(), literal)
                 .iter()
-                .find(|error| error.message == "Field `String.label` has no target to select into.")
-                .expect("label has no target");
+                .find(|error| {
+                    error.message
+                        == "Field `String.label` declares no `to`, so its type is `_`. Nothing can be selected on a `_`."
+                })
+                .expect("the type of `label` is `_`");
             assert!(problem.code_actions.is_empty(), "{selection}");
         }
     }

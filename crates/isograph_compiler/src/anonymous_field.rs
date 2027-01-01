@@ -1,7 +1,7 @@
 use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use indexmap::set::Slice;
 use intern::Lookup;
-use iso_types::root_type;
+use iso_types::{FieldType, root_type};
 use pico_macros::memo;
 use prelude::Postfix;
 
@@ -27,7 +27,7 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
         variables: &[],
         enclosing_sets: EnclosingSets::EachIsClosed,
     };
-    let root = root_type();
+    let root = FieldType::from(root_type());
     let parent = ParentType {
         type_: root.reference(),
         type_source: None,

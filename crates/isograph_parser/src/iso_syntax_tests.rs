@@ -8,12 +8,12 @@ use crate::parsed_items::{as_parsed, error_texts, expected, span_of};
 use crate::{
     BracketKind, CloseBracket, DECLARATION_KEYWORD, DeclarationOrReference, EntityBody,
     EntityDeclaration, EntityNameWrapper, EntityNameWrapperParent, Expectation, Found,
-    IsoLiteralItem, IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind,
+    IsoLiteralItem, IsographResolutionNode, IsographSemanticToken, LineEnding, NonBracketTokenKind,
     OpenBracket, ParsedIsoLiteral, RecordDeclaration, RecordKeyDeclaration, SelectableDeclaration,
-    TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath, TypeParameterNameWrapper,
+    TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath, TypeName, TypeParameterNameWrapper,
     ValueKeyNameWrapper, VariableNameWrapper, VariantDeclaration, VariantList, VariantNameWrapper,
-    VariantNameWrapperParent, WrappedType, WrappedTypeParent, items_that_parsed, parse_iso_literal,
-    resolve_offset,
+    VariantNameWrapperParent, WrappedType, WrappedTypeParent, format_recorded, items_that_parsed,
+    parse_iso_literal, resolve_offset,
 };
 
 fn errors_of(literal: &str) -> Vec<WithSpan<String>> {
@@ -149,7 +149,9 @@ fn parameter_type_of(declaration: &SelectableDeclaration) -> &WithSpan<TypeAnnot
         .reference()
 }
 
-fn type_arguments_of(type_: &TypeAnnotation) -> Vec<&WithSpan<TypeAnnotation>> {
+fn type_arguments_of<TName: Clone + std::fmt::Debug>(
+    type_: &TypeAnnotation<TName>,
+) -> Vec<&WithSpan<TypeAnnotation<TName>>> {
     type_
         .arguments
         .iter()
@@ -357,7 +359,8 @@ fn a_wrapped_type_name_resolves_through_the_payload_to_the_struct() {
     );
     let annotation = match name.parent {
         EntityNameWrapperParent::TypeAnnotation(annotation) => annotation,
-        parent @ EntityNameWrapperParent::EntityDeclaration(_) => {
+        parent @ (EntityNameWrapperParent::EntityDeclaration(_)
+        | EntityNameWrapperParent::TargetType(_)) => {
             panic!("expected a type annotation parent, got {parent:?}")
         }
     };
@@ -1269,7 +1272,8 @@ fn a_type_argument_name_resolves_through_each_enclosing_type_to_the_key() {
     };
     let number = match name.parent {
         EntityNameWrapperParent::TypeAnnotation(annotation) => annotation,
-        parent @ EntityNameWrapperParent::EntityDeclaration(_) => {
+        parent @ (EntityNameWrapperParent::EntityDeclaration(_)
+        | EntityNameWrapperParent::TargetType(_)) => {
             panic!("expected a type annotation parent, got {parent:?}")
         }
     };
@@ -1416,11 +1420,51 @@ fn type_arguments_after_to_parse() {
         .and_then(|target| target.as_ref().ok())
         .expect("the fixture's field writes `to`");
     assert_eq!(target.location, span_of(literal, "Page<Number>"));
-    assert_eq!(target.item.name, type_name(literal, "Page"));
     assert_eq!(
-        type_arguments_of(target.item.reference()),
-        [type_named("Number", span_of(literal, "Number")).reference()]
+        target.item.name,
+        type_name(literal, "Page").map(TypeName::Entity)
     );
+    let [argument] = type_arguments_of(target.item.reference())[..] else {
+        panic!("`Page` has one type argument");
+    };
+    assert_eq!(
+        argument.item.name,
+        type_name(literal, "Number").map(TypeName::Entity)
+    );
+}
+
+#[test]
+fn an_opaque_type_parses_after_to_and_the_formatter_keeps_it() {
+    for literal in ["field User.x to _", "field User.x to Pair<_, Option<_>>"] {
+        let parsed = parse_iso_literal(literal);
+        assert_eq!(parsed.errors, vec![]);
+        assert_eq!(
+            format_recorded(literal, parsed.reference(), LineEnding::Lf, "", 0),
+            format!("\n  {literal}\n")
+        );
+    }
+}
+
+#[test]
+fn an_opaque_type_is_an_error_in_every_type_that_is_not_after_to() {
+    for literal in [
+        "field User.x(y: Option<_>)",
+        "struct User { x: _ }",
+        "struct User(_)",
+        "enum Size { Small(_) }",
+        "field _.x",
+        "field User.x => { y<_> }",
+        "field User.x => { y(_(1)) }",
+    ] {
+        assert_eq!(
+            errors_of(literal),
+            "`_` can only stand in the type after `to` of a field."
+                .to_owned()
+                .with_span(span_of(literal, "_"))
+                .wrap_vec(),
+            "{literal}"
+        );
+    }
 }
 
 #[test]

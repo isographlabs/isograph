@@ -5,15 +5,15 @@ use crate::entity_definition::{
     declared_type, declared_variant, entity_body, entity_is_defined, entity_keyword,
     record_key_type, variant_payload, wrapper_payload,
 };
-use crate::field_key::WrittenFieldName;
 use crate::validation::{extra_argument_removal, unique_declaration};
+use crate::written_field_name::WrittenFieldName;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, EntityKeyword, IsographDb,
     LiteralSpan, SelectableKey, field_argument_names, written_field_name,
 };
 use common_lang_types::{Diagnostic, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
-use iso_types::{EntityType, Parameter, TypeParameterName};
+use iso_types::{EntityType, FieldType, Parameter, TypeParameterName};
 use iso_value_check::{Constructor, ValueError, WrittenValueType};
 use isograph_parser::{ArgumentList, CloseBracket, SelectableDeclaration, Selection, ValueType};
 use prelude::Postfix;
@@ -70,7 +70,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     callee: Callee<'_>,
-    declared: &[ArgumentDefinition],
+    declared: &[ArgumentDefinition<FieldType>],
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
@@ -98,13 +98,13 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
                 written: found,
                 shape: move || entity_body(db, client, name).as_ref()?.as_ref().ok(),
                 variant: move |variant| declared_variant(db, client, name, variant).dereference(),
-                wrapper_payload: move |record: &EntityType| {
+                wrapper_payload: move |record: &EntityType<FieldType>| {
                     wrapper_payload(db, client, record).ok()
                 },
-                key_type: move |record: &EntityType, key| {
+                key_type: move |record: &EntityType<FieldType>, key| {
                     record_key_type(db, client, record, key).ok()
                 },
-                variant_payload: move |record: &EntityType, variant| {
+                variant_payload: move |record: &EntityType<FieldType>, variant| {
                     variant_payload(db, client, record, variant).ok()
                 },
             }

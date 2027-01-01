@@ -124,6 +124,8 @@ pub(crate) enum TypeScriptType {
     UnlabelledTuple(Vec<TypeScriptType>),
     Function(Box<FunctionType>),
     Conditional(Box<ConditionalType>),
+    NumberLiteral(usize),
+    Infer(Identifier),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -164,6 +166,7 @@ impl Member {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TypeScriptKeyword {
+    Any,
     Number,
     Boolean,
     String,
@@ -189,7 +192,7 @@ pub(crate) struct TypeofQuery {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct IndexedAccess {
     pub object: TypeScriptType,
-    pub index: usize,
+    pub index: TypeScriptType,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -2,6 +2,7 @@ mod built_in;
 mod iso_type;
 mod matching;
 mod names;
+mod selectable_key;
 mod shape;
 
 pub use names::{
@@ -13,12 +14,12 @@ pub use built_in::{
     ARRAY, BOOLEAN, NUMBER, OPTION, OpaqueBuiltIn, ROOT, SOURCE_POSITION, STRING, UNIT,
 };
 pub use iso_type::{
-    EntityHead, EntityType, IsoType, TypeArgumentCountError, option_type, root_type,
-    source_position_type, string_type, unit_type,
+    EntityHead, EntityType, FieldType, IsoType, OpaqueType, TypeArgumentCountError, option_type,
+    root_type, source_position_type, string_type, unit_type,
 };
-pub use matching::{
-    ParentKey, ParentKeyEntity, ParentKeyId, ParentKeyKind, common_record, match_parent, parent_key,
-};
+pub use matching::{ParentKey, ParentKeyEntity, ParentKeyKind, common_record, match_parent};
+use matching::{ParentKeyId, parent_key, record_key};
+pub use selectable_key::{FieldOwner, SelectableKey, field_key, field_key_on_record};
 pub use shape::{NamedEntity, Payload, Shape};
 
 #[cfg(test)]

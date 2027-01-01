@@ -3,7 +3,7 @@ use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
-use span::{WithSpan, WithSpanPostfix};
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::{
@@ -15,22 +15,54 @@ use crate::{
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = TypeAnnotationParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct TypeAnnotation {
+#[resolve_position(
+    resolved_node = IsographResolutionNode<'a>,
+    on_unmatched_span = from_path,
+    pins = [
+        (<EntityNameWrapper>, TypeAnnotationParent<'a>),
+        (<TypeName>, TargetTypeParent<'a>),
+    ]
+)]
+pub struct TypeAnnotation<TName = EntityNameWrapper> {
     #[resolve_field]
-    #[parent_variant(TypeAnnotation)]
-    pub name: WithSpan<EntityNameWrapper>,
+    #[parent_from]
+    pub name: WithSpan<TName>,
     #[resolve_field(ok)]
     #[parent_variant(TypeAnnotation, recursive)]
-    pub arguments: Option<Result<WithSpan<Box<TypeArgumentList>>, ()>>,
+    pub arguments: Option<Result<WithSpan<Box<TypeArgumentList<TName>>>, ()>>,
 }
 
+/// The type after `to` of a field, the only type that can contain a `_`.
+pub type TargetType = TypeAnnotation<TypeName>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display, ResolvePosition)]
+#[resolve_position(parent_type = TargetTypePath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub enum TypeName {
+    #[strum(transparent)]
+    Entity(#[parent_from] EntityNameWrapper),
+    #[strum(transparent)]
+    Opaque(OpaqueTypeName),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, derive_more::Display, ResolvePosition)]
+#[display("_")]
+#[resolve_position(parent_type = TargetTypePath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct OpaqueTypeName;
+
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
-#[resolve_position(parent_type = TypeArgumentListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct TypeArgumentList(
-    #[resolve_field]
-    pub  NonEmpty<WithSpan<Result<Slot<TypeAnnotation, UnparsedChunkItems>, UnparsedChunkItems>>>,
+#[resolve_position(
+    resolved_node = IsographResolutionNode<'a>,
+    on_unmatched_span = from_path,
+    pins = [
+        (<EntityNameWrapper>, TypeArgumentListParent<'a>),
+        (<TypeName>, TargetTypeArgumentListParent<'a>),
+    ]
+)]
+pub struct TypeArgumentList<TName = EntityNameWrapper>(
+    #[resolve_field] pub NonEmpty<WithSpan<Result<TypeArgumentSlot<TName>, UnparsedChunkItems>>>,
 );
+
+type TypeArgumentSlot<TName> = Slot<TypeAnnotation<TName>, UnparsedChunkItems>;
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = TypeParameterListParent<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -110,7 +142,6 @@ pub struct VariantNameWrapper(pub VariantName);
 #[derive(Debug, derive_more::From)]
 pub enum TypeAnnotationParent<'a> {
     FieldParent(SelectableDeclarationPath<'a>),
-    SelectableDeclaration(SelectableDeclarationPath<'a>),
     VariableDeclaration(VariableDeclarationPath<'a>),
     #[from]
     TypeArgumentSlot(TypeArgumentSlotPath<'a>),
@@ -124,6 +155,17 @@ pub enum TypeAnnotationParent<'a> {
 pub enum TypeArgumentListParent<'a> {
     TypeAnnotation(PathLink<'a, TypeAnnotationPath<'a>>),
     Selection(crate::SelectionPath<'a>),
+}
+
+#[derive(Debug, derive_more::From)]
+pub enum TargetTypeParent<'a> {
+    SelectableDeclaration(SelectableDeclarationPath<'a>),
+    TypeArgumentSlot(TargetTypeArgumentSlotPath<'a>),
+}
+
+#[derive(Debug)]
+pub enum TargetTypeArgumentListParent<'a> {
+    TypeAnnotation(PathLink<'a, TargetTypePath<'a>>),
 }
 
 #[derive(Debug)]
@@ -151,6 +193,14 @@ pub type TypeArgumentListPath<'a> =
     PositionResolutionPath<&'a TypeArgumentList, TypeArgumentListParent<'a>>;
 pub type TypeArgumentSlotPath<'a> =
     PositionResolutionPath<&'a Slot<TypeAnnotation, UnparsedChunkItems>, TypeArgumentListPath<'a>>;
+pub type TargetTypePath<'a> = PositionResolutionPath<&'a TargetType, TargetTypeParent<'a>>;
+pub type OpaqueTypeNamePath<'a> = PositionResolutionPath<&'a OpaqueTypeName, TargetTypePath<'a>>;
+pub type TargetTypeArgumentListPath<'a> =
+    PositionResolutionPath<&'a TypeArgumentList<TypeName>, TargetTypeArgumentListParent<'a>>;
+pub type TargetTypeArgumentSlotPath<'a> = PositionResolutionPath<
+    &'a Slot<TargetType, UnparsedChunkItems>,
+    TargetTypeArgumentListPath<'a>,
+>;
 pub type TypeParameterListPath<'a> =
     PositionResolutionPath<&'a TypeParameterList, TypeParameterListParent<'a>>;
 pub type TypeParameterSlotPath<'a> = PositionResolutionPath<
@@ -182,36 +232,76 @@ pub type VariantDeclarationPath<'a> =
 pub type VariantNameWrapperPath<'a> =
     PositionResolutionPath<&'a VariantNameWrapper, VariantNameWrapperParent<'a>>;
 
+const TYPE_TOKEN: IsographSemanticToken =
+    IsographSemanticToken::Type(DeclarationOrReference::Reference);
+
+fn consume_opaque_type_name(cursor: &mut ItemCursor<'_>) -> Option<Span> {
+    cursor.consume_keyword("_", TYPE_TOKEN)
+}
+
+fn parse_type_name(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<WithSpan<TypeName>, Diagnostic<LiteralSpan>> {
+    if let Some(location) = consume_opaque_type_name(cursor) {
+        return TypeName::Opaque(OpaqueTypeName)
+            .with_span(location)
+            .wrap_ok();
+    }
+    require_interned_identifier(cursor, TYPE_TOKEN, Expectation::TypeAnnotation)
+        .map(|name| name.map(|name| TypeName::Entity(EntityNameWrapper(name))))
+}
+
 fn parse_entity_name(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<EntityNameWrapper>, Diagnostic<LiteralSpan>> {
-    require_interned_identifier(
-        cursor,
-        IsographSemanticToken::Type(DeclarationOrReference::Reference),
-        Expectation::TypeAnnotation,
-    )
-    .map(|name| name.map(EntityNameWrapper))
+    let WithSpan { item, location } = parse_type_name(cursor)?;
+    match item {
+        TypeName::Entity(name) => name.with_span(location).wrap_ok(),
+        TypeName::Opaque(_) => Diagnostic::new(
+            "`_` can only stand in the type after `to` of a field.",
+            LiteralSpan(location),
+        )
+        .wrap_err(),
+    }
 }
+
+type ParseName<TName> = fn(&mut ItemCursor<'_>) -> Result<WithSpan<TName>, Diagnostic<LiteralSpan>>;
 
 pub(crate) fn parse_type_annotation(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<WithSpan<TypeAnnotation>, Diagnostic<LiteralSpan>> {
-    cursor.spanning(type_annotation)
+    cursor.spanning(|cursor| type_annotation(cursor, parse_entity_name))
 }
 
-fn type_annotation(cursor: &mut ItemCursor<'_>) -> Result<TypeAnnotation, Diagnostic<LiteralSpan>> {
-    let name = parse_entity_name(cursor)?;
-    let arguments = consume_type_argument_list(cursor);
+pub(crate) fn parse_target_type(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<WithSpan<TargetType>, Diagnostic<LiteralSpan>> {
+    cursor.spanning(|cursor| type_annotation(cursor, parse_type_name))
+}
+
+fn type_annotation<TName>(
+    cursor: &mut ItemCursor<'_>,
+    parse_name: ParseName<TName>,
+) -> Result<TypeAnnotation<TName>, Diagnostic<LiteralSpan>> {
+    let name = parse_name(cursor)?;
+    let arguments = type_argument_list(cursor, parse_name);
     TypeAnnotation { name, arguments }.wrap_ok()
 }
 
 pub(crate) fn consume_type_argument_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<Result<WithSpan<Box<TypeArgumentList>>, ()>> {
+    type_argument_list(cursor, parse_entity_name)
+}
+
+fn type_argument_list<TName>(
+    cursor: &mut ItemCursor<'_>,
+    parse_name: ParseName<TName>,
+) -> Option<Result<WithSpan<Box<TypeArgumentList<TName>>>, ()>> {
     consume_type_list(
         cursor,
         Expectation::TypeAnnotation,
-        type_annotation,
+        |cursor| type_annotation(cursor, parse_name),
         |slots| TypeArgumentList(slots).boxed(),
     )
 }

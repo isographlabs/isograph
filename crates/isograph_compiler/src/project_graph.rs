@@ -4,7 +4,7 @@ use std::iter::Peekable;
 
 use common_lang_types::{SelectableName, SelectionName, VariantName};
 use intern::Lookup;
-use iso_types::{IsoType, root_type};
+use iso_types::{FieldType, root_type};
 use isograph_parser::{
     ArmPattern, IsographResolutionNode as Node, LoadableDeclaration, LoadableDeclarationParent,
     Selection, SelectionItem, SelectionItemParent, SelectionSetParent, format_on_one_line,
@@ -183,7 +183,7 @@ fn entry_point<TProfile: CompilationProfile>(
         ) => {
             let name = selection.name.item.0.unchecked_conversion();
             EntryPointSelection::Field(EntryPointField {
-                field: selected_field(db, client, root_type().reference(), name)
+                field: selected_field(db, client, FieldType::from(root_type()).reference(), name)
                     .map_or(RootField::Unresolved(name), |selected| {
                         RootField::Resolved(selected.field)
                     }),
@@ -247,7 +247,7 @@ fn graph_selections<TProfile: CompilationProfile>(
     client: ClientId,
     iso_literal_text: &str,
 ) -> Vec<GraphSelection> {
-    let has_variant = |record: &IsoType, variant| {
+    let has_variant = |record: &FieldType, variant| {
         let entity = record.entity_name();
         entity.is_some_and(|entity| {
             matches!(declared_variant(db, client, entity, variant), Ok(Some(_)))

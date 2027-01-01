@@ -156,8 +156,8 @@ type FieldInput = {
 };
 
 /**
- * What the function of a field declared with `to` returns. `R` is the type of
- * the records that the field points to.
+ * What the function of a field declared with `to`, except for `to _`, returns.
+ * `R` is the type of the records that the field points to.
  *
  * `mergedSelectionSet` is called once. It calls `constructRecord` once on each
  * record that the field points to. `constructRecord` constructs the fields
@@ -273,9 +273,9 @@ export function readMatch(arms: ReadonlyArray<MatchArm>): Reader {
 // A step stores its field as one of these types with `never` as the input type,
 // because every field's function is assignable to that type. The executor calls
 // the field through the same type with `FieldInput` as the input type. For a
-// field declared with `to`, `TConstructed` is `never` on the step and `unknown`
-// at the call, where the executor passes the result of `mergedSelectionSet` to
-// `readerSelectionSet`.
+// field declared with `to`, except for `to _`, `TConstructed` is `never` on the
+// step and `unknown` at the call, where the executor passes the result of
+// `mergedSelectionSet` to `readerSelectionSet`.
 
 type FieldFn<TInput, TConstructed> = (
   input: TInput,

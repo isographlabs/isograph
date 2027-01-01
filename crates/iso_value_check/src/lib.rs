@@ -8,8 +8,8 @@ pub use argument_value::{
 };
 use intern::string_key::Intern;
 use iso_types::{
-    ARRAY, BOOLEAN, EntityName, EntityType, IsoType, NUMBER, Parameter, STRING, ValueKeyName,
-    VariableName, VariantName,
+    ARRAY, BOOLEAN, EntityName, EntityType, FieldType, IsoType, NUMBER, Parameter, STRING,
+    ValueKeyName, VariableName, VariantName,
 };
 use isograph_parser::{
     ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
@@ -88,7 +88,7 @@ pub struct Constructor<S, D, W, K, V> {
 /// `None` for an error that it does not report.
 pub fn check_arguments<'db, TReport, S, D, W, K, V>(
     variables: &[ArgumentDefinition],
-    declared: &[ArgumentDefinition],
+    declared: &[ArgumentDefinition<FieldType>],
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
     report: &mut TReport,
@@ -98,9 +98,9 @@ pub fn check_arguments<'db, TReport, S, D, W, K, V>(
 where
     S: Fn() -> Option<&'db ConstructorShape>,
     D: Fn(VariantName) -> Result<Option<Option<()>>, ()>,
-    W: Fn(&EntityType) -> Option<IsoType>,
-    K: Fn(&EntityType, ValueKeyName) -> Option<IsoType>,
-    V: Fn(&EntityType, VariantName) -> Option<IsoType>,
+    W: Fn(&EntityType<FieldType>) -> Option<FieldType>,
+    K: Fn(&EntityType<FieldType>, ValueKeyName) -> Option<FieldType>,
+    V: Fn(&EntityType<FieldType>, VariantName) -> Option<FieldType>,
 {
     let passed = arguments.map_or_else(Default::default, |list| list.item.0.as_slice());
     let parameters = declared
@@ -164,7 +164,7 @@ where
 fn check_value<'db, TReport, S, D, W, K, V>(
     variables: &[ArgumentDefinition],
     value: &WithSpan<NonConstantValue>,
-    expected: Option<&IsoType>,
+    expected: Option<&FieldType>,
     resolve: &impl Fn(&WithSpan<ValueType>, &mut TReport) -> Option<Constructor<S, D, W, K, V>>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
@@ -172,18 +172,34 @@ fn check_value<'db, TReport, S, D, W, K, V>(
 where
     S: Fn() -> Option<&'db ConstructorShape>,
     D: Fn(VariantName) -> Result<Option<Option<()>>, ()>,
-    W: Fn(&EntityType) -> Option<IsoType>,
-    K: Fn(&EntityType, ValueKeyName) -> Option<IsoType>,
-    V: Fn(&EntityType, VariantName) -> Option<IsoType>,
+    W: Fn(&EntityType<FieldType>) -> Option<FieldType>,
+    K: Fn(&EntityType<FieldType>, ValueKeyName) -> Option<FieldType>,
+    V: Fn(&EntityType<FieldType>, VariantName) -> Option<FieldType>,
 {
-    let check = |child: &WithSpan<NonConstantValue>, ty: Option<&IsoType>, report: &mut TReport| {
-        check_value(variables, child, ty, resolve, emit, report)
-    };
+    let check =
+        |child: &WithSpan<NonConstantValue>, ty: Option<&FieldType>, report: &mut TReport| {
+            check_value(variables, child, ty, resolve, emit, report)
+        };
     let visit_wrapped = |wrapped: &WrappedValue, report: &mut TReport| {
         items_that_parsed(wrapped.0.reference()).for_each(|slot| {
             check(slot.item.0.reference(), None, report);
         });
     };
+    let declared = |name: VariableName| variables.iter().find(|variable| variable.name == name);
+    let is_undeclared = match value.item.reference() {
+        NonConstantValue::Variable(variable) => declared(variable.0).is_none(),
+        _ => false,
+    };
+    if let (Some(FieldType::Opaque(_)), false) = (expected, is_undeclared) {
+        emit(
+            report,
+            ValueError::Message(
+                "The expected type is `_`. No value can be passed to a `_`.".to_owned(),
+            )
+            .with_span(value.location),
+        );
+        return None;
+    }
     let mut literal = |found: EntityName| {
         let expected = expected?;
         let written = WrittenValueType::Name(found);
@@ -198,10 +214,7 @@ where
     };
     match value.item.reference() {
         NonConstantValue::Variable(variable) => {
-            let Some(definition) = variables
-                .iter()
-                .find(|definition| definition.name == variable.0)
-            else {
+            let Some(definition) = declared(variable.0) else {
                 emit(
                     report,
                     ValueError::UndeclaredVariable(variable.0).with_span(value.location),
@@ -294,8 +307,8 @@ where
             };
             let mismatch = match (shape, payload.item.reference()) {
                 (ConstructorShape::Wrapper, ConstructorPayload::Wrapped(wrapped)) => {
-                    let declared = wrapper_payload(declared.reference());
-                    let applied = wrapper_payload(record_type)
+                    let declared = wrapper_payload(declared.to::<EntityType<_>>().reference());
+                    let applied = wrapper_payload(record_type.reference())
                         .filter(|ty| is_known(ty, expected, written.reference()));
                     let payload = check_wrapped(
                         written,
@@ -325,7 +338,7 @@ where
                         report,
                         |child, key, report| {
                             let applied = key
-                                .and_then(|key| key_type(record_type, key))
+                                .and_then(|key| key_type(record_type.reference(), key))
                                 .filter(|ty| is_known(ty, expected, written.reference()));
                             let value = check(child, applied.as_ref(), report);
                             applied.and(value)
@@ -396,7 +409,7 @@ where
                 return None;
             };
             let payload = if let Some(wrapped) = variant.payload.as_ref() {
-                let applied = variant_payload(record_type, member)
+                let applied = variant_payload(record_type.reference(), member)
                     .filter(|ty| is_known(ty, expected, written.reference()));
                 check_wrapped(
                     format_args!("{written}.{member}"),
@@ -441,54 +454,59 @@ where
     .wrap_some()
 }
 
-pub fn is_known(ty: &IsoType, expected: Option<&IsoType>, written: &WrittenValueType) -> bool {
+pub fn is_known(ty: &FieldType, expected: Option<&FieldType>, written: &WrittenValueType) -> bool {
     match (expected, written) {
         (None, WrittenValueType::Name(_)) => ty.substitute(BTreeMap::new().reference()).is_some(),
         (Some(_), _) | (None, WrittenValueType::Applied(_)) => true,
     }
 }
 
-pub fn variable_fits(variable: &IsoType, expected: &IsoType) -> bool {
-    variable == expected
+pub fn variable_fits(variable: &IsoType, expected: &FieldType) -> bool {
+    variable.clone().to::<FieldType>() == *expected
 }
 
 pub fn fitting_type<'a>(
-    expected: &'a IsoType,
+    expected: &'a FieldType,
     written: &WrittenValueType,
-) -> Option<&'a EntityType> {
-    let IsoType::Entity(expected) = expected else {
+) -> Option<&'a EntityType<FieldType>> {
+    let FieldType::Entity(expected) = expected else {
         return None;
     };
     let fits = match written {
         WrittenValueType::Name(name) => name.dereference() == expected.name(),
-        WrittenValueType::Applied(applied) => applied == expected,
+        WrittenValueType::Applied(applied) => {
+            applied.clone().to::<EntityType<FieldType>>() == *expected
+        }
     };
     if fits { expected.wrap_some() } else { None }
 }
 
-pub fn constructed_type<'a>(
-    expected: Option<&'a IsoType>,
-    declared: &'a EntityType,
-    written: &'a WrittenValueType,
-) -> Option<&'a EntityType> {
+pub fn constructed_type(
+    expected: Option<&FieldType>,
+    declared: &EntityType,
+    written: &WrittenValueType,
+) -> Option<EntityType<FieldType>> {
     match (expected, written) {
-        (Some(expected), _) => fitting_type(expected, written),
-        (None, WrittenValueType::Name(_)) => declared.wrap_some(),
-        (None, WrittenValueType::Applied(applied)) => applied.wrap_some(),
+        (Some(expected), _) => return fitting_type(expected, written).cloned(),
+        (None, WrittenValueType::Name(_)) => declared,
+        (None, WrittenValueType::Applied(applied)) => applied,
     }
+    .clone()
+    .to::<EntityType<FieldType>>()
+    .wrap_some()
 }
 
-fn check_entity<'ty, TReport>(
+fn check_entity<TReport>(
     name: Span,
     location: Span,
-    expected: Option<&'ty IsoType>,
-    declared: &'ty EntityType,
-    found: &'ty WrittenValueType,
+    expected: Option<&FieldType>,
+    declared: &EntityType,
+    found: &WrittenValueType,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
-) -> Option<&'ty EntityType> {
+) -> Option<EntityType<FieldType>> {
     let ty = constructed_type(expected, declared, found);
-    if let (None, Some(expected)) = (ty, expected) {
+    if let (None, Some(expected)) = (ty.as_ref(), expected) {
         emit(
             report,
             match found {
@@ -584,12 +602,12 @@ fn check_wrapped<TReport>(
     constructor: impl Display,
     wrapped: &WrappedValue,
     location: Span,
-    expected: Option<&IsoType>,
+    expected: Option<&FieldType>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
     check: impl Fn(
         &WithSpan<NonConstantValue>,
-        Option<&IsoType>,
+        Option<&FieldType>,
         &mut TReport,
     ) -> Option<ArgumentValue<VariableName>>,
 ) -> Option<ArgumentValue<VariableName>> {

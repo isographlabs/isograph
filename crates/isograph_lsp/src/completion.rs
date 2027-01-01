@@ -6,15 +6,14 @@ use common_lang_types::{
 use intern::string_key::{Intern, Lookup};
 use isograph_compiler::{
     ARRAY, BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, ConstructorShape,
-    EntityKeyword, IsoType, IsographDb, VariantCandidate,
-    annotation_that_can_name_a_type_parameter, directives_to_add, entities_for_value, entity_body,
-    entity_description, entity_for_match_arms_path, entity_keyword, entity_names, expected_type,
-    item_context, keys_for_entity, selectables_for_record, type_parameters_for_annotation,
+    EntityKeyword, FieldType, IsographDb, VariantCandidate, directives_to_add, entities_for_value,
+    entity_body, entity_description, entity_for_match_arms_path, entity_keyword, entity_names,
+    expected_type, item_context, keys_for_entity, selectables_for_record, type_parameters_for_name,
     variables_for_value, variants_for_entity, variants_for_record, written_description,
 };
 use isograph_parser::{
-    ArmPattern, Boolean, IsographResolutionNode, MatchArmsPath, NonConstantValueParent,
-    ObjectLiteralPath, SelectionItemParent, SelectionNameWrapperParent, TypeAnnotationPath,
+    ArmPattern, Boolean, EntityNameWrapperPath, IsographResolutionNode, MatchArmsPath,
+    NonConstantValueParent, ObjectLiteralPath, SelectionItemParent, SelectionNameWrapperParent,
     ValueKeyNameWrapperParent, VariableDeclaration, VariableNameWrapperParent,
     VariantNameWrapperParent, canonical_type, items_that_parsed, parse_iso_literal, resolve_offset,
 };
@@ -97,10 +96,7 @@ fn completion_items<TProfile: CompilationProfile>(
             VariableNameWrapperParent::Usage(value) => value_items(db, client, value).wrap_some(),
             VariableNameWrapperParent::Declaration(_) => None,
         },
-        IsographResolutionNode::EntityNameWrapper(name) => {
-            annotation_that_can_name_a_type_parameter(name.reference())
-                .map(|annotation| type_items(db, client, annotation))
-        }
+        IsographResolutionNode::EntityNameWrapper(name) => type_items(db, client, name.reference()),
         IsographResolutionNode::ValueKeyNameWrapper(name) => match name.parent.reference() {
             ValueKeyNameWrapperParent::ObjectEntry(entry) => {
                 key_items(db, client, entry.parent.parent.reference()).wrap_some()
@@ -170,6 +166,10 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::TypeParameterNameWrapper(_)
         | IsographResolutionNode::TypeArgumentList(_)
         | IsographResolutionNode::TypeArgumentSlot(_)
+        | IsographResolutionNode::TargetTypeArgumentList(_)
+        | IsographResolutionNode::TargetTypeArgumentSlot(_)
+        | IsographResolutionNode::TargetType(_)
+        | IsographResolutionNode::OpaqueTypeName(_)
         | IsographResolutionNode::TypeAnnotation(_)
         | IsographResolutionNode::WrappedType(_)
         | IsographResolutionNode::WrappedTypeItemSlot(_)
@@ -218,7 +218,7 @@ fn match_items<TProfile: CompilationProfile>(
     arms: &MatchArmsPath<'_>,
     caret: usize,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
-    let IsoType::Entity(record) = entity_for_match_arms_path(db, client, arms).ok()? else {
+    let FieldType::Entity(record) = entity_for_match_arms_path(db, client, arms).ok()? else {
         return None;
     };
     let mut taken = BTreeSet::new();
@@ -247,7 +247,7 @@ fn variant_items<TProfile: CompilationProfile>(
     client: ClientId,
     parent: &SelectionItemParent<'_>,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
-    let IsoType::Entity(record) = item_context(db, client, parent).ok()? else {
+    let FieldType::Entity(record) = item_context(db, client, parent).ok()? else {
         return None;
     };
     let taken = taken_names(parent);
@@ -290,7 +290,7 @@ fn variable_item(variable: &VariableDeclaration) -> lsp_types::CompletionItem {
 fn constant_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    expected: Option<&IsoType>,
+    expected: Option<&FieldType>,
 ) -> impl Iterator<Item = lsp_types::CompletionItem> {
     let boolean = BOOLEAN.intern().to::<EntityName>();
     entities_for_value(db, client, expected).flat_map(move |entity| {
@@ -330,7 +330,7 @@ fn constructor_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
-    expected: &IsoType,
+    expected: &FieldType,
 ) -> Option<lsp_types::CompletionItem> {
     let body = entity_body(db, client, entity).as_ref()?;
     let (name, snippet, kind) = match body.as_ref().ok()? {
@@ -413,9 +413,9 @@ fn key_items<TProfile: CompilationProfile>(
 fn type_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    annotation: &TypeAnnotationPath<'_>,
-) -> Vec<lsp_types::CompletionItem> {
-    let parameters = type_parameters_for_annotation(annotation);
+    name: &EntityNameWrapperPath<'_>,
+) -> Option<Vec<lsp_types::CompletionItem>> {
+    let parameters = type_parameters_for_name(name)?;
     let entities = entity_names(db, client)
         .iter()
         .filter(|name| {
@@ -451,7 +451,8 @@ fn type_items<TProfile: CompilationProfile>(
             )
         })
         .chain(entities)
-        .collect()
+        .collect::<Vec<_>>()
+        .wrap_some()
 }
 
 fn completion_item(

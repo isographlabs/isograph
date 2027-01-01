@@ -62,6 +62,7 @@ export const MountRushmorePage = iso(`
     sillyPet {
       name
       shout
+      birthday
       bring<String>("a ball")
       greeting
       mood {
@@ -123,7 +124,8 @@ export const MountRushmorePage = iso(`
         <p>
           {sillyPet.greeting} {sillyPet.shout} {sillyPet.name} wants{' '}
           {sillyPet.mood.Hungry?.wants}, brings {sillyPet.bring} and hides{' '}
-          {sillyPet.toys.first} and {sillyPet.toys.second}.
+          {sillyPet.toys.first} and {sillyPet.toys.second}. {sillyPet.name} was
+          born in {sillyPet.birthday.value?.getFullYear()}.
         </p>
       </main>
     );

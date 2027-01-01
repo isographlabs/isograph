@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
 use intern::Lookup;
 use iso_calls::ISO;
-use iso_types::{EntityType, IsoType};
+use iso_types::{EntityType, FieldType};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
     SelectableDeclarationDirectiveSet, SelectableKey, declared_field_keys, embedded_entity_names,
@@ -16,6 +16,7 @@ use prelude::{ErrClone, Postfix};
 use crate::generated_names::{FieldArtifact, GeneratedModule, loadable_hash};
 use crate::identifier::IdentifierError;
 use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
+use crate::iso_type_alias::typescript_type;
 use crate::module::{
     ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
@@ -23,6 +24,7 @@ use crate::module::{
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 
 const LITERAL_TYPE_PARAM: &str = "T";
+const RESOLVER_TYPE_PARAM: &str = "F";
 
 const UNEXPECTED_INVOCATION: &str = "iso: Unexpected invocation at runtime. Either the Babel \
     transform was not set up, or it failed to identify this call site. Make sure it is being \
@@ -168,7 +170,7 @@ fn field_overload(
     param: TypeScriptType,
     type_params: Vec<TypeParam>,
     directive_set: SelectableDeclarationDirectiveSet,
-    target: Option<&IsoType>,
+    target: Option<&FieldType>,
     entities: &BTreeMap<EntityName, EntityKeyword>,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
@@ -189,10 +191,50 @@ fn field_overload(
             directive_set,
             imports,
         ),
+        Some(target) if !target.opaque_types().is_empty() => {
+            let owner = TypeOwner::Field(key);
+            let constructed = |keyword, imports: &mut _| {
+                let mut opaque = |_: &_, _: &mut _| TypeScriptType::Keyword(keyword).wrap_ok();
+                let record = typescript_type(target, owner, &mut opaque, imports)?;
+                constructed_field(record, imports)
+            };
+            let accepted = constructed(TypeScriptKeyword::Any, imports)?;
+            let expected = constructed(TypeScriptKeyword::Unknown, imports)?;
+            let resolver = |value, imports: &mut _| {
+                let type_params = type_params.clone();
+                resolver_type(param.clone(), type_params, value, directive_set, imports)
+            };
+            let accepted = resolver(accepted, imports)?;
+            let expected = resolver(expected, imports)?;
+            let constraint =
+                resolver(TypeScriptType::Keyword(TypeScriptKeyword::Unknown), imports)?;
+            let function = TypeScriptType::reference(
+                imports.identifier(LocalName::Generated(RESOLVER_TYPE_PARAM))?,
+            );
+            // TypeScript infers `unknown` at each `_` if the constraint has the
+            // target.
+            let check = TypeScriptType::Conditional(
+                ConditionalType {
+                    check: function.clone(),
+                    extends: accepted,
+                    true_type: TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
+                    false_type: expected,
+                }
+                .boxed(),
+            );
+            identity(
+                constraint,
+                TypeScriptType::Intersection(vec![function, check]),
+                imports,
+            )
+        }
         Some(target) => {
             let ty = imports.iso_type(TypeOwner::Field(key), target)?;
-            let record = if matches!(target, IsoType::Entity(entity) if opaque_application(entity, entities).is_some())
-            {
+            let application = match target {
+                FieldType::Entity(entity) => opaque_application(entity, entities),
+                FieldType::Parameter(_) | FieldType::Opaque(_) => None,
+            };
+            let record = if application.is_some() {
                 // The conditional defers resolving the entity type until
                 // TypeScript infers the literal type parameter.
                 TypeScriptType::Conditional(
@@ -209,14 +251,32 @@ fn field_overload(
             } else {
                 ty
             };
-            let constructed = imports
-                .generic_runtime_type(RuntimeTypeName::ConstructedField, record.wrap_vec())?;
+            let constructed = constructed_field(record, imports)?;
             resolver_identity(param, type_params, constructed, directive_set, imports)
         }
     }
 }
 
+fn constructed_field(
+    record: TypeScriptType,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    imports.generic_runtime_type(RuntimeTypeName::ConstructedField, record.wrap_vec())
+}
+
 fn resolver_identity(
+    param: TypeScriptType,
+    type_params: Vec<TypeParam>,
+    value: TypeScriptType,
+    directive_set: SelectableDeclarationDirectiveSet,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    let constraint = resolver_type(param, type_params, value, directive_set, imports)?;
+    let function = imports.identifier(LocalName::Generated(RESOLVER_TYPE_PARAM))?;
+    identity(constraint, TypeScriptType::reference(function), imports)
+}
+
+fn resolver_type(
     param: TypeScriptType,
     type_params: Vec<TypeParam>,
     value: TypeScriptType,
@@ -227,7 +287,7 @@ fn resolver_identity(
         SelectableDeclarationDirectiveSet::None => value,
         SelectableDeclarationDirectiveSet::Disposable => imports.item_cleanup_pair(value)?,
     };
-    let constraint = TypeScriptType::Function(
+    TypeScriptType::Function(
         FunctionType {
             type_params,
             params: TypedName {
@@ -238,8 +298,16 @@ fn resolver_identity(
             return_type: result,
         }
         .boxed(),
-    );
-    let function = imports.identifier(LocalName::Generated("F"))?;
+    )
+    .wrap_ok()
+}
+
+fn identity(
+    constraint: TypeScriptType,
+    field: TypeScriptType,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    let function = imports.identifier(LocalName::Generated(RESOLVER_TYPE_PARAM))?;
     TypeScriptType::Function(
         FunctionType {
             type_params: TypeParam {
@@ -249,7 +317,7 @@ fn resolver_identity(
             .wrap_vec(),
             params: TypedName {
                 name: imports.identifier(LocalName::Generated("field"))?,
-                type_: TypeScriptType::reference(function),
+                type_: field,
             }
             .wrap_vec(),
             return_type: TypeScriptType::reference(function),
@@ -260,7 +328,7 @@ fn resolver_identity(
 }
 
 fn opaque_application(
-    target: &EntityType,
+    target: &EntityType<FieldType>,
     entities: &BTreeMap<EntityName, EntityKeyword>,
 ) -> Option<()> {
     if matches!(
@@ -273,8 +341,8 @@ fn opaque_application(
         .arguments()
         .iter()
         .find_map(|argument| match argument {
-            IsoType::Entity(entity) => opaque_application(entity, entities),
-            IsoType::Parameter(_) => None,
+            FieldType::Entity(entity) => opaque_application(entity, entities),
+            FieldType::Parameter(_) | FieldType::Opaque(_) => None,
         })
 }
 

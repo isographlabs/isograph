@@ -4,7 +4,7 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, ValueKeyName, VariantName,
 };
 use indexmap::{IndexSet, set::Slice};
-use iso_types::{EntityHead, EntityType, IsoType, TypeParameterName, unit_type};
+use iso_types::{EntityHead, EntityType, FieldType, IsoType, TypeParameterName, unit_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, MissingBody, RecordDeclaration, Slot, TypeAnnotation,
@@ -543,8 +543,8 @@ pub(crate) fn declared_type<TProfile: CompilationProfile>(
 pub(crate) fn wrapper_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &EntityType,
-) -> Result<IsoType, ()> {
+    record: &EntityType<FieldType>,
+) -> Result<FieldType, ()> {
     let declared = declared_wrapper_payload(db, client, record.name()).as_ref();
     with_type_arguments(db, client, declared.map_err(Postfix::dereference)?, record)
 }
@@ -552,9 +552,9 @@ pub(crate) fn wrapper_payload<TProfile: CompilationProfile>(
 pub(crate) fn variant_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &EntityType,
+    record: &EntityType<FieldType>,
     variant: VariantName,
-) -> Result<IsoType, ()> {
+) -> Result<FieldType, ()> {
     let declared = declared_variant_payload(db, client, record.name(), variant).as_ref();
     with_type_arguments(db, client, declared.map_err(Postfix::dereference)?, record)
 }
@@ -562,9 +562,9 @@ pub(crate) fn variant_payload<TProfile: CompilationProfile>(
 pub(crate) fn record_key_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &EntityType,
+    record: &EntityType<FieldType>,
     key: ValueKeyName,
-) -> Result<IsoType, ()> {
+) -> Result<FieldType, ()> {
     let declared = declared_key_type(db, client, record.name(), key).as_ref();
     with_type_arguments(db, client, declared.map_err(Postfix::dereference)?, record)
 }
@@ -573,15 +573,16 @@ fn with_type_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declared: &IsoType,
-    record: &EntityType,
-) -> Result<IsoType, ()> {
+    record: &EntityType<FieldType>,
+) -> Result<FieldType, ()> {
+    let declared = FieldType::from(declared.clone());
     named_type_parameters(db, client, record.name())
         .and_then(|parameters| declared.with_arguments(parameters, record.arguments()))
         .ok_or(())
 }
 
 #[memo]
-fn declared_wrapper_payload<TProfile: CompilationProfile>(
+pub(crate) fn declared_wrapper_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
@@ -594,7 +595,7 @@ fn declared_wrapper_payload<TProfile: CompilationProfile>(
 }
 
 #[memo]
-fn declared_variant_payload<TProfile: CompilationProfile>(
+pub(crate) fn declared_variant_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
@@ -610,7 +611,7 @@ fn declared_variant_payload<TProfile: CompilationProfile>(
 }
 
 #[memo]
-fn declared_key_type<TProfile: CompilationProfile>(
+pub(crate) fn declared_key_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
@@ -635,5 +636,12 @@ fn checked_type<TProfile: CompilationProfile>(
 ) -> Result<IsoType, ()> {
     let type_parameters = type_parameters.as_ref().map_err(|_| ())?;
     let type_ = type_.as_ref().map_err(Postfix::dereference)?;
-    check_type(db, client, type_parameters, type_).map_err(|_| ())
+    check_type(
+        db,
+        client,
+        type_parameters,
+        FieldType::from(type_.clone()).reference(),
+    )
+    .map(|()| type_.clone())
+    .map_err(|_| ())
 }

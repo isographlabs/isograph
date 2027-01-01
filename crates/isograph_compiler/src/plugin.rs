@@ -10,7 +10,7 @@ use common_lang_types::{
 };
 use indexmap::IndexSet;
 use intern::string_key::Intern;
-use iso_types::{IsoType, TypeParameterName};
+use iso_types::{FieldType, IsoType, TypeParameterName};
 use iso_value_check::{ArgumentValue, ConstructorShape};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -549,9 +549,12 @@ pub struct Field {
     /// The parameters, in the order in which a selection passes the arguments.
     pub parameters: Vec<FieldParameter>,
     /// The type after `to`, such as `Owner` in `field Pet.owner to Owner`. A
-    /// selection can select from this type. `None` is a field without `to`. Its
-    /// value is what the function returns, and TypeScript infers the type.
-    pub target: Option<IsoType>,
+    /// selection can select from this type. `FieldType::from` takes an
+    /// `IsoType`. `FieldType::Opaque(())` is a `_`, a part of the value whose
+    /// type TypeScript takes from the function, as in `to Async<Result<_>>`.
+    /// `None` is a field without `to`. Its type is `_`, so its value is what
+    /// the function returns.
+    pub target: Option<FieldType<()>>,
     /// `Disposable` is `@disposable` in a `field` literal. The function then
     /// returns a pair of the value and a cleanup.
     pub directive_set: SelectableDeclarationDirectiveSet,
@@ -1452,12 +1455,12 @@ pub(crate) fn plugin_entity_conflicts<TProfile: CompilationProfile>(
     })
 }
 
-fn part_errors<'a, TProfile: CompilationProfile>(
+fn part_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     mut scope: IndexSet<TypeParameterName>,
     type_parameters: &[TypeParameterName],
-    types: impl Iterator<Item = (String, &'a IsoType)>,
+    types: impl Iterator<Item = (String, FieldType<()>)>,
 ) -> Vec<(String, String)> {
     let mut errors = Vec::new();
     for parameter in type_parameters {
@@ -1472,7 +1475,7 @@ fn part_errors<'a, TProfile: CompilationProfile>(
         );
     }
     errors.extend(types.filter_map(|(part, type_)| {
-        let error = check_type(db, client, scope.as_slice(), type_).err()??;
+        let error = check_type(db, client, scope.as_slice(), type_.reference()).err()??;
         (part, error).wrap_some()
     }));
     errors
@@ -1506,7 +1509,9 @@ pub(crate) fn plugin_entity_type_errors<TProfile: CompilationProfile>(
                     .collect(),
             };
             let type_parameters = entity.type_parameters.as_slice();
-            let types = types.into_iter();
+            let types = types
+                .into_iter()
+                .map(|(part, type_)| (part, type_.clone().to()));
             part_errors(db, client, IndexSet::new(), type_parameters, types)
                 .into_iter()
                 .map(|(part, error)| {
@@ -1549,13 +1554,14 @@ pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
             let PluginFieldId { plugin, owner } = id;
             let field = plugin_field(db, client, plugin, owner, name).ok()??.value;
             let parent = field.parent.reference();
-            let target = field.target.as_ref();
+            let target = field.target.clone();
             let target = target.map(|type_| (format!("target `{type_}`"), type_));
+            let of_parent = FieldType::from(parent.clone());
             let parameters = field
                 .parameters
                 .iter()
-                .map(|parameter| (text_of_parameter(parameter), parameter.type_.reference()));
-            let types = std::iter::once((format!("parent `{parent}`"), parent));
+                .map(|parameter| (text_of_parameter(parameter), parameter.type_.clone().to()));
+            let types = std::iter::once((format!("parent `{parent}`"), of_parent.clone()));
             let types = types.chain(target).chain(parameters);
             let type_parameters = field.type_parameters.as_slice();
             let written = format!("{parent}.{name}");
@@ -1566,7 +1572,7 @@ pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
             part_errors(
                 db,
                 client,
-                type_parameters_in(parent),
+                type_parameters_in(of_parent.reference()),
                 type_parameters,
                 types,
             )

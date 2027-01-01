@@ -89,7 +89,7 @@ fn the_printer_preserves_type_operand_grouping() {
                 function,
                 TypeScriptType::Intersection(vec![conditional, named("F")]),
             ]),
-            index: 0,
+            index: TypeScriptType::NumberLiteral(0),
         }
         .boxed(),
     );

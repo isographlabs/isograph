@@ -2,14 +2,14 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use common_lang_types::Diagnostic;
-use iso_types::IsoType;
+use iso_types::FieldType;
 use isograph_parser::{SelectableDeclaration, Selection, SelectionSet};
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::field_declaration::field_literal;
-use crate::field_key::field_name_in_declaration;
 use crate::resolve_selection::selected_field;
+use crate::written_field_name::field_name_in_declaration;
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WrittenFieldName,
     field_parent,
@@ -38,7 +38,7 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
     declaration: &SelectableDeclaration,
-    record: &IsoType,
+    record: &FieldType,
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
@@ -89,10 +89,11 @@ fn fields_selected_on_record<TProfile: CompilationProfile>(
         && let Some(selection_set) = literal.item.selection_set.as_ref()
         && let Ok(parent) = field_parent(db, client, field)
     {
+        let record = FieldType::from(parent.clone());
         selection_set
             .item
             .fields_on_record()
-            .filter_map(|selection| field_on_record(db, client, parent, selection))
+            .filter_map(|selection| field_on_record(db, client, record.reference(), selection))
             .collect()
     } else {
         BTreeSet::new()
@@ -102,7 +103,7 @@ fn fields_selected_on_record<TProfile: CompilationProfile>(
 fn field_on_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &IsoType,
+    record: &FieldType,
     selection: &Selection,
 ) -> Option<SelectableKey> {
     let name = selection.name.item.0.unchecked_conversion();
