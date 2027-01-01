@@ -1,4 +1,5 @@
 mod accepted_directives;
+mod entries_before_field;
 mod expected_enum;
 mod extra_arguments;
 mod missing_field;
@@ -6,6 +7,7 @@ mod opaque_selection;
 
 pub(crate) use accepted_directives::check_directives;
 pub use accepted_directives::directives_to_add;
+use entries_before_field::entry_errors;
 pub(crate) use expected_enum::{
     EnumSelection, NonEnumType, ParentType, TypeSource, expected_enum_message,
 };
@@ -284,7 +286,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
     undeclared_variable_errors(SelectionOwner::Loadable, parsed, &mut |error| {
         problems.push(error);
     });
-    check_types_in_front(db, literal.client, parsed, &mut |error| {
+    types_in_front_and_entry_errors(db, literal.client, parsed, &mut |error| {
         problems.push(error);
     });
     if let Ok(selection) = declaration.selection.as_ref() {
@@ -481,18 +483,41 @@ fn undeclared_variable_errors(
     });
 }
 
-fn check_types_in_front<TProfile: CompilationProfile>(
+fn types_in_front_and_entry_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parsed: &ParsedIsoLiteral,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
+    if check_types_in_front(db, client, parsed, report).is_some() {
+        entry_errors(db, client, parsed, report);
+    }
+}
+
+/// `None` if it reports an error or if text in the parentheses did not parse.
+/// An entry can refer to such a type, so the entries cannot be checked then.
+fn check_types_in_front<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parsed: &ParsedIsoLiteral,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) -> Option<()> {
+    let mut every_type_is_valid = ().wrap_some();
     let mut introduced_names = Vec::new();
     parsed.for_each_path(|path| {
         let Node::TypeInFront(type_in_front) = path.item else {
             return;
         };
         let TypeInFront { name, form } = type_in_front.inner;
+        if let TypeInFrontForm::Names(names) = form.item.reference()
+            && complete(names.0.reference()).is_none()
+        {
+            every_type_is_valid = None;
+        }
+        let mut report = |error| {
+            every_type_is_valid = None;
+            report(error);
+        };
         let location = LiteralSpan(name.location);
         let name = name.item.0;
         match in_front_of_selection_set(db, client, name) {
@@ -554,6 +579,7 @@ fn check_types_in_front<TProfile: CompilationProfile>(
         }
         introduced_names.push((introduced.item.0, name, end_of_scope));
     });
+    every_type_is_valid
 }
 
 fn unused_parameter_errors<TProfile: CompilationProfile>(
@@ -814,7 +840,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     }
     let owner = SelectionOwner::Field(declaration);
     let variables = declaration.variable_definitions.as_ref();
-    check_types_in_front(db, client, parsed, &mut |error| problems.push(error));
+    types_in_front_and_entry_errors(db, client, parsed, &mut |error| problems.push(error));
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };

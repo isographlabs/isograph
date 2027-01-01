@@ -91,3 +91,64 @@ fn the_four_built_in_types_can_stand_in_front_of_a_selection_set() {
         []
     );
 }
+
+fn errors_of_selection(type_of_name: &str, selections: &str) -> Vec<(String, String)> {
+    let types =
+        format!("iso(`struct Pet {{ id: String }}`) iso(`field Pet.name to {type_of_name}`)");
+    let literal = format!("iso(`field Pet.PetCard => {selections}`)");
+    let db = db_with(&[
+        ("src/types.ts", types.as_str()),
+        (FIXTURE, literal.as_str()),
+    ]);
+    fixture_errors(db.reference())
+}
+
+#[test]
+fn the_entries_are_not_checked_if_text_in_the_parentheses_of_a_type_did_not_parse() {
+    assert_eq!(
+        errors_of_selection("Async<String>", "Async(*await *now) { *now name }"),
+        []
+    );
+}
+
+#[test]
+fn a_name_at_a_cell_without_a_layer_of_its_type_inside_is_at_a_layer_of_another_type() {
+    assert_eq!(
+        errors_of_selection("Async<Cell<String>>", "Async(*await) { *await *_ name }"),
+        [error(
+            "*await",
+            "`*await` is introduced by `Async`, and the layer at its position is `Cell`."
+        )]
+    );
+}
+
+#[test]
+fn a_name_that_is_not_in_scope_is_the_only_error_at_its_selection() {
+    assert_eq!(
+        errors_of_selection("Async<String>", "{ *catch *_ *_ name }"),
+        [error("*catch", "The name `*catch` is not in scope.")]
+    );
+}
+
+#[test]
+fn a_cell_inside_the_enum_of_a_field_around_the_selection_is_not_around_it() {
+    for selections in [
+        "Async* { access { describe } }",
+        "Async* { match access { Denied => { text }, Granted => {} } }",
+        "Async* { access { when Denied { text } } }",
+    ] {
+        let literal = format!("iso(`field Pet.PetCard => {selections}`)");
+        let db = db_with(&[
+            (
+                "src/types.ts",
+                "iso(`struct Pet { id: String }`) iso(`struct Reason { code: String }`) \
+                 iso(`enum Access<T> { Denied(Reason), Granted(T) }`) \
+                 iso(`field<T> Access<T>.describe to Async<String>`) \
+                 iso(`field Pet.access to Access<Cell<Pet>>`) \
+                 iso(`field Reason.text to Async<String>`)",
+            ),
+            (FIXTURE, literal.as_str()),
+        ]);
+        assert_eq!(fixture_errors(db.reference()), [], "{selections}");
+    }
+}

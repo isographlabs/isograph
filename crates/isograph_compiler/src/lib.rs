@@ -5,7 +5,9 @@ mod compiler_errors;
 mod declaration;
 mod declaration_index;
 mod directive_set;
+mod enclosing_types;
 mod entity_definition;
+mod entry_layers;
 mod execution_plan;
 mod expected_type;
 mod field_declaration;
@@ -31,6 +33,7 @@ mod selectable_kinds;
 mod self_selection;
 #[cfg(test)]
 mod test_profile;
+mod type_layers;
 mod type_parameter_for_path;
 mod validation;
 mod written_field_name;

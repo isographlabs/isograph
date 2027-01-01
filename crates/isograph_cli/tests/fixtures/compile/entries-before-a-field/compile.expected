@@ -1,0 +1,86 @@
+src/page.ts:20:74: The name `*catch` is not in scope.
+export const cellFirst = iso(`field Pet.cellFirst => Cell* Async(*await) Result* { *await funFact }`)(() => null);
+export const cellOfTheFieldAround = iso(`field Pet.cellOfTheFieldAround => Cell* Async(*await) { friend { *await current } }`)(() => null);
+export const unknownName = iso(`field Pet.unknownName => Async(*await) { *catch name }`)(() => null);
+                                                                         ^^^^^^
+export const nameFromOutsideOfTheNestedFn = iso(`field Pet.nameFromOutsideOfTheNestedFn => Async(*await) { load: fn() => { *await name } }`)(() => null);
+export const noLayerIsLeft = iso(`field Pet.noLayerIsLeft => Async(*await) Result(*catch) { *catch *catch *await name }`)(() => null);
+
+src/page.ts:21:124: The name `*await` is not in scope.
+export const cellOfTheFieldAround = iso(`field Pet.cellOfTheFieldAround => Cell* Async(*await) { friend { *await current } }`)(() => null);
+export const unknownName = iso(`field Pet.unknownName => Async(*await) { *catch name }`)(() => null);
+export const nameFromOutsideOfTheNestedFn = iso(`field Pet.nameFromOutsideOfTheNestedFn => Async(*await) { load: fn() => { *await name } }`)(() => null);
+                                                                                                                           ^^^^^^
+export const noLayerIsLeft = iso(`field Pet.noLayerIsLeft => Async(*await) Result(*catch) { *catch *catch *await name }`)(() => null);
+export const staysWithoutALayer = iso(`field Pet.staysWithoutALayer => { *_ id }`)(() => null);
+
+src/page.ts:22:93: No layer is left at `name` for `*catch`.
+export const unknownName = iso(`field Pet.unknownName => Async(*await) { *catch name }`)(() => null);
+export const nameFromOutsideOfTheNestedFn = iso(`field Pet.nameFromOutsideOfTheNestedFn => Async(*await) { load: fn() => { *await name } }`)(() => null);
+export const noLayerIsLeft = iso(`field Pet.noLayerIsLeft => Async(*await) Result(*catch) { *catch *catch *await name }`)(() => null);
+                                                                                            ^^^^^^
+export const staysWithoutALayer = iso(`field Pet.staysWithoutALayer => { *_ id }`)(() => null);
+export const starRemovesTheLayerOfStays = iso(`field Pet.starRemovesTheLayerOfStays => Async* { *_ nickname }`)(() => null);
+
+src/page.ts:23:74: No layer is left at `id` for `*_`.
+export const nameFromOutsideOfTheNestedFn = iso(`field Pet.nameFromOutsideOfTheNestedFn => Async(*await) { load: fn() => { *await name } }`)(() => null);
+export const noLayerIsLeft = iso(`field Pet.noLayerIsLeft => Async(*await) Result(*catch) { *catch *catch *await name }`)(() => null);
+export const staysWithoutALayer = iso(`field Pet.staysWithoutALayer => { *_ id }`)(() => null);
+                                                                         ^^
+export const starRemovesTheLayerOfStays = iso(`field Pet.starRemovesTheLayerOfStays => Async* { *_ nickname }`)(() => null);
+export const layerOfAnotherType = iso(`field Pet.layerOfAnotherType => Result(*catch) { *catch name }`)(() => null);
+
+src/page.ts:24:97: No layer is left at `nickname` for `*_`.
+export const noLayerIsLeft = iso(`field Pet.noLayerIsLeft => Async(*await) Result(*catch) { *catch *catch *await name }`)(() => null);
+export const staysWithoutALayer = iso(`field Pet.staysWithoutALayer => { *_ id }`)(() => null);
+export const starRemovesTheLayerOfStays = iso(`field Pet.starRemovesTheLayerOfStays => Async* { *_ nickname }`)(() => null);
+                                                                                                ^^
+export const layerOfAnotherType = iso(`field Pet.layerOfAnotherType => Result(*catch) { *catch name }`)(() => null);
+export const entryInsideACell = iso(`field Pet.entryInsideACell => Async(*await) { *await funFact }`)(() => null);
+
+src/page.ts:25:89: `*catch` is introduced by `Result`, and the layer at its position is `Async`.
+export const staysWithoutALayer = iso(`field Pet.staysWithoutALayer => { *_ id }`)(() => null);
+export const starRemovesTheLayerOfStays = iso(`field Pet.starRemovesTheLayerOfStays => Async* { *_ nickname }`)(() => null);
+export const layerOfAnotherType = iso(`field Pet.layerOfAnotherType => Result(*catch) { *catch name }`)(() => null);
+                                                                                        ^^^^^^
+export const entryInsideACell = iso(`field Pet.entryInsideACell => Async(*await) { *await funFact }`)(() => null);
+export const cellAfterTheType = iso(`field Pet.cellAfterTheType => Async(*await) Cell* { *await funFact }`)(() => null);
+
+src/page.ts:26:84: `*await` cannot remove a layer of `funFact`, because the `Cell` of `funFact` is around it, and no `Cell` before `Async` removes that cell.
+export const starRemovesTheLayerOfStays = iso(`field Pet.starRemovesTheLayerOfStays => Async* { *_ nickname }`)(() => null);
+export const layerOfAnotherType = iso(`field Pet.layerOfAnotherType => Result(*catch) { *catch name }`)(() => null);
+export const entryInsideACell = iso(`field Pet.entryInsideACell => Async(*await) { *await funFact }`)(() => null);
+                                                                                   ^^^^^^
+export const cellAfterTheType = iso(`field Pet.cellAfterTheType => Async(*await) Cell* { *await funFact }`)(() => null);
+export const starInsideACell = iso(`field Pet.starInsideACell => Async* { funFact }`)(() => null);
+
+src/page.ts:27:90: `*await` cannot remove a layer of `funFact`, because the `Cell` of `funFact` is around it, and no `Cell` before `Async` removes that cell.
+export const layerOfAnotherType = iso(`field Pet.layerOfAnotherType => Result(*catch) { *catch name }`)(() => null);
+export const entryInsideACell = iso(`field Pet.entryInsideACell => Async(*await) { *await funFact }`)(() => null);
+export const cellAfterTheType = iso(`field Pet.cellAfterTheType => Async(*await) Cell* { *await funFact }`)(() => null);
+                                                                                         ^^^^^^
+export const starInsideACell = iso(`field Pet.starInsideACell => Async* { funFact }`)(() => null);
+export const cellInsideACell = iso(`field Pet.cellInsideACell => Cell(*live) { *live *_ counter }`)(() => null);
+
+src/page.ts:28:75: `Async*` cannot remove a layer of `funFact`, because the `Cell` of `funFact` is around it, and no `Cell` before `Async` removes that cell.
+export const entryInsideACell = iso(`field Pet.entryInsideACell => Async(*await) { *await funFact }`)(() => null);
+export const cellAfterTheType = iso(`field Pet.cellAfterTheType => Async(*await) Cell* { *await funFact }`)(() => null);
+export const starInsideACell = iso(`field Pet.starInsideACell => Async* { funFact }`)(() => null);
+                                                                          ^^^^^^^
+export const cellInsideACell = iso(`field Pet.cellInsideACell => Cell(*live) { *live *_ counter }`)(() => null);
+export const insideTheCellOfTheFieldAround = iso(`field Pet.insideTheCellOfTheFieldAround => Async(*await) { friend { *await current } }`)(() => null);
+
+src/page.ts:29:80: `*live` cannot remove a layer of `counter`, because the `Cell` of `counter` is around it, and no `Cell` before `Cell` removes that cell.
+export const cellAfterTheType = iso(`field Pet.cellAfterTheType => Async(*await) Cell* { *await funFact }`)(() => null);
+export const starInsideACell = iso(`field Pet.starInsideACell => Async* { funFact }`)(() => null);
+export const cellInsideACell = iso(`field Pet.cellInsideACell => Cell(*live) { *live *_ counter }`)(() => null);
+                                                                               ^^^^^
+export const insideTheCellOfTheFieldAround = iso(`field Pet.insideTheCellOfTheFieldAround => Async(*await) { friend { *await current } }`)(() => null);
+
+src/page.ts:30:119: `*await` cannot remove a layer of `current`, because the `Cell` of `friend` is around it, and no `Cell` before `Async` removes that cell.
+export const starInsideACell = iso(`field Pet.starInsideACell => Async* { funFact }`)(() => null);
+export const cellInsideACell = iso(`field Pet.cellInsideACell => Cell(*live) { *live *_ counter }`)(() => null);
+export const insideTheCellOfTheFieldAround = iso(`field Pet.insideTheCellOfTheFieldAround => Async(*await) { friend { *await current } }`)(() => null);
+                                                                                                                      ^^^^^^
+
+11 errors

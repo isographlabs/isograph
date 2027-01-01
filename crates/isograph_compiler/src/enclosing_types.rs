@@ -1,0 +1,122 @@
+use common_lang_types::{EntityName, LayerName};
+use isograph_parser::{
+    SelectionBodyParent, SelectionItemParent, SelectionPath, SelectionSetParent, TypeInFront,
+    TypeInFrontForm, every_item,
+};
+use prelude::Postfix;
+use span::WithSpan;
+
+pub(crate) struct EnclosingType {
+    pub type_name: EntityName,
+    /// `None` for a starred type.
+    pub introduced: Option<LayerName>,
+    /// Counts the selection sets with a type in front, from the item outwards.
+    pub block: usize,
+    pub index: usize,
+}
+
+pub(crate) struct EnclosingField<'p, 'a> {
+    pub field: &'p SelectionPath<'a>,
+    pub blocks_between: usize,
+}
+
+enum Around<'p, 'a> {
+    TypesInFront(Vec<&'p WithSpan<TypeInFront>>),
+    Field(&'p SelectionPath<'a>),
+}
+
+/// The nearest selection set is first. A type whose parentheses do not hold
+/// exactly one name is left out.
+pub(crate) fn enclosing_types_of_item(parent: &SelectionItemParent<'_>) -> Vec<EnclosingType> {
+    around_item(parent)
+        .filter_map(|around| match around {
+            Around::TypesInFront(types) => types.wrap_some(),
+            Around::Field(_) => None,
+        })
+        .enumerate()
+        .flat_map(|(block, types)| {
+            types
+                .into_iter()
+                .enumerate()
+                .filter_map(move |(index, type_in_front)| {
+                    let introduced = match type_in_front.item.form.item.reference() {
+                        TypeInFrontForm::Starred(_) => None,
+                        TypeInFrontForm::Names(names) => {
+                            let names = every_item(names.0.reference())?;
+                            let [name] = names.as_slice() else {
+                                return None;
+                            };
+                            name.item.0.wrap_some()
+                        }
+                    };
+                    EnclosingType {
+                        type_name: type_in_front.item.name.item.0,
+                        introduced,
+                        block,
+                        index,
+                    }
+                    .wrap_some()
+                })
+        })
+        .collect()
+}
+
+/// The nearest field is first.
+pub(crate) fn enclosing_fields<'p, 'a>(
+    parent: &'p SelectionItemParent<'a>,
+) -> impl Iterator<Item = EnclosingField<'p, 'a>> {
+    let mut blocks_between = 0;
+    around_item(parent).filter_map(move |around| match around {
+        Around::TypesInFront(_) => {
+            blocks_between += 1;
+            None
+        }
+        Around::Field(field) => EnclosingField {
+            field,
+            blocks_between,
+        }
+        .wrap_some(),
+    })
+}
+
+fn around_item<'p, 'a>(
+    parent: &'p SelectionItemParent<'a>,
+) -> Box<dyn Iterator<Item = Around<'p, 'a>> + 'p> {
+    match parent {
+        SelectionItemParent::AliasedSelection(selection) => {
+            match selection.parent.parent.parent.reference() {
+                SelectionSetParent::SelectableDeclaration(declaration) => {
+                    let types = declaration.inner.types_in_front.iter().collect::<Vec<_>>();
+                    (!types.is_empty())
+                        .to_option()
+                        .map(|()| Around::TypesInFront(types))
+                        .into_iter()
+                        .boxed()
+                }
+                SelectionSetParent::Selection(body) => around_body(body),
+                SelectionSetParent::VariantSelection(variant) => {
+                    around_item(variant.parent.reference())
+                }
+                SelectionSetParent::Item(parent) => around_item(parent),
+                SelectionSetParent::Block(block) => {
+                    let types = block.inner.types_in_front.iter().collect();
+                    std::iter::once(Around::TypesInFront(types))
+                        .chain(around_item(block.parent.reference()))
+                        .boxed()
+                }
+            }
+        }
+        SelectionItemParent::Loadable(_) => std::iter::empty().boxed(),
+    }
+}
+
+fn around_body<'p, 'a>(
+    body: &'p SelectionBodyParent<'a>,
+) -> Box<dyn Iterator<Item = Around<'p, 'a>> + 'p> {
+    match body {
+        SelectionBodyParent::Field(field) => std::iter::once(Around::Field(field))
+            .chain(around_item(field.parent.reference()))
+            .boxed(),
+        SelectionBodyParent::MatchArm(arm) => around_body(arm.parent.parent.parent.reference()),
+    }
+}

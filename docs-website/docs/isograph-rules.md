@@ -153,6 +153,14 @@ export const Banner = iso(`
 - A type in front of a selection set cannot introduce the name `_`. `Async(*_)` is an error.
 - A name that a type in front of a selection set introduces cannot be introduced again in front of the same selection set or of one inside it, also not in a nested `fn`.
 - `*await name` is the field `name` with an entry before it. An entry is an introduced name or `*_`. A field can have several entries, as in `*catch *await name`.
+- The names and the stars in front of each selection set around a field are in scope, up to the nearest `fn`. An entry with a name that is not in scope is an error.
+- The layers of a field are each `Cell`, each enum with one type argument and each list in its type, from the outside in, up to the first other type. `Cell<Async<Array<Pet>>>` has the layers `Cell`, `Async` and `Array`. A field without `to` has no layer.
+- The entry nearest to the field is for the outermost layer that is no list and that no star removes, and each further entry is for such a layer further in.
+- An entry with a name removes its layer. `*_` keeps its layer.
+- A starred type that is in scope removes each layer of its type that has no entry. If several selection sets around a field have the type in front of them, the nearest one decides whether a star removes such a layer.
+- At a layer whose type is starred, an entry is for the layer only if it has a name that this type introduced. Otherwise the star removes the layer, and the entry, also `*_`, is for a layer further in.
+- An entry without a layer is an error, and an entry with a name at a layer of another type is an error.
+- A layer inside a `Cell` can be removed only if the `Cell` is removed by the same type, as `Cell*` does for `Cell<Cell<String>>`, or by a type that stands before it, in front of the same selection set or of one further out. For an `Async` inside a `Cell`, write `Cell* Async* { ... }` and not `Async* Cell* { ... }`. It also holds for a `Cell` of a field whose braces are around the selection, if that `Cell` is outside of each enum in the type of the field, and if the type that removes the layer stands outside of these braces.
 - One or more types can stand after the `=>` of a field, after the `=>` of a `fn` and after an alias, as in `details: Async* Result(*catch) { *catch name }`. No line break can stand between the alias or the `=>` and the `{`, except inside the parentheses of a type.
 - The compiler accepts these forms, and they change nothing yet. A field has the same value and the same type with them as without them.
 
