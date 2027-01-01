@@ -107,7 +107,12 @@ export type ValueIndex = number & { readonly [valueIndexBrand]: true };
 declare const variableIndexBrand: unique symbol;
 export type VariableIndex = number & { readonly [variableIndexBrand]: true };
 
-type Args = ReadonlyArray<readonly [string, ArgumentValue]>;
+declare const argumentNameBrand: unique symbol;
+export type ArgumentName = string & { readonly [argumentNameBrand]: true };
+
+type Argument = { readonly name: ArgumentName; readonly value: ArgumentValue };
+
+type Args = ReadonlyArray<Argument>;
 
 type SelectionSet = ReadonlyArray<Selection>;
 
@@ -135,10 +140,7 @@ type ArgumentValue =
       readonly kind: 'Literal';
       readonly value: string | number | boolean | null;
     }
-  | {
-      readonly kind: 'Object';
-      readonly value: ReadonlyArray<readonly [string, ArgumentValue]>;
-    }
+  | { readonly kind: 'Object'; readonly value: Args }
   | { readonly kind: 'List'; readonly value: ReadonlyArray<ArgumentValue> };
 
 type Variables = { readonly [index: VariableIndex]: unknown };
@@ -493,12 +495,12 @@ function selectionData(
 }
 
 function substitute(
-  entries: ReadonlyArray<readonly [string, ArgumentValue]>,
+  args: Args,
   variables: Variables,
   globals: Globals,
 ): { readonly [name: string]: unknown } {
   return Object.fromEntries(
-    entries.map(([name, value]) => [
+    args.map(({ name, value }) => [
       name,
       argumentValue(value, variables, globals),
     ]),

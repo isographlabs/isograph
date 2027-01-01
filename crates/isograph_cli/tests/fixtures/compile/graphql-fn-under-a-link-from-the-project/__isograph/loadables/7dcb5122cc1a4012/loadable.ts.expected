@@ -1,5 +1,10 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
+import type {
+  ArgumentName,
+  NestedPlan,
+  SelectionName,
+  ValueIndex,
+} from '@isograph/runtime';
 import {
   execute,
   readFields,
@@ -91,27 +96,27 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       field: request,
       selfKey: null,
       args: [
-        [
-          'variables',
-          {
+        {
+          name: 'variables' as ArgumentName,
+          value: {
             kind: 'List',
             value: [],
           },
-        ],
-        [
-          'graphqlFetch',
-          {
+        },
+        {
+          name: 'graphqlFetch' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlFetch',
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -120,13 +125,13 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       field: Pet__age__resolver,
       selfKey: 'id',
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -135,13 +140,13 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       field: Pet__name__resolver,
       selfKey: 'id',
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },

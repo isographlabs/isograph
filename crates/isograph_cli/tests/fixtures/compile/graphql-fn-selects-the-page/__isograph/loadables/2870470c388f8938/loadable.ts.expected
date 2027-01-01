@@ -1,5 +1,10 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
+import type {
+  ArgumentName,
+  NestedPlan,
+  SelectionName,
+  ValueIndex,
+} from '@isograph/runtime';
 import { execute, readFields } from '@isograph/runtime';
 import type { Root__count__output_type } from '../../entities/Root/fields/count/output_type';
 import { Query$count as Root__count__resolver } from '../../plugins/graphql/Query$fields';
@@ -14,27 +19,27 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: request,
       selfKey: null,
       args: [
-        [
-          'variables',
-          {
+        {
+          name: 'variables' as ArgumentName,
+          value: {
             kind: 'List',
             value: [],
           },
-        ],
-        [
-          'graphqlFetch',
-          {
+        },
+        {
+          name: 'graphqlFetch' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlFetch',
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -43,13 +48,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__count__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },

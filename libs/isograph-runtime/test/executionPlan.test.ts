@@ -14,6 +14,7 @@ import {
   transpose,
   wholeRecord,
   wrapPromise,
+  type ArgumentName,
   type NestedPlan,
   type PromiseWrapper,
   type ReadonlyCell,
@@ -48,6 +49,16 @@ const select = (alias: string, valueIndex: number) => ({
 const variable = (index: number) => ({
   kind: 'Variable' as const,
   index: index as VariableIndex,
+});
+
+type Argument = Extract<
+  ExecutionPlan[number],
+  { readonly args: unknown }
+>['args'][number];
+
+const argument = (name: string, value: Argument['value']): Argument => ({
+  name: name as ArgumentName,
+  value,
 });
 
 const selected = ({ data }: Input) => data!.getUnsafe();
@@ -388,12 +399,15 @@ describe('execute', () => {
           field: opaque('a', ({ parameters }) => parameters),
           selfKey: null,
           args: [
-            ['first', variable(1)],
-            ['second', variable(0)],
-            ['number', { kind: 'Literal', value: 3 }],
-            ['string', { kind: 'Literal', value: 'text' }],
-            ['object', { kind: 'Object', value: [['key', variable(0)]] }],
-            ['list', { kind: 'List', value: [variable(1)] }],
+            argument('first', variable(1)),
+            argument('second', variable(0)),
+            argument('number', { kind: 'Literal', value: 3 }),
+            argument('string', { kind: 'Literal', value: 'text' }),
+            argument('object', {
+              kind: 'Object',
+              value: [argument('key', variable(0))],
+            }),
+            argument('list', { kind: 'List', value: [variable(1)] }),
           ],
           data: null,
         },
@@ -417,8 +431,8 @@ describe('execute', () => {
         field: ({ parameters }: Input) => parameters,
         selfKey: null,
         args: [
-          ['cache', global],
-          ['list', { kind: 'List', value: [global] }],
+          argument('cache', global),
+          argument('list', { kind: 'List', value: [global] }),
         ],
         data: null,
       };
@@ -984,7 +998,7 @@ describe('execute', () => {
                 kind: 'ConstructOpaqueField',
                 field: ({ parameters }: Input) => parameters['language'],
                 selfKey: null,
-                args: [['language', variable(0)]],
+                args: [argument('language', variable(0))],
                 data: null,
               },
             ],
@@ -2107,7 +2121,7 @@ describe('execute', () => {
 
     const planOf = (
       field: (input: Input) => ItemCleanupPair<unknown>,
-      args: ReadonlyArray<readonly [string, ReturnType<typeof variable>]>,
+      args: ReadonlyArray<Argument>,
     ): (() => NestedPlan) => {
       const plan: NestedPlan = {
         steps: [
@@ -2325,10 +2339,7 @@ describe('execute', () => {
           kind: 'Loadable',
           plan: planOf(
             disposableOpaque('termsAfter', ({ parameters }) => parameters),
-            [
-              ['after', variable(1)],
-              ['first', variable(0)],
-            ],
+            [argument('after', variable(1)), argument('first', variable(0))],
           ),
           capturedVariables: [1 as VariableIndex],
           capturedValues: [],
@@ -2513,7 +2524,7 @@ describe('execute', () => {
               nextPage: selected(input)['nextPage'],
             }),
             selfKey: null,
-            args: [['page', variable(0)]],
+            args: [argument('page', variable(0))],
             data: [select('nextPage', 0)],
           },
         ],

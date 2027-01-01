@@ -94,6 +94,7 @@ pub(crate) enum RuntimeFunctionName {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
 pub(crate) enum RuntimeTypeName {
+    ArgumentName,
     CheckedConstructedField,
     ConstructedOnRecord,
     DisposableIdentityWithInput,

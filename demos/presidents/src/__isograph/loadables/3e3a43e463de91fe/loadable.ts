@@ -1,5 +1,6 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
+  ArgumentName,
   NestedPlan,
   ReadonlyCell,
   SelectionName,
@@ -45,13 +46,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: log,
       selfKey: null,
       args: [
-        [
-          'text',
-          {
+        {
+          name: 'text' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 'fn',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -60,42 +61,42 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__presidentsConnection__resolver,
       selfKey: null,
       args: [
-        [
-          'first',
-          {
+        {
+          name: 'first' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 0 as VariableIndex,
           },
-        ],
-        [
-          'after',
-          {
+        },
+        {
+          name: 'after' as ArgumentName,
+          value: {
             kind: 'Object',
             value: [
-              [
-                'kind',
-                {
+              {
+                name: 'kind' as ArgumentName,
+                value: {
                   kind: 'Literal',
                   value: 'Option.None',
                 },
-              ],
-              [
-                'value',
-                {
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
                   kind: 'Literal',
                   value: null,
                 },
-              ],
+              },
             ],
           },
-        ],
-        [
-          'cache',
-          {
+        },
+        {
+          name: 'cache' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'cache',
           },
-        ],
+        },
       ],
       data: null,
       nested: getRecordPlan1,
@@ -113,13 +114,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__TimelinePage__resolver,
       selfKey: null,
       args: [
-        [
-          'pageSize',
-          {
+        {
+          name: 'pageSize' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 0 as VariableIndex,
           },
-        ],
+        },
       ],
       data: [
         {
@@ -137,13 +138,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: log,
       selfKey: null,
       args: [
-        [
-          'text',
-          {
+        {
+          name: 'text' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 'the last step of fn',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -210,13 +211,13 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       field: log,
       selfKey: null,
       args: [
-        [
-          'text',
-          {
+        {
+          name: 'text' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 'fn',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -225,27 +226,27 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       field: Root__presidentsConnection__resolver,
       selfKey: null,
       args: [
-        [
-          'first',
-          {
+        {
+          name: 'first' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 0 as VariableIndex,
           },
-        ],
-        [
-          'after',
-          {
+        },
+        {
+          name: 'after' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 1 as VariableIndex,
           },
-        ],
-        [
-          'cache',
-          {
+        },
+        {
+          name: 'cache' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'cache',
           },
-        ],
+        },
       ],
       data: null,
       nested: getRecordPlan5,
@@ -255,13 +256,13 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       field: log,
       selfKey: null,
       args: [
-        [
-          'text',
-          {
+        {
+          name: 'text' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 'the last step of fn',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -669,13 +670,13 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
       field: PresidentId__fetch__resolver,
       selfKey: null,
       args: [
-        [
-          'cache',
-          {
+        {
+          name: 'cache' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'cache',
           },
-        ],
+        },
       ],
       data: null,
       nested: wholeRecord,
@@ -698,13 +699,13 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
       field: log,
       selfKey: null,
       args: [
-        [
-          'text',
-          {
+        {
+          name: 'text' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 'PresidentRef.fetch',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -787,13 +788,13 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
       field: President__facts__resolver,
       selfKey: 'id',
       args: [
-        [
-          'cache',
-          {
+        {
+          name: 'cache' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'cache',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -802,13 +803,13 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
       field: log,
       selfKey: null,
       args: [
-        [
-          'text',
-          {
+        {
+          name: 'text' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 'the last step of PresidentRef.fetch',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -884,13 +885,13 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
       field: log,
       selfKey: null,
       args: [
-        [
-          'text',
-          {
+        {
+          name: 'text' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 'PresidentRef.fetch',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -973,13 +974,13 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
       field: President__facts__resolver,
       selfKey: 'id',
       args: [
-        [
-          'cache',
-          {
+        {
+          name: 'cache' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'cache',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -988,13 +989,13 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
       field: log,
       selfKey: null,
       args: [
-        [
-          'text',
-          {
+        {
+          name: 'text' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 'the last step of PresidentRef.fetch',
           },
-        ],
+        },
       ],
       data: null,
     },

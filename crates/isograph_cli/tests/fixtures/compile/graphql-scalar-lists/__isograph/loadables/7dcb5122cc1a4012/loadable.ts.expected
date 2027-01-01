@@ -1,5 +1,10 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
+import type {
+  ArgumentName,
+  NestedPlan,
+  SelectionName,
+  ValueIndex,
+} from '@isograph/runtime';
 import { execute, readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
@@ -28,27 +33,27 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: request,
       selfKey: null,
       args: [
-        [
-          'variables',
-          {
+        {
+          name: 'variables' as ArgumentName,
+          value: {
             kind: 'List',
             value: [],
           },
-        ],
-        [
-          'graphqlFetch',
-          {
+        },
+        {
+          name: 'graphqlFetch' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlFetch',
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -57,13 +62,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__booleans__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -72,13 +77,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__floats__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -87,13 +92,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__ids__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -102,13 +107,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__itemsOrNull__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -117,13 +122,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__lists__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -132,13 +137,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__listsOrNull__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -147,13 +152,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__names__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -162,13 +167,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__noList__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -177,13 +182,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__noListOfItemsOrNull__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -192,13 +197,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__noNames__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -207,13 +212,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__someList__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -222,13 +227,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__someListOfItemsOrNull__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },

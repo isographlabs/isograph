@@ -100,9 +100,9 @@ export const request = sendRequest(
   kind: 'ConstructDisposableOpaqueField',
   field: request,
   args: [
-    ['variables', { kind: 'List', value: [{ kind: 'Variable', index: 0 }] }],
-    ['graphqlFetch', { kind: 'Global', name: 'graphqlFetch' }],
-    ['graphqlStore', { kind: 'Global', name: 'graphqlStore' }],
+    { name: 'variables', value: { kind: 'List', value: [{ kind: 'Variable', index: 0 }] } },
+    { name: 'graphqlFetch', value: { kind: 'Global', name: 'graphqlFetch' } },
+    { name: 'graphqlStore', value: { kind: 'Global', name: 'graphqlStore' } },
   ],
 }
 ```

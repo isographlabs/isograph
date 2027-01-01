@@ -1,5 +1,6 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
+  ArgumentName,
   NestedPlan,
   SelectionName,
   ValueIndex,
@@ -31,9 +32,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: request,
       selfKey: null,
       args: [
-        [
-          'variables',
-          {
+        {
+          name: 'variables' as ArgumentName,
+          value: {
             kind: 'List',
             value: [
               {
@@ -68,35 +69,35 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               {
                 kind: 'Object',
                 value: [
-                  [
-                    'kind',
-                    {
+                  {
+                    name: 'kind' as ArgumentName,
+                    value: {
                       kind: 'Literal',
                       value: 'Option.Some',
                     },
-                  ],
-                  [
-                    'value',
-                    {
+                  },
+                  {
+                    name: 'value' as ArgumentName,
+                    value: {
                       kind: 'Variable',
                       index: 0 as VariableIndex,
                     },
-                  ],
+                  },
                 ],
               },
               {
                 kind: 'Object',
                 value: [
-                  [
-                    'kind',
-                    {
+                  {
+                    name: 'kind' as ArgumentName,
+                    value: {
                       kind: 'Literal',
                       value: 'Option.Some',
                     },
-                  ],
-                  [
-                    'value',
-                    {
+                  },
+                  {
+                    name: 'value' as ArgumentName,
+                    value: {
                       kind: 'List',
                       value: [
                         {
@@ -106,25 +107,25 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                         {
                           kind: 'Object',
                           value: [
-                            [
-                              'kind',
-                              {
+                            {
+                              name: 'kind' as ArgumentName,
+                              value: {
                                 kind: 'Literal',
                                 value: 'Option.Some',
                               },
-                            ],
-                            [
-                              'value',
-                              {
+                            },
+                            {
+                              name: 'value' as ArgumentName,
+                              value: {
                                 kind: 'Variable',
                                 index: 1 as VariableIndex,
                               },
-                            ],
+                            },
                           ],
                         },
                       ],
                     },
-                  ],
+                  },
                 ],
               },
               {
@@ -153,21 +154,21 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               },
             ],
           },
-        ],
-        [
-          'graphqlFetch',
-          {
+        },
+        {
+          name: 'graphqlFetch' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlFetch',
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -176,20 +177,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__anId__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 0 as VariableIndex,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -198,20 +199,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__boolean__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 2 as VariableIndex,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -220,20 +221,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__float__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 1 as VariableIndex,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -242,20 +243,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__floatOrNull__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 3 as VariableIndex,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -264,9 +265,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__strings__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'List',
             value: [
               {
@@ -279,14 +280,14 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               },
             ],
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -295,35 +296,35 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__stringOrNull__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Object',
             value: [
-              [
-                'kind',
-                {
+              {
+                name: 'kind' as ArgumentName,
+                value: {
                   kind: 'Literal',
                   value: 'Option.Some',
                 },
-              ],
-              [
-                'value',
-                {
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
                   kind: 'Variable',
                   index: 0 as VariableIndex,
                 },
-              ],
+              },
             ],
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -332,21 +333,21 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__listOfIntsOrNull__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Object',
             value: [
-              [
-                'kind',
-                {
+              {
+                name: 'kind' as ArgumentName,
+                value: {
                   kind: 'Literal',
                   value: 'Option.Some',
                 },
-              ],
-              [
-                'value',
-                {
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
                   kind: 'List',
                   value: [
                     {
@@ -356,35 +357,35 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                     {
                       kind: 'Object',
                       value: [
-                        [
-                          'kind',
-                          {
+                        {
+                          name: 'kind' as ArgumentName,
+                          value: {
                             kind: 'Literal',
                             value: 'Option.Some',
                           },
-                        ],
-                        [
-                          'value',
-                          {
+                        },
+                        {
+                          name: 'value' as ArgumentName,
+                          value: {
                             kind: 'Variable',
                             index: 1 as VariableIndex,
                           },
-                        ],
+                        },
                       ],
                     },
                   ],
                 },
-              ],
+              },
             ],
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -393,20 +394,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__int__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 1 as VariableIndex,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -415,20 +416,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__intOrNull__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 3 as VariableIndex,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -437,20 +438,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__listOfIntsOrNull__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 6 as VariableIndex,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -459,20 +460,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__intOrNull__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 4 as VariableIndex,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -481,20 +482,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__string__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 0 as VariableIndex,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -503,20 +504,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__strings__resolver,
       selfKey: null,
       args: [
-        [
-          'value',
-          {
+        {
+          name: 'value' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 5 as VariableIndex,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -525,55 +526,55 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__Page__resolver,
       selfKey: null,
       args: [
-        [
-          'string',
-          {
+        {
+          name: 'string' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 0 as VariableIndex,
           },
-        ],
-        [
-          'number',
-          {
+        },
+        {
+          name: 'number' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 1 as VariableIndex,
           },
-        ],
-        [
-          'boolean',
-          {
+        },
+        {
+          name: 'boolean' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 2 as VariableIndex,
           },
-        ],
-        [
-          'someNumber',
-          {
+        },
+        {
+          name: 'someNumber' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 3 as VariableIndex,
           },
-        ],
-        [
-          'noNumber',
-          {
+        },
+        {
+          name: 'noNumber' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 4 as VariableIndex,
           },
-        ],
-        [
-          'strings',
-          {
+        },
+        {
+          name: 'strings' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 5 as VariableIndex,
           },
-        ],
-        [
-          'someList',
-          {
+        },
+        {
+          name: 'someList' as ArgumentName,
+          value: {
             kind: 'Variable',
             index: 6 as VariableIndex,
           },
-        ],
+        },
       ],
       data: [
         {

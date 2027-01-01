@@ -507,7 +507,7 @@ fn argument_entries(
     arguments
         .map(|(name, argument)| {
             argument_value_expression(argument.reference(), imports)
-                .map(|value| argument_entry(name.lookup(), value))
+                .and_then(|value| argument_entry(name.lookup(), value, imports))
         })
         .collect()
 }
@@ -540,7 +540,7 @@ fn argument_value_expression(
                 .iter()
                 .map(|(key, value)| {
                     argument_value_expression(value, imports)
-                        .map(|value| argument_entry(key.lookup(), value))
+                        .and_then(|value| argument_entry(key.lookup(), value, imports))
                 })
                 .collect::<Result<_, _>>()?;
             object_argument(entries)
@@ -557,7 +557,7 @@ fn argument_value_expression(
             match wrapper_form(wrapper.declared_payload) {
                 WrapperForm::BrandedPrimitive => payload.wrap_ok(),
                 WrapperForm::Object => {
-                    object_argument(argument_entry(WRAPPER_VALUE, payload).wrap_vec())
+                    object_argument(argument_entry(WRAPPER_VALUE, payload, imports)?.wrap_vec())
                 }
             }
         }
@@ -568,8 +568,12 @@ fn argument_value_expression(
                 None => literal_argument(Expression::Null)?,
             };
             object_argument(vec![
-                argument_entry(VARIANT_KIND, literal_argument(Expression::String(kind))?),
-                argument_entry(VARIANT_VALUE, value),
+                argument_entry(
+                    VARIANT_KIND,
+                    literal_argument(Expression::String(kind))?,
+                    imports,
+                )?,
+                argument_entry(VARIANT_VALUE, value, imports)?,
             ])
         }
     }
@@ -595,8 +599,23 @@ fn object_argument(entries: Vec<Expression>) -> Result<Expression, IdentifierErr
     tagged_argument("Object", "value", Expression::Array(entries))
 }
 
-fn argument_entry(key: &str, value: Expression) -> Expression {
-    Expression::Array(vec![Expression::String(key.to_owned()), value])
+fn argument_entry(
+    name: &str,
+    value: Expression,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    Expression::Object(vec![
+        property(
+            "name",
+            as_runtime_type(
+                Expression::String(name.to_owned()),
+                RuntimeTypeName::ArgumentName,
+                imports,
+            )?,
+        )?,
+        property("value", value)?,
+    ])
+    .wrap_ok()
 }
 
 fn property(name: &str, value: Expression) -> Result<ObjectProperty, NotIdentifierNameError> {
@@ -865,8 +884,9 @@ mod tests {
             payload: number("1"),
         };
         assert!(
-            printed(ArgumentValue::Wrapper(wrapper.boxed()).reference())
-                .contains(r#"{kind:"Object",value:[["value",{kind:"Literal",value:1}]]}"#)
+            printed(ArgumentValue::Wrapper(wrapper.boxed()).reference()).contains(
+                r#"{kind:"Object",value:[{name:"value"asArgumentName,value:{kind:"Literal",value:1}}]}"#
+            )
         );
     }
 
@@ -879,7 +899,7 @@ mod tests {
         };
         assert!(
             printed(ArgumentValue::Wrapper(wrapper.boxed()).reference()).contains(
-                r#"{kind:"Object",value:[["value",{kind:"Variable",index:0asVariableIndex}]]}"#
+                r#"{kind:"Object",value:[{name:"value"asArgumentName,value:{kind:"Variable",index:0asVariableIndex}}]}"#
             )
         );
     }
@@ -893,7 +913,7 @@ mod tests {
         };
         assert!(
             printed(ArgumentValue::Variant(none.boxed()).reference()).contains(
-                r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Option.None"}],["value",{kind:"Literal",value:null}]]}"#
+                r#"{kind:"Object",value:[{name:"kind"asArgumentName,value:{kind:"Literal",value:"Option.None"}},{name:"value"asArgumentName,value:{kind:"Literal",value:null}}]}"#
             )
         );
     }
@@ -905,7 +925,7 @@ mod tests {
             variant: "Some".intern().to(),
             payload: ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(0))).wrap_some(),
         };
-        assert!(printed(ArgumentValue::Variant(some.boxed()).reference()).contains(r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Option.Some"}],["value",{kind:"Variable",index:0asVariableIndex}]]}"#));
+        assert!(printed(ArgumentValue::Variant(some.boxed()).reference()).contains(r#"{kind:"Object",value:[{name:"kind"asArgumentName,value:{kind:"Literal",value:"Option.Some"}},{name:"value"asArgumentName,value:{kind:"Variable",index:0asVariableIndex}}]}"#));
     }
 
     #[test]

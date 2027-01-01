@@ -723,7 +723,7 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
     for expected in [
         "{kind:'Loadable',plan:getRecordPlan1,capturedVariables:[0asVariableIndex,],capturedValues:[],}",
         "(recordPlan1??={steps:[{kind:'ConstructOpaqueField',field:Root__termsAfter__resolver,",
-        "args:[['after',{kind:'Variable',index:1asVariableIndex,},],['count',{kind:'Variable',index:0asVariableIndex,},],]",
+        "args:[{name:'after'asArgumentName,value:{kind:'Variable',index:1asVariableIndex,},},{name:'count'asArgumentName,value:{kind:'Variable',index:0asVariableIndex,},},]",
     ] {
         position(plan.as_str(), expected);
     }
@@ -772,15 +772,15 @@ fn a_fn_captures_the_variables_inside_a_record_a_wrapper_and_a_variant() {
     assert!(
         plan.contains(
             "args:[\
-             ['range',{kind:'Object',value:[\
-             ['from',{kind:'Variable',index:0asVariableIndex,},],\
-             ['until',{kind:'Variable',index:3asVariableIndex,},],\
-             ],},],\
-             ['id',{kind:'Variable',index:1asVariableIndex,},],\
-             ['size',{kind:'Object',value:[\
-             ['kind',{kind:'Literal',value:'Size.Custom',},],\
-             ['value',{kind:'Variable',index:2asVariableIndex,},],\
-             ],},],\
+             {name:'range'asArgumentName,value:{kind:'Object',value:[\
+             {name:'from'asArgumentName,value:{kind:'Variable',index:0asVariableIndex,},},\
+             {name:'until'asArgumentName,value:{kind:'Variable',index:3asVariableIndex,},},\
+             ],},},\
+             {name:'id'asArgumentName,value:{kind:'Variable',index:1asVariableIndex,},},\
+             {name:'size'asArgumentName,value:{kind:'Object',value:[\
+             {name:'kind'asArgumentName,value:{kind:'Literal',value:'Size.Custom',},},\
+             {name:'value'asArgumentName,value:{kind:'Variable',index:2asVariableIndex,},},\
+             ],},},\
              ],"
         ),
         "{plan}"
@@ -1321,7 +1321,7 @@ fn a_step_prints_literal_list_and_variable_argument_values() {
         "fn(x: Number) => Page(x)",
     );
     for expected in [
-        "args:[['b',{kind:'Literal',value:true",
+        "args:[{name:'b'asArgumentName,value:{kind:'Literal',value:true",
         "{kind:'Literal',value:false",
         "{kind:'Literal',value:1",
         "{kind:'List',value:[{kind:'Variable',index:0",
@@ -1335,7 +1335,7 @@ fn a_step_prints_literal_list_and_variable_argument_values() {
 fn a_negative_integer_argument_is_printed_with_its_sign() {
     let plan = plan_of_page("value: Number", "field Root.Page { a(-7) }", "fn() => Page");
     assert!(
-        plan.contains("args:[['value',{kind:'Literal',value:-7"),
+        plan.contains("args:[{name:'value'asArgumentName,value:{kind:'Literal',value:-7"),
         "{plan}"
     );
 }
@@ -1354,7 +1354,7 @@ fn two_spellings_of_one_number_are_one_argument() {
 fn negative_zero_is_printed_as_negative_zero() {
     let plan = plan_of_page("value: Number", "field Root.Page { a(-0) }", "fn() => Page");
     assert!(
-        plan.contains("args:[['value',{kind:'Literal',value:-0"),
+        plan.contains("args:[{name:'value'asArgumentName,value:{kind:'Literal',value:-0"),
         "{plan}"
     );
 }
@@ -1406,20 +1406,20 @@ fn the_argument_for_a_global_names_a_property_of_the_globals() {
     let global = |name: &str| format!("{{kind:'Global',name:'{name}',}}");
     for expected in [
         format!(
-            "args:[['cache',{},],['id',{{kind:'Literal',value:1,}},],]",
+            "args:[{{name:'cache'asArgumentName,value:{},}},{{name:'id'asArgumentName,value:{{kind:'Literal',value:1,}},}},]",
             global("cache")
         ),
         format!(
-            "args:[['texts',{{kind:'List',value:[{},],}},],]",
+            "args:[{{name:'texts'asArgumentName,value:{{kind:'List',value:[{},],}},}},]",
             global("name")
         ),
         "capturedVariables:[],".to_owned(),
         format!(
-            "args:[['cache',{},],['id',{{kind:'Variable',index:0asVariableIndex,}},],]",
+            "args:[{{name:'cache'asArgumentName,value:{},}},{{name:'id'asArgumentName,value:{{kind:'Variable',index:0asVariableIndex,}},}},]",
             global("cache")
         ),
         format!(
-            "args:[['texts',{{kind:'List',value:[{},{},],}},],]",
+            "args:[{{name:'texts'asArgumentName,value:{{kind:'List',value:[{},{},],}},}},]",
             global("own"),
             global("name")
         ),
@@ -2297,7 +2297,7 @@ fn the_function_of_a_field_of_a_plugin_receives_its_arguments_and_its_globals() 
     let plan = plan_of_loadable(artifacts.as_slice(), literal);
     position(
         without_whitespace(plan).as_str(),
-        "args:[['size',{kind:'Literal',value:1,},],['theme',{kind:'Global',name:'theme',},],],",
+        "args:[{name:'size'asArgumentName,value:{kind:'Literal',value:1,},},{name:'theme'asArgumentName,value:{kind:'Global',name:'theme',},},],",
     );
 }
 

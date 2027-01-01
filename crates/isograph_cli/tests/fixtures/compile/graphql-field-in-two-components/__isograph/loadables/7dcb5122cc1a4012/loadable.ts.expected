@@ -1,5 +1,10 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
+import type {
+  ArgumentName,
+  NestedPlan,
+  SelectionName,
+  ValueIndex,
+} from '@isograph/runtime';
 import { execute, readFields } from '@isograph/runtime';
 import {
   PetCard as Pet__PetCard__resolver,
@@ -28,28 +33,28 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: request,
       selfKey: null,
       args: [
-        [
-          'variables',
-          {
+        {
+          name: 'variables' as ArgumentName,
+          value: {
             kind: 'List',
             value: [
               {
                 kind: 'Object',
                 value: [
-                  [
-                    'kind',
-                    {
+                  {
+                    name: 'kind' as ArgumentName,
+                    value: {
                       kind: 'Literal',
                       value: 'Option.Some',
                     },
-                  ],
-                  [
-                    'value',
-                    {
+                  },
+                  {
+                    name: 'value' as ArgumentName,
+                    value: {
                       kind: 'Literal',
                       value: 1,
                     },
-                  ],
+                  },
                 ],
               },
               {
@@ -67,20 +72,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               {
                 kind: 'Object',
                 value: [
-                  [
-                    'kind',
-                    {
+                  {
+                    name: 'kind' as ArgumentName,
+                    value: {
                       kind: 'Literal',
                       value: 'Option.None',
                     },
-                  ],
-                  [
-                    'value',
-                    {
+                  },
+                  {
+                    name: 'value' as ArgumentName,
+                    value: {
                       kind: 'Literal',
                       value: null,
                     },
-                  ],
+                  },
                 ],
               },
               {
@@ -89,21 +94,21 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               },
             ],
           },
-        ],
-        [
-          'graphqlFetch',
-          {
+        },
+        {
+          name: 'graphqlFetch' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlFetch',
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -112,13 +117,13 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: Root__pet__resolver,
       selfKey: null,
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
       nested: getRecordPlan1,
@@ -153,42 +158,42 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       field: Pet__checkIns__resolver,
       selfKey: 'id',
       args: [
-        [
-          'limit',
-          {
+        {
+          name: 'limit' as ArgumentName,
+          value: {
             kind: 'Object',
             value: [
-              [
-                'kind',
-                {
+              {
+                name: 'kind' as ArgumentName,
+                value: {
                   kind: 'Literal',
                   value: 'Option.Some',
                 },
-              ],
-              [
-                'value',
-                {
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
                   kind: 'Literal',
                   value: 1,
                 },
-              ],
+              },
             ],
           },
-        ],
-        [
-          'skip',
-          {
+        },
+        {
+          name: 'skip' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 0,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
       nested: getRecordPlan2,
@@ -198,13 +203,13 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       field: Pet__name__resolver,
       selfKey: 'id',
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -213,20 +218,20 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       field: Pet__nickname__resolver,
       selfKey: 'id',
       args: [
-        [
-          'short',
-          {
+        {
+          name: 'short' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: true,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -255,20 +260,20 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       field: Pet__nickname__resolver,
       selfKey: 'id',
       args: [
-        [
-          'short',
-          {
+        {
+          name: 'short' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: false,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -277,42 +282,42 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       field: Pet__checkIns__resolver,
       selfKey: 'id',
       args: [
-        [
-          'limit',
-          {
+        {
+          name: 'limit' as ArgumentName,
+          value: {
             kind: 'Object',
             value: [
-              [
-                'kind',
-                {
+              {
+                name: 'kind' as ArgumentName,
+                value: {
                   kind: 'Literal',
                   value: 'Option.None',
                 },
-              ],
-              [
-                'value',
-                {
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
                   kind: 'Literal',
                   value: null,
                 },
-              ],
+              },
             ],
           },
-        ],
-        [
-          'skip',
-          {
+        },
+        {
+          name: 'skip' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 1,
           },
-        ],
-        [
-          'graphqlStore',
-          {
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
       nested: getRecordPlan3,
@@ -363,13 +368,13 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       field: CheckIn__day__resolver,
       selfKey: 'id',
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -378,13 +383,13 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       field: CheckIn__location__resolver,
       selfKey: 'id',
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },
@@ -412,13 +417,13 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       field: CheckIn__location__resolver,
       selfKey: 'id',
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },

@@ -417,13 +417,13 @@ The added step is in the plan of the entrypoint, after the step that constructs 
       field: logRead,
       selfKey: null,
       args: [
-        [
-          'environment',
-          {
+        {
+          name: 'environment' as ArgumentName,
+          value: {
             kind: 'Literal',
             value: 'production',
           },
-        ],
+        },
       ],
       data: null,
     },

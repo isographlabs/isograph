@@ -1,5 +1,10 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
+import type {
+  ArgumentName,
+  NestedPlan,
+  SelectionName,
+  ValueIndex,
+} from '@isograph/runtime';
 import { execute, readFields } from '@isograph/runtime';
 import {
   Page as Root__Page__resolver,
@@ -50,13 +55,13 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       field: Pet__name__resolver,
       selfKey: 'id',
       args: [
-        [
-          'graphqlStore',
-          {
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
             kind: 'Global',
             name: 'graphqlStore',
           },
-        ],
+        },
       ],
       data: null,
     },

@@ -1,5 +1,6 @@
 export {
   applyDirectly,
+  type ArgumentName,
   type ConstructedField,
   execute,
   type NestedPlan,
