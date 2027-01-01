@@ -310,7 +310,7 @@ async* try* required(*nonNull) => { … }         // Async<Result<Option<{ … }
 
 ### The two places of a block
 
-A block stands after an alias inside a selection set. The alias is required. The value of the block is at that alias, and its selections are on the current record.
+A block stands after an alias inside a selection set. The alias is required there, because the value of the block needs a key in the object of the enclosing selection set. The value of the block is at that alias, and its selections are on the current record.
 
 ```ts
 export const PetPage = iso(`
@@ -330,7 +330,7 @@ data: ReadonlyCell<{
 }>;
 ```
 
-A block also stands directly on a field. The keywords come after the parameters and the `to` of the declaration, and before the braces. The value of the block is the object in `data`.
+A block also stands directly on a field. The keywords come after the parameters and the `to` of the declaration, and before the braces. No alias is written there, because the block is the whole selection set of the field. The value of the block is the object in `data`.
 
 ```text
 field Pet.PetCard async* try* { … }
