@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { type EncounteredIds, type ScalarParentRecordKey } from '../core/cache';
+import {
+  subscribeToAnyChangesToRecord,
+  type EncounteredIds,
+  type ScalarParentRecordKey,
+} from '../core/cache';
 import {
   createIsographStore,
   type DataId,
@@ -137,6 +141,18 @@ describe('optimisticLayer', () => {
           expect.anything(),
           NO_CHANGES,
         );
+      });
+
+      test('notifies the record subscriber when a response omits an optimistic field', () => {
+        const revert = addOptimisticStoreLayer(environment, () => 1);
+        const name = 'name' as ScalarParentRecordKey;
+        getOrInsertRecord(environment.store.data, ROOT)[name] = 'Makayla';
+        const callback = vi.fn();
+        subscribeToAnyChangesToRecord(environment, ROOT, callback);
+
+        revert(1);
+
+        expect(callback).toHaveBeenCalledTimes(1);
       });
 
       test('calls subscriptions if nodes update different fields', () => {

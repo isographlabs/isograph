@@ -559,6 +559,13 @@ function compareData(
         }
       }
 
+      for (const recordKey of Object.keys(oldRecord ?? {})) {
+        if (!Object.hasOwn(newRecord, recordKey)) {
+          insertEmptySetIfMissing(encounteredIds, typeName).add(id);
+          continue outer;
+        }
+      }
+
       encounteredIds.get(typeName)?.delete(id);
     }
   }
