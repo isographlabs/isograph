@@ -12,11 +12,12 @@ This PR adds three forms to the iso syntax. The compiler produces the same reade
 - An enum that introduces a name stands in front of a selection set, as in `Cell(*live) { … }`.
 - An entry stands before a field. It is an introduced name, as in `*live name`, or `*_`.
 
-A block is a selection set with one or more enums in front of it. It stands after the `=>` of a field declaration and after an alias in a selection set. The parser does not resolve the identifier of an enum, so `Foo* { name }` parses, and this file calls the identifier an enum whatever it is, as the types do. Every check that resolves a name or reads a type is in [pr-entry-validation.md](./pr-entry-validation.md). [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) is the design, with [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) for `Cell` and [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) for `*_`. A literal without `*` parses, validates and compiles as before. A `*` is an unsupported character today, so a literal with one gets another error or becomes valid.
+A block is a selection set with one or more enums in front of it. It stands in three places: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias in a selection set. The parser does not resolve the identifier of an enum, so `Foo* { name }` parses, and this file calls the identifier an enum whatever it is, as the types do. Every check that resolves a name or reads a type is in [pr-entry-validation.md](./pr-entry-validation.md). [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) is the design, with [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) for `Cell` and [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) for `*_`. A literal without `*` parses, validates and compiles as before. A `*` is an unsupported character today, so a literal with one gets another error or becomes valid.
 
 ```text
 declaration = "field" … [ "=>" { enum } selection-set ]
 item = selection-set | block | fn | when | field
+fn = "fn" [ type-parameters ] parameters "=>" item
 block = enum { enum } selection-set
 enum = identifier "*" | identifier "(" "*" identifier ")"
 field = [ "match" ] { entry } identifier [ type-arguments ] [ arguments ] [ directives ] [ selection-set | arms ]
@@ -24,6 +25,7 @@ entry = "*" identifier
 ```
 
 - An item is a block if its first token is an identifier and the next one is `*`, or a parenthesis whose first token is `*`. The parser reads each further enum by the same rule, and then the braces. The same tokens after the `=>` of a field declaration are the enums of the block of the field. The lexer drops spaces, so `Async *` is `Async*`.
+- What follows the `=>` of a `fn` is an item, so a block stands there with no code of its own. `parse_fn` calls `parse_selection_item` for a top-level `fn` and for a nested `fn` ([parse_iso_literal.rs](../../../crates/isograph_parser/src/parse_iso_literal.rs#L550-L551)). `loadFacts: fn() => Async* { name }` and the literal `fn() => Async* { name }` parse, and the block is stored as a `SelectionItem::Block`, as after an alias.
 - `match` before a `*` is the keyword, as in `match *await chart { … }`, and the parser never reads it as a starred enum. `when` keeps its rule of today.
 - The lexer reads `_` as an identifier, so the grammar has no rule for `*_`. The parser stores it as `LayerEntry::Stays`.
 - The parser reads every group of brackets as a list of chunks, and the validation checks the length where exactly one item is required, as for `WrappedType` ([types.rs](../../../crates/isograph_parser/src/types.rs#L48-L53), [declaration.rs](../../../crates/isograph_compiler/src/declaration.rs#L331-L348)). The parentheses of an enum are read in the same way, so `Async(*await, *now)` parses, and PR 2 reports it.
@@ -218,7 +220,7 @@ export const RevealFunFact = iso(`
 ```
 
 - In `*catch *await nicknames`, `*await` is nearest to the field and is for the `Async`, and `*catch` is for the `Result`. Nothing is written for the `Option` of `favoritePhrase`.
-- `RevealFunFact` is the only declaration of `demos/presidents` that can get the syntax without a change of its component, and its block stands after the `=>` of a `fn`, which the first question of "Decisions needed before the build" decides. Every other selection of a field with layers in that demo has a `match` for each layer, or passes the cell on as the value of its own field (`PresidentRef.fetch` and `TermRef.fetch`). `FunFact` and `Birthplace` show a `Loading…` of their own today, and PR 5 of track B gives them one `Pending` for both.
+- `RevealFunFact` is the only declaration of `demos/presidents` that can get the syntax without a change of its component, and its block stands after the `=>` of a nested `fn`. Every other selection of a field with layers in that demo has a `match` for each layer, or passes the cell on as the value of its own field (`PresidentRef.fetch` and `TermRef.fetch`). `FunFact` and `Birthplace` show a `Loading…` of their own today, and PR 5 of track B gives them one `Pending` for both.
 - The fields of the three declarations have no `Cell` yet. PR 5 of track B gives the declared types their `Cell` and puts `Cell*` in front of the enums of each of these declarations.
 - No declaration of a demo has a use for a block after an alias or for `*_`. The fixtures of change 12 have both.
 
@@ -250,9 +252,7 @@ The owner approves it, because it grows the iso syntax. A subagent that did not 
 
 ### The owner decides
 
-- Can a block stand after the `=>` of a `fn`, as in `loadFacts: fn() => Async* { name }`? This question blocks the PR.
-  - It can. This file is written with this option. It needs no code, because `parse_fn` calls `parse_selection_item` ([parse_iso_literal.rs](../../../crates/isograph_parser/src/parse_iso_literal.rs#L550-L551)), and the block is stored as in the other two places. `RevealFunFact` gets its block in change 11. What a call of such a `fn` returns has to be decided before PR 5 of track B.
-  - It is an error. Then `parse_fn` reads its selection without the call of `consume_block_enums` of change 5. The `*` gets the error of an unexpected token there, or a message that the owner gives, which `parse_fn` reports at the first enum. Change 12 gets one literal more. Change 11 loses `RevealFunFact`, because a block after an alias inside the braces of `loadFacts` adds a key to the value of a call and changes the component. Only `demos/pets` then has the syntax, and `demos/presidents` gets its blocks in PR 5 of track B.
+No decision of the owner blocks this PR.
 
 ### Built as written
 
