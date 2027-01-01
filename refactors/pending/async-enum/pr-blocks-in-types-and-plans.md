@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from the commits of [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md) and [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md), which are not built either. The types and signatures in this file are those of commit 3fd46ee660 on `i2`.
+This PR is not built, and nothing in this file has run. It starts from the commits of [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md), [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md) and [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md), which are not built either. The types and signatures in this file are those of commit 3fd46ee660 on `i2`.
 
 From this PR on, the types in front of a selection set and the entries before its fields change the type and the value that a reader gets. Before it, the compiler validates them and generates what it generates without them. This is `PetDetails` of `demos/pets`, whose literal does not change.
 
@@ -305,7 +305,7 @@ No literal of a demo stops compiling. With this PR alone, the function of every 
 
 - [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), which is on `i2`, for `EnclosingType`, `EntityLayer` and `entry_layers`.
 - [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) and [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md), which are on `i2`. After them, the value at a field whose type starts with `Cell` is a `ReadonlyCell`, also when the field has braces, and each value of the cell holds what the plan of the braces built.
-- [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md) and [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md). After them, braces and a `match` after a field are on its type without the layers that a type in front removes, so a `match` has no arm for a layer that this PR removes, and the value at the field still has each removed layer. The tree and `layered_type` follow the reader that the first of them builds for such a field. `Scope.enclosing_types` and `types_of_block` are from the first of them, too.
+- [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md) and [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md). After them, braces and a `match` after a field are on its type without the layers that a type in front removes, so a `match` has no arm for a layer that this PR removes, and the value at the field still has each removed layer. The tree and `layered_type` follow the reader that the first of them builds for such a field. `Scope.enclosing_types` and `types_of_block` are from the first of them, too.
 - [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md), for `removeLayers` and the `Block` that `block_expression` writes.
 
 ## Approval

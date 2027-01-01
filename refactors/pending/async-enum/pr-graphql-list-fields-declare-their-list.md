@@ -132,7 +132,7 @@ The API for plugins and the execution plan do not grow, and `@isograph/runtime` 
 ### From the literal to the value
 
 1. `signature` returns `Cell<Async<Result<Array<Pet>>>>` for `pets: [Pet!]!`, and `field` writes the file `after` above.
-2. For `pets { id, name }` below `Cell* Async* Result*`, `target_at_selection` of [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md) takes off the three layers. The braces are on `Array<Pet>`, so they are on each `Pet`.
+2. For `pets { id, name }` below `Cell* Async* Result*`, `target_at_selection` of [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md) takes off the three layers. The braces are on `Array<Pet>`, so they are on each `Pet`.
 3. The plan has the steps that a field with one object has, and `constructOnItems` around the step of `Ok`.
 
    ```ts
@@ -157,7 +157,7 @@ Validation, hover, the generated types and `removeLayers` read the declared type
 ## Changes
 
 1. In [lib.rs](../../../crates/graphql_plugin/src/lib.rs), `signature`, `iso_type` and `non_null_iso_type` change as above. `field` always writes `readField`. `STORE_FILES` loses `readLinks` and `constructLatest`, and both files go.
-2. 18 compile cases have braces after `pets`, `noPets`, `friends(…)` or `checkIns(…)`. Each such selection gets a `match`, and the selection set around it gets `Cell*` if it has none. A nested `fn` with such a selection after its `=>` gets a block, as `loadMoreTerms` does in [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md).
+2. 18 compile cases have braces after `pets`, `noPets`, `friends(…)` or `checkIns(…)`. Each such selection gets a `match`, and the selection set around it gets `Cell*` if it has none. A nested `fn` with such a selection after its `=>` gets a block, as `loadMoreTerms` does in [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md).
 
    ```text
    before: pets { id, name }

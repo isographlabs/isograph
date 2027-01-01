@@ -37,7 +37,7 @@ The reader that `readMatch` returns gets `{ values, record }`. It finds the arm 
 
 ## Why
 
-In [pr-braces-are-on-the-type-without-removed-layers.md](../../pending/async-enum/pr-braces-are-on-the-type-without-removed-layers.md), the arm of `Async.Pending` reads the payload of the variant, which is `null`. The reader of today finds no arm for that record.
+In [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), the arm of `Async.Pending` reads the payload of the variant, which is `null`. The reader of today finds no arm for that record.
 
 ## Changes
 

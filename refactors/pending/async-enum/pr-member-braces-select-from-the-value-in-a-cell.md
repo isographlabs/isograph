@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from the commits of [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md) and [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), which are not built either.
+This PR is not built, and nothing in this file has run. It starts from the commits of [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md) and [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md), which are not built either.
 
 ```text
 // struct Kennel { favorite: Cell<Pet> }
@@ -28,7 +28,7 @@ A member is a field, so it gets what a field with a function has after the two P
    Valid. `data.sillyPet.mood` is a ReadonlyCell<{ Hungry: { wants: string } | null }>.
    ```
 
-2. Without a `Cell` in front that removes each of those layers, they are the error of [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md).
+2. Without a `Cell` in front that removes each of those layers, they are the error of [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md).
 
    ```text
    => { sillyPet { mood { when Hungry { wants } } } }
@@ -42,7 +42,7 @@ A member whose outermost type is `Array<X>` keeps what it has today, and so does
 ### The changes of the compiler
 
 - `field_target` ([selectable_definition.rs](../../../crates/isograph_compiler/src/selectable_definition.rs)) returns `inside_cells()` of the declared type for `SelectableFunction::SelectMember` too, in the arm that PR 2521 added for a field with a function. `selected_target` does not change.
-- `selections_inside_cell_errors` of [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md) goes on for `SelectableFunction::SelectMember` too.
+- `selections_inside_cell_errors` of [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md) goes on for `SelectableFunction::SelectMember` too.
 - `function_expression` ([generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs)) writes `constructOnCellValue(…)` of [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md) around `selectMember('mood')`, once for each `Cell` layer at the outside of the type of the member.
 
   ```ts
@@ -97,7 +97,7 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 ## Depends on
 
 - [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md), for `constructOnCellValue`.
-- [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), for the check.
+- [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md), for the check.
 
 ## Approval
 

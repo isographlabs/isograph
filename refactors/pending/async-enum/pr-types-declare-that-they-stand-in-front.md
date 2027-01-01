@@ -38,7 +38,7 @@ The first argument of `@unwrap` is the ok variant, and the second one is the def
 1. An enum with `@unwrap` can stand in front of a selection set, starred and with a name. An enum without it cannot, and `Cell` can, as on `i2`.
 2. If every layer that the type removes is the ok variant, the layer around the selection set is the ok variant around its object. Otherwise that layer is the default variant, so one `Expired` gives `Denied`. The type of the selection set stays `Access<{ … }>`.
 3. No reader of `Async`, `Result` or `Option` gets another type or value, because the default variant of each is its only other variant and has no payload.
-4. Nothing else changes for an enum, with or without `@unwrap`. An enum with one type argument is a layer as on `i2`, so the type in front `Async*` still removes an `Async` layer inside it, an entry and `*_` still count it as a layer, and braces, `match` and `when` work on it as today.
+4. Nothing else changes for an enum, with or without `@unwrap`. An enum is a layer as on `i2`, if each payload that contains its type parameter is the type parameter itself, so the type in front `Async*` still removes an `Async` layer inside it, an entry and `*_` still count it as a layer, and braces, `match` and `when` work on it as today.
 
 ### The rules for a declaration
 
@@ -226,7 +226,7 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 - [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) and [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), which are on `i2`, for `InFrontOfSelectionSet`, its memo and `check_types_in_front`.
 - [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md), which is on `i2`, for `removeLayers.ts` and its tests.
 - The two files of the first paragraph, for `LayerType` and `block_expression`, and for the `MountRushmorePage` that the demo change starts from.
-- [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), for the braces of `mood` under `SillyMood*`.
+- [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md), for the braces of `mood` under `SillyMood*`.
 
 ## Approval
 
