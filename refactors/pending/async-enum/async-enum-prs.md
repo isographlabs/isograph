@@ -34,12 +34,30 @@ A field with the type `Async<Result<X>>` has one record at a time, which is an e
 
 [graphql-fields-as-async-result.md](./graphql-fields-as-async-result.md) has the example.
 
+## A list inside an enum
+
+A `match` on a field with the type `Async<Result<Array<Pet>>>` gives the list, and the selection set of the arm is on each item:
+
+```iso
+match pets {
+  Pending => {}
+  Ready => match {
+    Err => {}
+    Ok => { id, PetCard }
+  }
+}
+```
+
+- The syntax does not change. A member of a struct with the type `Array<X>` has its selection set on each `X` already ([selectable_definition.rs](../../../crates/isograph_compiler/src/selectable_definition.rs#L675-L678)).
+- The runtime gets a function `selectListVariant` next to `selectVariant`, as `selectListMember` is next to `selectMember` ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L217-L247)). The compiler uses it for a variant whose payload is a list, and the reader gets a `ReadonlyArray` in that arm.
+- These PRs do not build it. The demos select no items of a list inside an enum. A field of the GraphQL plugin with a list of objects keeps the object as its target and its selection set on each object.
+
 ## The PRs
 
 1. [field-declaration-arrow.md](./field-declaration-arrow.md) puts `=>` between the head of a field declaration and its selection set. It depends on no other PR. It changes the iso syntax, so the owner approves it.
 2. [async-built-in-enum.md](../../past/async-enum/async-built-in-enum.md) declares `Async<T>`. It is built.
 3. [result-with-one-type-parameter.md](../../past/async-enum/result-with-one-type-parameter.md) changes `Result<T, E>` to `Result<T>`. It is built.
-4. [graphql-fields-as-async-result.md](./graphql-fields-as-async-result.md) changes the GraphQL plugin and the pets demo. It depends on 1, 2 and 3 and on the decision about lists below. The owner approves it.
+4. [graphql-fields-as-async-result.md](./graphql-fields-as-async-result.md) changes the GraphQL plugin and the pets demo. It depends on 1, 2 and 3. The owner approves it.
 5. [presidents-fields-as-async-result.md](./presidents-fields-as-async-result.md) changes the fields of the presidents demo that point to a president or a term. It depends on 1, 2 and 3. It changes only a demo, so it lands without approval.
 6. [pagination-hooks-on-async-result.md](./pagination-hooks-on-async-result.md) changes the pagination hooks of `@isograph/react` and the timeline page. It depends on 1 and 5. The hooks are a core library, so the owner approves every change.
 7. [presidents-requests-as-async-result.md](./presidents-requests-as-async-result.md) changes `funFact`, `birthplace` and `facts`. It depends on 1 and 5. It changes only a demo, so it lands without approval.
@@ -53,7 +71,4 @@ Each PR also updates the guide pages that show the code it changes. The doc of P
 
 ## Not decided
 
-- A selection set cannot reach the items of a list inside an enum. A key of a struct with the type `Array<X>` has its selection set on `X` ([selectable_definition.rs](../../../crates/isograph_compiler/src/selectable_definition.rs#L675-L678)). The payload `Array<Pet>` of an arm, and a field with `to Array<Pet>`, have it on the list itself. `Person.pets`, `Pet.potentialBestFriends` and `Root.presidents` therefore cannot be written with the types of these PRs. There are two options.
-  - A field on every list gives each item as a record, such as `field<T> Array<T>.items to T`, and the arm is `Ok => { items { id, PetCard } }`. The language does not change. A plugin or the compiler has to declare the field, and the request of the GraphQL plugin has to follow it to the fields of `Pet` ([request.rs](../../../crates/graphql_plugin/src/request.rs#L262-L272)).
-  - A selection set on `Array<X>` is on each `X`, also for a payload and for a `to`. The arm is `Ok => { id, PetCard }`. The language and the execution plan grow: the plan gets a step that runs a plan on each item of a record that is a list.
 - `PromiseWrapper.ts` stays in `@isograph/runtime` after these PRs. The response cache of the presidents demo still returns a `PromiseWrapper`, and that cache is no field. It is not decided whether the file leaves the runtime.
