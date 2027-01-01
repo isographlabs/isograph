@@ -11,6 +11,11 @@ export type Cell<T> = ReadonlyCell<T> & {
   readonly set: (next: T) => void;
 };
 
+declare const cellChangeBrand: unique symbol;
+
+/** A promise that resolves at the next `set` of the cell that made it. */
+export type CellChange = { readonly [cellChangeBrand]: true };
+
 export function createCell<T>(initial: T): Cell<T> {
   let current = initial;
   const listeners = new Set<(value: T) => void>();
@@ -29,6 +34,38 @@ export function createCell<T>(initial: T): Cell<T> {
       return [current, () => listeners.delete(onChange)];
     },
   };
+}
+
+export function createCellWithPromise<T>(
+  initial: (changed: CellChange) => T,
+): ReadonlyCell<T> & {
+  readonly set: (next: (changed: CellChange) => T) => void;
+} {
+  const first = withPromise(initial);
+  let { resolve } = first;
+  const { getUnsafe, set, subscribe } = createCell(first.value);
+  return {
+    getUnsafe,
+    subscribe,
+    set: (next) => {
+      const { value, resolve: resolveNext } = withPromise(next);
+      const resolvePrevious = resolve;
+      resolve = resolveNext;
+      set(value);
+      resolvePrevious();
+    },
+  };
+}
+
+function withPromise<T>(makeValue: (changed: CellChange) => T): {
+  readonly value: T;
+  readonly resolve: () => void;
+} {
+  let resolve!: () => void;
+  const promise = new Promise<void>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { value: makeValue(promise as unknown as CellChange), resolve };
 }
 
 /**

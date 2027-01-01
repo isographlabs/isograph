@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { collectCells, flatMapCell } from '../src/cell';
-import { createCell, mapCell } from '../src/index';
+import { createCell, createCellWithPromise, mapCell } from '../src/index';
 
 test('a subscriber of a cell receives the next value', () => {
   const cell = createCell(1);
@@ -21,6 +21,21 @@ test('each listener gets the current value last if a listener calls set', () => 
   cell.subscribe(onChange);
   cell.set(2);
   expect(onChange).toHaveBeenLastCalledWith(3);
+});
+
+test('the promise of each value of a cell resolves at the next set', async () => {
+  const cell = createCellWithPromise((changed) => changed);
+  const first = vi.fn();
+  const second = vi.fn();
+  Promise.resolve(cell.getUnsafe()).then(first);
+  await Promise.resolve();
+  expect(first).not.toHaveBeenCalled();
+
+  cell.set((changed) => changed);
+  Promise.resolve(cell.getUnsafe()).then(second);
+  await Promise.resolve();
+  expect(first).toHaveBeenCalledOnce();
+  expect(second).not.toHaveBeenCalled();
 });
 
 test('a subscriber of a mapped cell receives the mapped next value', () => {

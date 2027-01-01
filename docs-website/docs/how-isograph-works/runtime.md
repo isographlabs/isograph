@@ -38,7 +38,7 @@ If a cleanup throws, the cleanups that would run after it do not run.
 
 ## Packages
 
-- `@isograph/runtime` has `applyDirectly`, `brand`, `createCell`, `createLocalStorage`, `mapCell`, the functions for `PromiseWrapper` and the types of cells. It does not depend on React.
+- `@isograph/runtime` has `applyDirectly`, `brand`, `createCell`, `createCellWithPromise`, `createLocalStorage`, `mapCell`, the functions for `PromiseWrapper` and the types of cells. It does not depend on React.
 - `@isograph/react` has `useCell`, `useConnectionSpecPagination`, `useSkipLimitPagination` and `useOneRequestInFlight`.
 - `@isograph/disposable-types` has `ItemCleanupPair` and `joinCleanups`.
 - `@isograph/react-disposable-state` has the hooks that keep a value with a cleanup in React state.
