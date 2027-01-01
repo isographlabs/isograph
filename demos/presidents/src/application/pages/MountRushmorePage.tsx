@@ -1,4 +1,7 @@
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
+import type { Root__MountRushmorePage__param } from '../../__isograph/entities/Root/fields/MountRushmorePage/param_type';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
@@ -25,19 +28,6 @@ export const MountRushmorePage = iso(`
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
     const { washington, jefferson, roosevelt, lincoln } = useCell(data);
     const faces = [washington, jefferson, roosevelt, lincoln];
-    const face = (term: (typeof faces)[number]) => {
-      if (term.kind === 'Result.Err') {
-        return <span className="face-pending">The term did not load.</span>;
-      }
-      if (term.value.kind === 'Async.Pending') {
-        return <span className="face-pending">Loading…</span>;
-      }
-      if (term.value.value.kind === 'Option.None') {
-        return <span className="face-pending">No such president.</span>;
-      }
-      const { Card } = term.value.value.value;
-      return <Card onSelect={onSelect} />;
-    };
     return (
       <main className="mountain-page">
         <h2 className="headline">Mount Rushmore</h2>
@@ -50,7 +40,11 @@ export const MountRushmorePage = iso(`
           <ol className="faces">
             {faces.map((term, index) => (
               <li key={index} className="face">
-                {face(term)}
+                <Suspense
+                  fallback={<span className="face-pending">Loading…</span>}
+                >
+                  <Face term={term} onSelect={onSelect} />
+                </Suspense>
               </li>
             ))}
           </ol>
@@ -59,6 +53,23 @@ export const MountRushmorePage = iso(`
     );
   };
 });
+
+type Faces = ReturnType<Root__MountRushmorePage__param['data']['getUnsafe']>;
+
+function Face({
+  term,
+  onSelect,
+}: SelectProps & { readonly term: Faces[keyof Faces] }) {
+  if (term.kind === 'Result.Err') {
+    return <span className="face-pending">The term did not load.</span>;
+  }
+  const loadedTerm = readAsync(term.value);
+  if (loadedTerm.kind === 'Option.None') {
+    return <span className="face-pending">No such president.</span>;
+  }
+  const { Card } = loadedTerm.value;
+  return <Card onSelect={onSelect} />;
+}
 
 function Mountain() {
   return (

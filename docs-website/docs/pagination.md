@@ -119,6 +119,8 @@ import {
   useConnectionSpecPagination,
   type UsePaginationReturnValue,
 } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
 import type { Root__PetFeed__param } from '../__isograph/entities/Root/fields/PetFeed/param_type';
 import { iso } from '../__isograph/iso';
 
@@ -176,15 +178,20 @@ export const PetFeed = iso(`
     );
   }
 
-  return function PetFeedComponent() {
+  function FirstPage() {
     const page = useCell(data);
     if (page.kind === 'Result.Err') {
       return <p>The pets did not load.</p>;
     }
-    if (page.value.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    return <Pets page={page.value.value} />;
+    return <Pets page={readAsync(page.value)} />;
+  }
+
+  return function PetFeedComponent() {
+    return (
+      <Suspense fallback={<p>Loading…</p>}>
+        <FirstPage />
+      </Suspense>
+    );
   };
 });
 
@@ -222,7 +229,7 @@ function NextPage({
 }
 ```
 
-The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. It returns a cell of an `Async<Result<…>>` value, and the hook renders the component again when this value changes. `loadMore` has these parameters and returns this cell, because `Cell*` stands before the `match`. `PetFeedComponent` renders `Pets` only after the first page has loaded, because the hook needs its value.
+The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. It returns a cell of an `Async<Result<…>>` value, and the hook renders the component again when this value changes. `loadMore` has these parameters and returns this cell, because `Cell*` stands before the `match`. `FirstPage` renders `Pets` only after the first page has loaded, because the hook needs its value. Until then, `readAsync` suspends `FirstPage`, and React shows the fallback of the `Suspense`.
 
 The [unwraps](./unwrapping.md) `Result*` and `Async*` of `PetFeed` remove the `Result` and the `Async` of the first page, so its selection has no `match`. The hook handles these two layers of each later page, so the selection in `loadMore` keeps them and has a `match`. Both select the same fields, so the items of all pages have the same type.
 
@@ -236,7 +243,7 @@ The [unwraps](./unwrapping.md) `Result*` and `Async*` of `PetFeed` remove the `R
 
 The hook keeps the loaded pages when it receives another first page. If the list has a filter, give the component a React `key` that contains the filter, such as `<Pets key={kind} />`, so that another filter starts a new list.
 
-There is one request at a time. While a request is running, `latest` is `Async.Pending`, so the component has no `fetchMore` to call. When React removes the component, the hook runs the cleanup of every page, which cancels a request that is still running.
+There is one request at a time. While a request is running, `latest` is `Async.Pending`, so the component has no `fetchMore` to call. `NextPage` checks the `kind`, because `latest` has no promise that `readAsync` accepts. When React removes the component, the hook runs the cleanup of every page, which cancels a request that is still running.
 
 The [timeline of the demo](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/pages/TimelinePage.tsx) loads the next page when the user scrolls near the end.
 
@@ -266,6 +273,8 @@ export const petsAfter = iso(`
 
 ```tsx title="src/pets/PetTable.tsx"
 import { useCell, useSkipLimitPagination } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
 import { iso } from '../__isograph/iso';
 import type { Pet } from '../__isograph/types';
 
@@ -300,15 +309,20 @@ export const PetTable = iso(`
     );
   }
 
-  return function PetTableComponent() {
-    const firstPage = useCell(data.firstPage);
-    if (firstPage.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (firstPage.value.kind === 'Result.Err') {
+  function FirstPage() {
+    const firstPage = readAsync(useCell(data.firstPage));
+    if (firstPage.kind === 'Result.Err') {
       return <p>The pets did not load.</p>;
     }
-    return <Rows firstPage={firstPage.value.value} />;
+    return <Rows firstPage={firstPage.value} />;
+  }
+
+  return function PetTableComponent() {
+    return (
+      <Suspense fallback={<p>Loading…</p>}>
+        <FirstPage />
+      </Suspense>
+    );
   };
 });
 ```

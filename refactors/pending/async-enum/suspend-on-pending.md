@@ -161,7 +161,7 @@ If the request fails, the fields stay missing, and the page shows `Loading…` u
 - `Result.Err` holds nothing, as before. A literal writes it and matches it as before.
 - A project or a schema with a type `InfalliblePromise` of its own gets the error ``Entity `InfalliblePromise` is defined more than once.``
 
-`AsyncResult` of `@isograph/react` keeps `value: unknown` in `Pending`, because [TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx#L30-L78) passes the value of an arm `Pending => {}` to a pagination hook. `readAsync` therefore does not accept `latest` of these hooks.
+`AsyncResult` of `@isograph/react` keeps `value: unknown` in `Pending`, because [TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx#L30-L71) passes the value of an arm `Pending => {}` to a pagination hook. `readAsync` therefore does not accept `latest` of these hooks.
 
 ## The difference from upstream
 

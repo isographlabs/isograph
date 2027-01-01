@@ -1,10 +1,13 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import type { PresidentId } from '../../__isograph/types';
 import type { ResponseCache } from '../../data-layer/fetchCache';
 import { log } from '../../log';
 import type { Component, SelectProps } from '../component';
+import { PendingFrame } from '../components/Frame';
 
 const loadFavorites = iso(`
   // The list waits for one request, and each Card then requests its president.
@@ -23,39 +26,42 @@ export function loadFavoritesPage(
 ): ItemCleanupPair<Component<SelectProps>> {
   const [data, cleanup] = loadFavorites({ cache }, ids);
   log('constructing', `the favorites page with [${ids.join(', ')}]`);
-  function FavoritesPageComponent({ onSelect }: SelectProps) {
+
+  function FavoriteList({ onSelect }: SelectProps) {
     const list = useCell(data);
-    const favorites = () => {
-      if (list.kind === 'Result.Err') {
-        return <p className="blank">The presidents did not load.</p>;
-      }
-      if (list.value.kind === 'Async.Pending') {
-        return <p className="blank">Loading…</p>;
-      }
-      const { presidents } = list.value.value;
-      if (presidents.length === 0) {
-        return (
-          <p className="blank">
-            Choose Favorite under a portrait in the Gallery to add it here.
-          </p>
-        );
-      }
+    if (list.kind === 'Result.Err') {
+      return <p className="blank">The presidents did not load.</p>;
+    }
+    const { presidents } = readAsync(list.value);
+    if (presidents.length === 0) {
       return (
-        <ol className="favorites">
-          {presidents
-            .flatMap(({ terms }) => terms)
-            .map(({ FavoriteCard }, index) => (
-              <li key={index}>
-                <FavoriteCard onSelect={onSelect} />
-              </li>
-            ))}
-        </ol>
+        <p className="blank">
+          Choose Favorite under a portrait in the Gallery to add it here.
+        </p>
       );
-    };
+    }
+    return (
+      <ol className="favorites">
+        {presidents
+          .flatMap(({ terms }) => terms)
+          .map(({ FavoriteCard }, index) => (
+            <li key={index}>
+              <Suspense fallback={<PendingFrame>Loading…</PendingFrame>}>
+                <FavoriteCard onSelect={onSelect} />
+              </Suspense>
+            </li>
+          ))}
+      </ol>
+    );
+  }
+
+  function FavoritesPageComponent({ onSelect }: SelectProps) {
     return (
       <main>
         <h2 className="headline">Favorites</h2>
-        {favorites()}
+        <Suspense fallback={<p className="blank">Loading…</p>}>
+          <FavoriteList onSelect={onSelect} />
+        </Suspense>
       </main>
     );
   }

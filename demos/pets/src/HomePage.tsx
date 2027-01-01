@@ -1,4 +1,6 @@
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
 import type { Root__HomePage__param } from './__isograph/entities/Root/fields/HomePage/param_type';
 import { iso } from './__isograph/iso';
 import makaylaPlaying from './portraits/makayla-playing.jpg';
@@ -26,7 +28,8 @@ export const HomePage = iso(`
   }
 `)(({ data }) => {
   return function HomePageComponent() {
-    const pets = useCell(data);
+    const { makayla, mimi, henry, tiberius, kiki, rezor } = useCell(data);
+    const pets = [makayla, mimi, henry, tiberius, kiki, rezor];
     return (
       <>
         <div className="cover">
@@ -46,12 +49,11 @@ export const HomePage = iso(`
         <section className="directory" aria-labelledby="directory-heading">
           <h2 id="directory-heading">Pet directory</h2>
           <div className="cards">
-            <Card pet={pets.makayla} />
-            <Card pet={pets.mimi} />
-            <Card pet={pets.henry} />
-            <Card pet={pets.tiberius} />
-            <Card pet={pets.kiki} />
-            <Card pet={pets.rezor} />
+            {pets.map((pet, index) => (
+              <Suspense key={index} fallback={<p>Loading…</p>}>
+                <Card pet={pet} />
+              </Suspense>
+            ))}
           </div>
         </section>
       </>
@@ -65,12 +67,10 @@ function Card({ pet }: { readonly pet: Pets[keyof Pets] }) {
   if (pet.kind === 'Result.Err') {
     return <p>The request failed. Does the server run at port 4100?</p>;
   }
-  if (pet.value.kind === 'Async.Pending') {
-    return <p>Loading…</p>;
-  }
-  if (pet.value.value.kind === 'Option.None') {
+  const loadedPet = readAsync(pet.value);
+  if (loadedPet.kind === 'Option.None') {
     return <p>There is no pet with this ID.</p>;
   }
-  const { PetCard } = pet.value.value.value;
+  const { PetCard } = loadedPet.value;
   return <PetCard />;
 }

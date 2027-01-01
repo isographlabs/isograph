@@ -3,7 +3,8 @@ import {
   useConnectionSpecPagination,
   type UsePaginationReturnValue,
 } from '@isograph/react';
-import { useCallback, useEffect, useRef } from 'react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense, useCallback, useEffect, useRef } from 'react';
 import { iso } from '../../__isograph/iso';
 import type { Root__TimelinePage__param } from '../../__isograph/entities/Root/fields/TimelinePage/param_type';
 import type { Cursor, Option } from '../../__isograph/types';
@@ -55,10 +56,7 @@ export const TimelinePage = iso(`
     if (page.kind === 'Result.Err') {
       return <p className="next-page">The page did not load.</p>;
     }
-    if (page.value.kind === 'Async.Pending') {
-      return <p className="next-page">Loading…</p>;
-    }
-    return <TermList page={page.value.value} onSelect={onSelect} />;
+    return <TermList page={readAsync(page.value)} onSelect={onSelect} />;
   }
 
   function TermList({ page: firstPage, onSelect }: TermListProps) {
@@ -89,7 +87,9 @@ export const TimelinePage = iso(`
     return (
       <main>
         <h2 className="headline">Timeline</h2>
-        <FirstPage onSelect={onSelect} />
+        <Suspense fallback={<p className="next-page">Loading…</p>}>
+          <FirstPage onSelect={onSelect} />
+        </Suspense>
       </main>
     );
   };

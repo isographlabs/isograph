@@ -1,5 +1,5 @@
 import { useCell } from '@isograph/react';
-import { applyDirectly, wrapPromise } from '@isograph/runtime';
+import { applyDirectly, readAsync, wrapPromise } from '@isograph/runtime';
 import { iso } from '../../__isograph/iso';
 import { loaded } from '../../data-layer/latestRecord';
 import { log } from '../../log';
@@ -25,14 +25,11 @@ export const BiographySection = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self}).BiographySection`);
   return function BiographySectionComponent() {
-    const biography = useCell(data.Biography);
-    if (biography.kind === 'Async.Pending') {
-      return <div className="biography">Loading…</div>;
-    }
-    if (biography.value.kind === 'Result.Err') {
+    const biography = readAsync(useCell(data.Biography));
+    if (biography.kind === 'Result.Err') {
       return <div className="biography">The biography did not load.</div>;
     }
-    const Panel = biography.value.value;
+    const Panel = biography.value;
     return (
       <div className="biography">
         <Panel />

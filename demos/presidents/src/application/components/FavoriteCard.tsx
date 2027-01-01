@@ -1,7 +1,8 @@
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
 import { iso } from '../../__isograph/iso';
 import type { SelectProps } from '../component';
-import { EmptyFrame, PendingFrame } from './Frame';
+import { EmptyFrame } from './Frame';
 
 export const FavoriteCard = iso(`
   field TermRef.FavoriteCard @description(
@@ -17,10 +18,7 @@ export const FavoriteCard = iso(`
     if (term.kind === 'Result.Err') {
       return <EmptyFrame>The term did not load.</EmptyFrame>;
     }
-    if (term.value.kind === 'Async.Pending') {
-      return <PendingFrame>Loading…</PendingFrame>;
-    }
-    const { Card } = term.value.value.fetch;
+    const { Card } = readAsync(term.value).fetch;
     return <Card onSelect={onSelect} />;
   };
 });

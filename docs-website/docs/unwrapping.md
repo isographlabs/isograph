@@ -1,6 +1,6 @@
 # Unwrapping fields
 
-An unwrap is a type before a selection, such as `Async*` in `Async* nextVisit { date }` and in `=> Async* { ... }`. It removes this type from the selected fields and puts it once around all of them. A component then checks once whether the values of several fields are there.
+An unwrap is a type before a selection, such as `Async*` in `Async* nextVisit { date }` and in `=> Async* { ... }`. It removes this type from the selected fields and puts it once around all of them. A component then waits once for the values of several fields.
 
 The examples use the types from [Types and fields](./fields.md#types) and three fields that send requests:
 
@@ -48,6 +48,7 @@ Without an unwrap, the component receives the value of each field with its whole
 
 ```tsx title="src/pets/VisitDate.tsx"
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 
 export const VisitDate = iso(`
@@ -57,27 +58,51 @@ export const VisitDate = iso(`
 `)(({ data }) => {
   // data: { nextVisit: ReadonlyCell<Async<Result<Option<Visit>>>> }
   return function VisitDateComponent() {
-    const visit = useCell(data.nextVisit);
-    if (visit.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (visit.value.kind === 'Result.Err') {
+    const visit = readAsync(useCell(data.nextVisit));
+    if (visit.kind === 'Result.Err') {
       return <p>The visit did not load.</p>;
     }
-    if (visit.value.value.kind === 'Option.None') {
+    if (visit.value.kind === 'Option.None') {
       return <p>No visit is planned.</p>;
     }
-    return <p>Next visit: {visit.value.value.value.date}</p>;
+    return <p>Next visit: {visit.value.value.date}</p>;
   };
 });
 ```
 
 - A `Cell` holds a value that can change. `useCell` returns the current value and renders the component again after each change.
-- An `Async` is `Async.Pending` while the value is loading, and then `Async.Ready`.
+- An `Async` is `Async.Pending` while the value is loading, and then `Async.Ready`. `readAsync` returns the value of an `Async.Ready`. For an `Async.Pending`, it suspends the component until the cell changes, and React shows the fallback of the nearest `Suspense`.
 - A `Result` is `Result.Err` if the request failed, and otherwise `Result.Ok`.
 - An `Option` is `Option.None` if there is no value, and otherwise `Option.Some`.
 
 The `value` of `Ready`, `Ok` and `Some` holds the next type. The types of `data` in this guide are the generated ones without `readonly`.
+
+The component that renders `VisitDate` puts a `Suspense` around it. The name of the pet stays visible while the visit is loading:
+
+```tsx title="src/pets/PetSchedule.tsx"
+import { Suspense } from 'react';
+import { iso } from '../__isograph/iso';
+
+export const PetSchedule = iso(`
+  field Pet.PetSchedule => {
+    name
+    VisitDate
+  }
+`)(({ data: { name, VisitDate } }) => {
+  return function PetScheduleComponent() {
+    return (
+      <>
+        <h2>{name}</h2>
+        <Suspense fallback={<p>Loading…</p>}>
+          <VisitDate />
+        </Suspense>
+      </>
+    );
+  };
+});
+```
+
+The `Suspense` has to be around the component that calls `readAsync`. A `Suspense` that this component returns itself has no effect on it.
 
 ## One check for several fields
 
@@ -85,6 +110,7 @@ This component needs the last weight, the next visit and the owner of a pet. It 
 
 ```tsx title="src/pets/VisitReminder.tsx"
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 
 export const VisitReminder = iso(`
@@ -110,13 +136,11 @@ export const VisitReminder = iso(`
     if (reminder.kind === 'Result.Err') {
       return <p>The reminder did not load.</p>;
     }
-    if (reminder.value.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (reminder.value.value.kind === 'Option.None') {
+    const loaded = readAsync(reminder.value);
+    if (loaded.kind === 'Option.None') {
       return <p>There is nobody to remind.</p>;
     }
-    const { name, lastWeight, nextVisit, owner } = reminder.value.value.value;
+    const { name, lastWeight, nextVisit, owner } = loaded.value;
     return (
       <a href={`tel:${owner.phone}`}>
         {name} ({lastWeight} kg) has a visit on {nextVisit.date}.
@@ -128,7 +152,7 @@ export const VisitReminder = iso(`
 
 - `Cell*` gives the component one cell, so it calls `useCell` once. The cell gets a new value when one of the fields changes.
 - `Result*` gives `Result.Err` as soon as one field failed.
-- `Async*` gives `Async.Pending` until every field is ready.
+- `Async*` gives `Async.Pending` until every field is ready, so the component calls `readAsync` once.
 - `Option*` gives `Option.None` if one field has no value. Here that is a pet without a visit or without an owner.
 
 An unwrap does not change a field without its type, such as `name`. Leave out an unwrap whose type no field has, because it puts its type around the value all the same. A type without an unwrap stays at its field. Without `Option*`, `nextVisit` and `owner` are an `Option`, and the component selects from them with [`match`](#match-and-when).
@@ -147,10 +171,12 @@ An unwrap stands before any selection, and before the braces after the `=>` of a
 
 ### Before a field
 
-Unwraps before a field are for this field and for the fields in its braces. Use this place if something next to the field shows first. This component shows the name at once:
+Unwraps before a field are for this field and for the fields in its braces. Use this place if something next to the field shows first. This component shows the name at once. `NextVisit` reads the field, so that only this part waits:
 
 ```tsx title="src/pets/NameAndVisit.tsx"
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
 import { iso } from '../__isograph/iso';
 
 export const NameAndVisit = iso(`
@@ -165,13 +191,20 @@ export const NameAndVisit = iso(`
   //   name: string;
   //   nextVisit: ReadonlyCell<Result<Async<Option<{ date: string }>>>>;
   // }
+  function NextVisit() {
+    const nextVisit = useCell(data.nextVisit);
+    const visit =
+      nextVisit.kind === 'Result.Ok' ? readAsync(nextVisit.value).value : null;
+    return visit != null && <p>Next visit: {visit.date}</p>;
+  }
+
   return function NameAndVisitComponent() {
-    const { value } = useCell(data.nextVisit);
-    const visit = value?.kind === 'Async.Ready' ? value.value.value : null;
     return (
       <>
         <h2>{data.name}</h2>
-        {visit != null && <p>Next visit: {visit.date}</p>}
+        <Suspense fallback={<p>Loading…</p>}>
+          <NextVisit />
+        </Suspense>
       </>
     );
   };
@@ -180,12 +213,15 @@ export const NameAndVisit = iso(`
 
 The key in `data` is the name of the field, as it is without an unwrap. Its value is the value of the field with the unwrapped types around it.
 
-`Err` and `None` have the `value` `null`. A component that shows the same for both can read the value with `?.`. The `value` of `Pending` is a promise, so the component checks its `kind` first.
+`NextVisit` shows nothing if the request failed or if the pet has no visit. The `value` of `None` is `null`.
 
-If a page selects the same field several times, each selection needs an alias. Unwrap `Cell` once after the `=>` and the other types at each selection:
+If a page selects the same field several times, each selection needs an alias. Unwrap `Cell` once after the `=>` and the other types at each selection. Each `Weight` has a `Suspense` of its own, so the weight of one pet does not wait for the other pet:
 
 ```tsx title="src/pets/Scales.tsx"
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
+import type { Root__Scales__param } from '../__isograph/entities/Root/fields/Scales/param_type';
 import { iso } from '../__isograph/iso';
 
 export const Scales = iso(`
@@ -206,20 +242,32 @@ export const Scales = iso(`
   // }>
   return function ScalesComponent() {
     const { makayla, mimi } = useCell(data);
-    const line = ({ value }: typeof makayla) => {
-      const patient = value?.kind === 'Async.Ready' ? value.value.value : null;
-      return patient == null
-        ? '…'
-        : `${patient.name}: ${patient.lastWeight} kg`;
-    };
     return (
       <>
-        <p>{line(makayla)}</p>
-        <p>{line(mimi)}</p>
+        <Suspense fallback={<p>Loading…</p>}>
+          <Weight patient={makayla} />
+        </Suspense>
+        <Suspense fallback={<p>Loading…</p>}>
+          <Weight patient={mimi} />
+        </Suspense>
       </>
     );
   };
 });
+
+type Patients = ReturnType<Root__Scales__param['data']['getUnsafe']>;
+
+function Weight({ patient }: { readonly patient: Patients[keyof Patients] }) {
+  const loaded =
+    patient.kind === 'Result.Ok' ? readAsync(patient.value).value : null;
+  return (
+    loaded != null && (
+      <p>
+        {loaded.name}: {loaded.lastWeight} kg
+      </p>
+    )
+  );
+}
 ```
 
 ### Before braces with an alias
@@ -228,6 +276,8 @@ Braces with an alias group fields that wait together. This component shows the n
 
 ```tsx title="src/pets/PetHealth.tsx"
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
 import { iso } from '../__isograph/iso';
 
 export const PetHealth = iso(`
@@ -248,16 +298,26 @@ export const PetHealth = iso(`
   //   }>>>>;
   //   name: string;
   // }
+  function Health() {
+    const health = useCell(data.health);
+    const loaded =
+      health.kind === 'Result.Ok' ? readAsync(health.value).value : null;
+    return (
+      loaded != null && (
+        <p>
+          {loaded.lastWeight} kg, next visit on {loaded.nextVisit.date}
+        </p>
+      )
+    );
+  }
+
   return function PetHealthComponent() {
-    const health = useCell(data.health).value?.value?.value;
     return (
       <>
         <h2>{data.name}</h2>
-        {health != null && (
-          <p>
-            {health.lastWeight} kg, next visit on {health.nextVisit.date}
-          </p>
-        )}
+        <Suspense fallback={<p>Loading…</p>}>
+          <Health />
+        </Suspense>
       </>
     );
   };
@@ -315,6 +375,7 @@ An unwrap with a name in parentheses, such as `Async(*await)`, unwraps only the 
 
 ```tsx title="src/pets/WeightFirst.tsx"
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 
 export const WeightFirst = iso(`
@@ -332,10 +393,7 @@ export const WeightFirst = iso(`
     if (health.kind === 'Result.Err') {
       return <p>The data did not load.</p>;
     }
-    if (health.value.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    const { lastWeight, nextVisit } = health.value.value;
+    const { lastWeight, nextVisit } = readAsync(health.value);
     return (
       <p>
         {lastWeight} kg, next visit:{' '}
@@ -347,6 +405,8 @@ export const WeightFirst = iso(`
   };
 });
 ```
+
+`nextVisit` keeps its `Async` inside the unwrapped cell, so the component checks its `kind`. Do not pass it to `readAsync`. Its promise belongs to the field, and it does not resolve if the cell changes for another reason.
 
 A field can have several names before it. The name next to the field is for its outermost type, and each name further left is for a type further in. Types that a `*` unwraps do not count. `*_` keeps the type at its place, so that a name can be for a type inside it:
 
@@ -373,7 +433,7 @@ export const healthWithNames = iso(`
 
 An unwrap also unwraps the fields in the braces of other fields. In `Scales` above, `Async*` unwraps `patient` and the `lastWeight` in its braces, so each group waits for both.
 
-It does not change a component that you select. A component has the type `_`, and it shows its own “Loading…”. `patient(id) { VisitReminder }` therefore waits only for `patient`.
+It does not change a component that you select. A component has the type `_`, and it reads its own fields. Unwraps around `patient(id) { VisitReminder }` therefore wait only for `patient`, and `VisitReminder` suspends by itself. Put a `Suspense` around `<VisitReminder />` in the page. If the only `Suspense` is around the page, and `patient` becomes another pet while `VisitReminder` waits for its fields, the page can keep showing the fallback.
 
 If unwraps at two places around a field are of the same type, the nearest one unwraps the field:
 
@@ -411,6 +471,7 @@ The page waits for `patient` and `lastWeight`, and not for `nextVisit`. `Result*
 
 ```tsx title="src/pets/WeightAndVisit.tsx"
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 
 export const WeightAndVisit = iso(`
@@ -432,10 +493,10 @@ export const WeightAndVisit = iso(`
   // }>>>
   return function WeightAndVisitComponent() {
     const health = useCell(data);
-    if (health.kind === 'Result.Err' || health.value.kind === 'Async.Pending') {
-      return null;
+    if (health.kind === 'Result.Err') {
+      return <p>The data did not load.</p>;
     }
-    const { lastWeight, nextVisit } = health.value.value;
+    const { lastWeight, nextVisit } = readAsync(health.value);
     return (
       <p>
         {lastWeight} kg, next visit:{' '}
@@ -489,6 +550,7 @@ export const medication = iso(`
 
 ```tsx title="src/pets/MedicalRecord.tsx"
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 
 export const MedicalRecord = iso(`
@@ -503,10 +565,10 @@ export const MedicalRecord = iso(`
   // }>>>>
   return function MedicalRecordComponent() {
     const record = useCell(data);
-    if (record.kind === 'Result.Err' || record.value.kind === 'Async.Pending') {
-      return null;
+    if (record.kind === 'Result.Err') {
+      return <p>The record did not load.</p>;
     }
-    const access = record.value.value;
+    const access = readAsync(record.value);
     if (access.kind === 'Access.Denied') {
       return <p>{access.value}</p>;
     }

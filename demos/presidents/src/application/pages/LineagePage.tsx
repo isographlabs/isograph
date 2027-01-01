@@ -1,4 +1,6 @@
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
@@ -18,28 +20,32 @@ export const LineagePage = iso(`
   }
 `)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.LineagePage(${termId})`);
-  return function LineagePageComponent({ onSelect }: SelectProps) {
+
+  function SelectedTerm({ onSelect }: SelectProps) {
     const page = useCell(data);
-    const lineage = () => {
-      if (page.kind === 'Result.Err') {
-        return <li className="blank">The president did not load.</li>;
-      }
-      if (page.value.kind === 'Async.Pending') {
-        return <li className="lineage-pending">Loading…</li>;
-      }
-      if (page.value.value.kind === 'Option.None') {
-        return <li className="blank">No such president.</li>;
-      }
-      const { Lineage } = page.value.value.value.term;
-      return <Lineage onSelect={onSelect} />;
-    };
+    if (page.kind === 'Result.Err') {
+      return <li className="blank">The president did not load.</li>;
+    }
+    const loadedPage = readAsync(page.value);
+    if (loadedPage.kind === 'Option.None') {
+      return <li className="blank">No such president.</li>;
+    }
+    const { Lineage } = loadedPage.value.term;
+    return <Lineage onSelect={onSelect} />;
+  }
+
+  return function LineagePageComponent({ onSelect }: SelectProps) {
     return (
       <main className="lineage-page">
         <h2 className="headline">Predecessors</h2>
         <p className="standfirst">
           Each predecessor is requested after the one after it arrives.
         </p>
-        <ol className="lineage">{lineage()}</ol>
+        <ol className="lineage">
+          <Suspense fallback={<li className="lineage-pending">Loading…</li>}>
+            <SelectedTerm onSelect={onSelect} />
+          </Suspense>
+        </ol>
       </main>
     );
   };

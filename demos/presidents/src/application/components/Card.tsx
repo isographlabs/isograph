@@ -1,4 +1,6 @@
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
@@ -22,16 +24,15 @@ export const Card = iso(`
   }
 `)(({ data, self }) => {
   log('constructing', `Term(${self}).Card`);
-  return function CardComponent({ onSelect }: SelectProps) {
+
+  function CardContent({ onSelect }: SelectProps) {
     const card = useCell(data);
     if (card.kind === 'Result.Err') {
       return <EmptyFrame>The president did not load.</EmptyFrame>;
     }
-    if (card.value.kind === 'Async.Pending') {
-      return <PendingFrame>Loading…</PendingFrame>;
-    }
-    const { id, yearsInOffice, luckyNumber } = card.value.value;
-    const president = card.value.value.president.fetch;
+    const term = readAsync(card.value);
+    const { id, yearsInOffice, luckyNumber } = term;
+    const president = term.president.fetch;
     return (
       <button
         type="button"
@@ -49,6 +50,14 @@ export const Card = iso(`
           Lucky number {president.luckyNumber}, {luckyNumber} for this term
         </span>
       </button>
+    );
+  }
+
+  return function CardComponent({ onSelect }: SelectProps) {
+    return (
+      <Suspense fallback={<PendingFrame>Loading…</PendingFrame>}>
+        <CardContent onSelect={onSelect} />
+      </Suspense>
     );
   };
 });

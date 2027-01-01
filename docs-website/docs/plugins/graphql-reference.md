@@ -130,19 +130,19 @@ If one selection set contains a field twice with different arguments, one of the
 
 The page exists before the response arrives, and a later response can change a value. The value of each GraphQL field is therefore a `ReadonlyCell` from `@isograph/runtime`, and its content is the `Async` from [Types](#types).
 
-`useCell` from `@isograph/react` returns the content and renders the component again when it changes. The component then checks each `kind`:
+`useCell` from `@isograph/react` returns the content and renders the component again when it changes. `readAsync` from `@isograph/runtime` returns the payload of `Async.Ready`, and the component checks the `kind` of the `Result` in it:
 
 ```tsx
-const name = useCell(data.name);
-if (name.kind === 'Async.Ready' && name.value.kind === 'Result.Ok') {
-  return <strong>{name.value.value}</strong>;
+const name = readAsync(useCell(data.name));
+if (name.kind === 'Result.Err') {
+  return <p>The name did not load.</p>;
 }
-return <p>Loading…</p>;
+return <strong>{name.value}</strong>;
 ```
 
 - A present nullable field is ready even when it holds `null`. Its generated reader returns `Result.Ok` with `Option.None` at the nullable position.
 - A missing field stays `Async.Pending` even if a request for it failed. TypeScript includes `Result.Err` in the declared union. The adapter records [request failures](#a-failure) on individual requests.
-- `useCell` does not suspend. A component suspends on an `Async.Pending` if it passes the value to `readAsync` from `@isograph/runtime`. The `Suspense` has to be around the component that calls it.
+- `useCell` does not suspend. `readAsync` suspends the component on an `Async.Pending` until the cell changes, and React shows the fallback of the nearest `Suspense`. This `Suspense` has to be around the component that calls `readAsync`.
 - A component calls `useCell` for all its fields before its first `return`, because `useCell` is a hook. A field inside an arm of a `match` exists only after the checks, so a component of its own reads it, such as the `PetCard` in `Some => { PetCard }`.
 
 Outside a component, `data.name.getUnsafe()` returns the current `Async`.

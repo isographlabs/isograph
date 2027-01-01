@@ -62,6 +62,7 @@ The [schema parser](../../crates/graphql_plugin/src/graphql_schema.rs) reports s
 
 ```tsx
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
@@ -75,12 +76,9 @@ export const PetCard = iso(`
   return function PetCardComponent() {
     const card = useCell(data);
     if (card.kind === 'Result.Err') {
-      return null;
+      return <p>The request failed.</p>;
     }
-    if (card.value.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    const { id, name, age, tagline } = card.value.value;
+    const { id, name, age, tagline } = readAsync(card.value);
     return (
       <a className="card" href={`#/pets/${id}`}>
         <strong>{name}</strong>
@@ -92,7 +90,7 @@ export const PetCard = iso(`
 });
 ```
 
-The [generated parameter type](../../demos/pets/src/__isograph/entities/Pet/fields/PetCard/param_type.ts) gives the component one `ReadonlyCell`. After `Result.Ok` and `Async.Ready`, the card reads `age` as a number and `id`, `name` and `tagline` as strings.
+The [generated parameter type](../../demos/pets/src/__isograph/entities/Pet/fields/PetCard/param_type.ts) gives the component one `ReadonlyCell`. `readAsync` suspends the card until the value is `Async.Ready`, and the page has a `Suspense` around the card. The card then reads `age` as a number and `id`, `name` and `tagline` as strings.
 
 ## 2. The architecture
 

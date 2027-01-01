@@ -1,4 +1,5 @@
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import { ordinal } from '../ordinal';
@@ -52,11 +53,9 @@ export const Nameplate = iso(`
         </figcaption>
       );
     }
-    if (nameplate.value.kind === 'Async.Pending') {
-      return <figcaption className="nameplate">Loading…</figcaption>;
-    }
-    const { id, yearsInOffice, termEnd } = nameplate.value.value;
-    const president = nameplate.value.value.president.fetch;
+    const term = readAsync(nameplate.value);
+    const { id, yearsInOffice, termEnd } = term;
+    const president = term.president.fetch;
 
     function termEndNote() {
       switch (termEnd.kind) {

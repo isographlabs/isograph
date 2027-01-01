@@ -52,6 +52,7 @@ This component shows one pet. The fields it needs are in the `iso` literal at th
 
 ```tsx title="demos/pets/src/PetCard.tsx"
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
@@ -67,10 +68,7 @@ export const PetCard = iso(`
     if (card.kind === 'Result.Err') {
       return <p>The request failed.</p>;
     }
-    if (card.value.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    const { id, name, age, tagline } = card.value.value;
+    const { id, name, age, tagline } = readAsync(card.value);
     return (
       <a className="card" href={`#/pets/${id}`}>
         <strong>{name}</strong>
@@ -82,9 +80,9 @@ export const PetCard = iso(`
 });
 ```
 
-The unwraps in the literal give `useCell(data)` the type `Result<Async<{ id; name; age; tagline }>>`. The card checks `Result.Err` because the declared type includes that variant. If a request fails while a selected field is missing, the card continues to show `Loading…`. When a response supplies the fields, the card renders their values. A later response can change the pet's name and render the card again.
+The unwraps in the literal give `useCell(data)` the type `Result<Async<{ id; name; age; tagline }>>`. The card checks `Result.Err` because the declared type includes that variant. `readAsync` from `@isograph/runtime` returns the value of an `Async.Ready`. While a field is missing, the value is `Async.Pending`, and `readAsync` suspends the card until the cell changes. React then shows the fallback of the nearest `Suspense`, which the page puts around the card. If a request fails while a selected field is missing, the fallback stays. When a response supplies the fields, the card renders their values. A later response can change the pet's name and render the card again.
 
-The literal also adds a field called `PetCard` to the type `Pet`. It exists only in your app, and its value is the component. The home page can therefore select `PetCard` on each pet that it shows. This is its literal, shortened to two of the six pets:
+The literal also adds a field called `PetCard` to the type `Pet`. It exists only in your app, and its value is the component. The home page can therefore select `PetCard` on each pet that it shows. This is the page without its cover and its headings, shortened to two of the six pets:
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
@@ -97,9 +95,37 @@ export const HomePage = iso(`
     }
   }
 `)(({ data }) => {
+  return function HomePageComponent() {
+    const { makayla, mimi } = useCell(data);
+    const pets = [makayla, mimi];
+    return (
+      <div className="cards">
+        {pets.map((pet, index) => (
+          <Suspense key={index} fallback={<p>Loading…</p>}>
+            <Card pet={pet} />
+          </Suspense>
+        ))}
+      </div>
+    );
+  };
+});
+
+type Pets = ReturnType<Root__HomePage__param['data']['getUnsafe']>;
+
+function Card({ pet }: { readonly pet: Pets[keyof Pets] }) {
+  if (pet.kind === 'Result.Err') {
+    return <p>The request failed. Does the server run at port 4100?</p>;
+  }
+  const loadedPet = readAsync(pet.value);
+  if (loadedPet.kind === 'Option.None') {
+    return <p>There is no pet with this ID.</p>;
+  }
+  const { PetCard } = loadedPet.value;
+  return <PetCard />;
+}
 ```
 
-The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. The unwraps `Result* Async* Option*` before `pet` remove these three enums from its type, so the braces select `PetCard` on the pet. They put the enums around the value of these braces. The component of `HomePage` reads one cell with `useCell(data)` and gets the six pets. `Card` checks `Result.Err`, `Async.Pending` and `Option.None` on the value of each pet.
+The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. The unwraps `Result* Async* Option*` before `pet` remove these three enums from its type, so the braces select `PetCard` on the pet. They put the enums around the value of these braces. The component of `HomePage` reads one cell with `useCell(data)` and gets all pets. `Card` checks `Result.Err` and `Option.None` on the value of each pet, and `readAsync` waits for the pet. The `Suspense` shows `Loading…` while `Card` waits for the pet and while `PetCard` waits for its fields. Each pet has a `Suspense` of its own, so a pet that is there appears while another one is loading.
 
 `HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `pet`.
 
@@ -145,27 +171,37 @@ export const PetPage = iso(`
     }
   }
 `)(({ data }) => {
-  return function PetPageComponent() {
+  function Profile() {
     const page = useCell(data);
     if (page.kind === 'Result.Err') {
       return <p>The request failed. Does the server run at port 4100?</p>;
     }
-    if (page.value.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (page.value.value.kind === 'Option.None') {
+    const loadedPage = readAsync(page.value);
+    if (loadedPage.kind === 'Option.None') {
       return <p>There is no pet with this ID.</p>;
     }
-    const { PetCard, loadDetails } = page.value.value.value.pet;
+    const { PetCard, loadDetails } = loadedPage.value.pet;
     return (
       <>
-        <PetCard />
+        <Suspense fallback={<p>Loading…</p>}>
+          <PetCard />
+        </Suspense>
         <ShowMore load={loadDetails} />
       </>
+    );
+  }
+
+  return function PetPageComponent() {
+    return (
+      <Suspense fallback={<p>Loading…</p>}>
+        <Profile />
+      </Suspense>
     );
   };
 });
 ```
+
+`readAsync` has to run in a component below the `Suspense`, so `Profile` is a component of its own. `PetCard` has a second `Suspense`. Without it, the page can keep showing `Loading…` if `pet(id)` becomes another pet while `PetCard` waits for its fields.
 
 You pass arguments by position, in the order of the schema, so the selection is `pet(id)`. The app passes the ID when it calls the entrypoint. The plugin sends that ID as the GraphQL variable `$v0: ID!`.
 
@@ -240,7 +276,7 @@ export const PetDetails = iso(`
 });
 ```
 
-`readAsync` from `@isograph/runtime` returns the value of an `Async.Ready`. For an `Async.Pending`, React shows the fallback of the nearest `Suspense` until the cell changes. The component waits in this way for everything except the favorite phrase. `*_` keeps the `Async` of this phrase, so its paragraph shows `Loading…` by itself if only the phrase is missing.
+The component waits with `readAsync` for everything except the favorite phrase. `*_` keeps the `Async` of this phrase, so its paragraph shows `Loading…` by itself if only the phrase is missing.
 
 The [`Pet.root` field](https://github.com/isographlabs/isograph/blob/i2/demos/pets/src/petRoot.ts) returns the app’s `Root`, so `PetDetails` can select `viewer` alongside fields on the pet. The nested `fn` in `loadDetails: fn() => PetDetails` defers both selections until the click. `ShowMore` keeps the resulting component and runs its cleanup when it unmounts.
 
@@ -291,7 +327,7 @@ The plugin uses `node(id: $id)` to find the pet again. This lookup requires [a c
 
 ## Loading and errors
 
-`PetPage` shows `Loading…` until the store has a value for `pet(id)`. If the server returns `null`, the page shows “There is no pet with this ID.” For the details, the `Suspense` in `ShowMore` shows `Loading…`. If a request fails, its request record holds the failure and the missing field stays `Async.Pending`, so the page still shows `Loading…`. [The reference](./graphql-reference.md#a-failure) lists the conditions that fail a request.
+`PetPage` shows the fallback `Loading…` until the store has a value for `pet(id)`. If the server returns `null`, the page shows “There is no pet with this ID.” For the details, the `Suspense` in `ShowMore` shows `Loading…`. If a request fails, its request record holds the failure and the missing field stays `Async.Pending`, so the page still shows `Loading…`. [The reference](./graphql-reference.md#a-failure) lists the conditions that fail a request.
 
 The demo server waits 300 milliseconds before it answers. If you reopen the home page while the store still has the pets, their cards appear immediately. A successful response can update them. If the server is offline, the existing cards stay visible. You can log a transport error in your `graphqlFetch`.
 

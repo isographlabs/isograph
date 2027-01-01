@@ -1,5 +1,7 @@
 import { useCell } from '@isograph/react';
-import { useEffect } from 'react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense, useEffect } from 'react';
+import type { Root__Stepper__param } from '../../__isograph/entities/Root/fields/Stepper/param_type';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
@@ -19,22 +21,23 @@ export const Stepper = iso(`
   log('constructing', `Root.Stepper(${termId})`);
   return function StepperComponent({ onSelect }: SelectProps) {
     const { previous, next } = useCell(data);
-    const stepTo = (neighbor: typeof previous) => {
-      if (
-        neighbor.kind === 'Result.Err' ||
-        neighbor.value.kind === 'Async.Pending' ||
-        neighbor.value.value.kind === 'Option.None'
-      ) {
-        return null;
-      }
-      const { id } = neighbor.value.value.value;
-      return () => onSelect(id);
-    };
     return (
       <div className="stepper">
-        <StepButton direction="previous" step={stepTo(previous)} />
+        <Suspense fallback={<StepButton direction="previous" step={null} />}>
+          <NeighborButton
+            direction="previous"
+            neighbor={previous}
+            onSelect={onSelect}
+          />
+        </Suspense>
         <span className="stepper-hint">or the ← and → keys</span>
-        <StepButton direction="next" step={stepTo(next)} />
+        <Suspense fallback={<StepButton direction="next" step={null} />}>
+          <NeighborButton
+            direction="next"
+            neighbor={next}
+            onSelect={onSelect}
+          />
+        </Suspense>
       </div>
     );
   };
@@ -51,6 +54,26 @@ const keys: { readonly [D in Direction]: string } = {
   previous: 'ArrowLeft',
   next: 'ArrowRight',
 };
+
+type Neighbors = ReturnType<Root__Stepper__param['data']['getUnsafe']>;
+
+function NeighborButton({
+  direction,
+  neighbor,
+  onSelect,
+}: SelectProps & {
+  readonly direction: Direction;
+  readonly neighbor: Neighbors[keyof Neighbors];
+}) {
+  const term =
+    neighbor.kind === 'Result.Ok' ? readAsync(neighbor.value).value : null;
+  return (
+    <StepButton
+      direction={direction}
+      step={term == null ? null : () => onSelect(term.id)}
+    />
+  );
+}
 
 function StepButton({
   direction,

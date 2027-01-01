@@ -3,7 +3,8 @@ import {
   UNASSIGNED_STATE,
   useUpdatableDisposableClearableState,
 } from '@isograph/react-disposable-state';
-import type { ReadonlyCell } from '@isograph/runtime';
+import { readAsync, type ReadonlyCell } from '@isograph/runtime';
+import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import type { Async, Name, Result } from '../../__isograph/types';
 import { log } from '../../log';
@@ -33,7 +34,9 @@ export const RevealFunFact = iso(`
           </button>
         ) : (
           <>
-            <Facts facts={state} onTryAgain={load} />
+            <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
+              <Facts facts={state} onTryAgain={load} />
+            </Suspense>
             <button type="button" className="step" onClick={clearState}>
               Hide fun fact
             </button>
@@ -70,10 +73,7 @@ function Facts({
       </>
     );
   }
-  if (value.value.kind === 'Async.Pending') {
-    return <p className="fun-fact-pending">Loading…</p>;
-  }
-  const { name, funFact, birthplace } = value.value.value;
+  const { name, funFact, birthplace } = readAsync(value.value);
   return (
     <>
       <p>{funFact}</p>

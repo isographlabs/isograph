@@ -1,4 +1,6 @@
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
@@ -20,29 +22,32 @@ export const TimelineRow = iso(`
 `)(({ data, self }) => {
   log('constructing', `Term(${self}).TimelineRow`);
   const { Card } = data;
-  return function TimelineRowComponent({ onSelect }: SelectProps) {
+
+  function FactList() {
     const president = useCell(data.president);
-    const factList = () => {
-      if (president.kind === 'Result.Err') {
-        return <p>The facts did not load.</p>;
-      }
-      if (president.value.kind === 'Async.Pending') {
-        return <p className="fun-fact-pending">Loading…</p>;
-      }
-      const { birthplace, funFact } = president.value.value.fetch.facts;
-      return (
-        <dl>
-          <dt>Born in</dt>
-          <dd>{birthplace}</dd>
-          <dt>Fun fact</dt>
-          <dd>{funFact}</dd>
-        </dl>
-      );
-    };
+    if (president.kind === 'Result.Err') {
+      return <p>The facts did not load.</p>;
+    }
+    const { birthplace, funFact } = readAsync(president.value).fetch.facts;
+    return (
+      <dl>
+        <dt>Born in</dt>
+        <dd>{birthplace}</dd>
+        <dt>Fun fact</dt>
+        <dd>{funFact}</dd>
+      </dl>
+    );
+  }
+
+  return function TimelineRowComponent({ onSelect }: SelectProps) {
     return (
       <div className="timeline-row">
         <Card onSelect={onSelect} />
-        <div className="timeline-facts">{factList()}</div>
+        <div className="timeline-facts">
+          <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
+            <FactList />
+          </Suspense>
+        </div>
       </div>
     );
   };
