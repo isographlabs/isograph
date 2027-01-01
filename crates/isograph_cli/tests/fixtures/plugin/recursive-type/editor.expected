@@ -2,7 +2,7 @@ src/page.ts:02:09 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:44:8
+  defined at <project>/__isograph/sources/built_ins.iso:48:8
 src/page.ts:02:14 Page
   field **Root.Page**
   defined at <project>/src/page.ts:2:14
@@ -14,13 +14,13 @@ src/page.ts:04:13 friend
   defined at <project>/a.ts:1:33
 src/page.ts:05:09 Some
   variant **Some** of `Option<Pet>`, with a payload of type `Pet`
-  defined at <project>/__isograph/sources/built_ins.iso:34:3
+  defined at <project>/__isograph/sources/built_ins.iso:38:3
 src/page.ts:05:19 name
   field **Pet.name**: **String**
   defined at <project>/a.ts:1:19
 src/page.ts:06:09 None
   variant **None** of `Option<Pet>`
-  defined at <project>/__isograph/sources/built_ins.iso:33:3
+  defined at <project>/__isograph/sources/built_ins.iso:37:3
 src/page.ts:08:07 litter
   field **Pet.litter**: **Litter**
   defined at <project>/a.ts:1:54
@@ -72,7 +72,7 @@ src/page.ts:16:52 friend
   defined at <project>/a.ts:1:33
 src/page.ts:16:66 Some
   variant **Some** of `Option<Pet>`, with a payload of type `Pet`
-  defined at <project>/__isograph/sources/built_ins.iso:34:3
+  defined at <project>/__isograph/sources/built_ins.iso:38:3
 src/page.ts:16:73 Card
   field **Pet.Card**
   defined at <project>/src/page.ts:16:36

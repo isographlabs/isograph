@@ -19,6 +19,10 @@ entity Cell<T> @readonly @provided @description(
   "A value of the type `T` that can change."
 )
 
+entity InfalliblePromise<T> @readonly @provided @description(
+  "A promise that resolves with a value of the type `T`. It never rejects."
+)
+
 enum Never @readonly @description(
   "An enum without variants. It has no values."
 ) {}

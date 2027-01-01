@@ -2,7 +2,7 @@ src/page.ts:04:09 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:44:8
+  defined at <project>/__isograph/sources/built_ins.iso:48:8
 src/page.ts:04:14 Page
   `field Root.Page(id: PetId, filter: Filter, names: Array<String>, size: Size, unit: Unit)`
   defined at <project>/src/page.ts:4:14
@@ -30,7 +30,7 @@ src/page.ts:04:59 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:55:8
+  defined at <project>/__isograph/sources/built_ins.iso:59:8
 src/page.ts:04:68 size
   `size: Size`
   defined at <project>/src/page.ts:4:68
@@ -44,7 +44,7 @@ src/page.ts:04:86 Unit
   entity **Unit**
   
   A type with only one value. A variant that declares no type, such as `None`, holds this value.
-  defined at <project>/__isograph/sources/built_ins.iso:57:8
+  defined at <project>/__isograph/sources/built_ins.iso:61:8
 src/page.ts:05:05 a
   `field Root.text(value: String)`
   defined at <project>/a.ts:5:37
@@ -130,10 +130,10 @@ src/page.ts:12:30 Option
   enum **Option**
   
   A value that can be missing. It is `Some` with a value of type `T`, or `None`.
-  defined at <project>/__isograph/sources/built_ins.iso:30:6
+  defined at <project>/__isograph/sources/built_ins.iso:34:6
 src/page.ts:12:37 Some
   variant **Some** of `Option<T>`, with a payload of type `T`
-  defined at <project>/__isograph/sources/built_ins.iso:34:3
+  defined at <project>/__isograph/sources/built_ins.iso:38:3
 src/page.ts:12:43 Mimi
   `String`
 src/page.ts:12:51 size
@@ -184,10 +184,10 @@ src/page.ts:15:14 Option
   A value that can be missing. It is `Some` with a value of type `T`, or `None`.
   
   parameter of `Root.maybe`: `value: Option<PetId>`
-  defined at <project>/__isograph/sources/built_ins.iso:30:6
+  defined at <project>/__isograph/sources/built_ins.iso:34:6
 src/page.ts:15:21 None
   variant **None** of `Option<T>`
-  defined at <project>/__isograph/sources/built_ins.iso:33:3
+  defined at <project>/__isograph/sources/built_ins.iso:37:3
 src/page.ts:16:05 l
   `field Root.maybe(value: Option<PetId>)`
   defined at <project>/a.ts:11:38
@@ -200,10 +200,10 @@ src/page.ts:16:14 Option
   A value that can be missing. It is `Some` with a value of type `T`, or `None`.
   
   parameter of `Root.maybe`: `value: Option<PetId>`
-  defined at <project>/__isograph/sources/built_ins.iso:30:6
+  defined at <project>/__isograph/sources/built_ins.iso:34:6
 src/page.ts:16:21 Some
   variant **Some** of `Option<T>`, with a payload of type `T`
-  defined at <project>/__isograph/sources/built_ins.iso:34:3
+  defined at <project>/__isograph/sources/built_ins.iso:38:3
 src/page.ts:16:26 id
   `id: PetId`
   defined at <project>/src/page.ts:4:19
@@ -313,7 +313,7 @@ src/page.ts:26:46 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:55:8
+  defined at <project>/__isograph/sources/built_ins.iso:59:8
 src/page.ts:26:55 size
   `size: Size`
   defined at <project>/src/page.ts:26:55
@@ -327,7 +327,7 @@ src/page.ts:26:73 Unit
   entity **Unit**
   
   A type with only one value. A variant that declares no type, such as `None`, holds this value.
-  defined at <project>/__isograph/sources/built_ins.iso:57:8
+  defined at <project>/__isograph/sources/built_ins.iso:61:8
 src/page.ts:26:82 Page
   `field Root.Page(id: PetId, filter: Filter, names: Array<String>, size: Size, unit: Unit)`
   defined at <project>/src/page.ts:4:14

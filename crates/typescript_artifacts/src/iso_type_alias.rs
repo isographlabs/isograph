@@ -53,6 +53,9 @@ pub(crate) fn typescript_type<
         }
         Some(NativeType::Array) => imports.identifier(LocalName::Generated(READONLY_ARRAY))?,
         Some(NativeType::Cell) => imports.runtime_type_identifier(RuntimeTypeName::ReadonlyCell)?,
+        Some(NativeType::InfalliblePromise) => {
+            imports.runtime_type_identifier(RuntimeTypeName::InfalliblePromise)?
+        }
         None => match owner {
             TypeOwner::Entity(_) => imports.identifier(LocalName::Alias(entity.name()))?,
             TypeOwner::Field(_) | TypeOwner::Loadable => imports.iso_type_alias(entity.name())?,
@@ -77,7 +80,10 @@ pub(crate) fn wrapper_form(payload: Option<EntityName>) -> WrapperForm {
         Some(NativeType::String | NativeType::Number | NativeType::Boolean) => {
             WrapperForm::BrandedPrimitive
         }
-        Some(NativeType::Array | NativeType::Cell | NativeType::Null) | None => WrapperForm::Object,
+        Some(
+            NativeType::Array | NativeType::Cell | NativeType::InfalliblePromise | NativeType::Null,
+        )
+        | None => WrapperForm::Object,
     }
 }
 

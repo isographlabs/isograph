@@ -2,7 +2,7 @@ src/page.ts:02:09 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:44:8
+  defined at <project>/__isograph/sources/built_ins.iso:48:8
 src/page.ts:02:14 Page
   field **Root.Page**
   defined at <project>/src/page.ts:2:14
@@ -56,25 +56,25 @@ src/page.ts:11:20 maybe
   defined at <project>/a.ts:7:38
 src/page.ts:12:07 Some
   variant **Some** of `Option<Pet>`, with a payload of type `Pet`
-  defined at <project>/__isograph/sources/built_ins.iso:34:3
+  defined at <project>/__isograph/sources/built_ins.iso:38:3
 src/page.ts:12:17 name
   field **Pet.name**: **String**
   defined at <project>/a.ts:1:19
 src/page.ts:13:07 None
   variant **None** of `Option<Pet>`
-  defined at <project>/__isograph/sources/built_ins.iso:33:3
+  defined at <project>/__isograph/sources/built_ins.iso:37:3
 src/page.ts:15:11 result
   field **Root.result**: **Result<Pet>**
   defined at <project>/a.ts:12:39
 src/page.ts:16:07 Ok
   variant **Ok** of `Result<Pet>`, with a payload of type `Pet`
-  defined at <project>/__isograph/sources/built_ins.iso:41:3
+  defined at <project>/__isograph/sources/built_ins.iso:45:3
 src/page.ts:16:15 name
   field **Pet.name**: **String**
   defined at <project>/a.ts:1:19
 src/page.ts:17:07 Err
   variant **Err** of `Result<Pet>`
-  defined at <project>/__isograph/sources/built_ins.iso:40:3
+  defined at <project>/__isograph/sources/built_ins.iso:44:3
 src/page.ts:19:11 mood
   field **Root.mood**: **Mood**
   defined at <project>/a.ts:13:37

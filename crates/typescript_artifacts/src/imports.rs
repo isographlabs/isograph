@@ -111,6 +111,7 @@ pub(crate) enum RuntimeTypeName {
     ConstructedField,
     Entity,
     IdentityWithInput,
+    InfalliblePromise,
     MatchesExactString,
     MatchesWhitespaceAndString,
     NestedPlan,

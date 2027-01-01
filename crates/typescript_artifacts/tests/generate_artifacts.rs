@@ -2373,6 +2373,19 @@ fn unwraps_put_the_layers_of_the_fields_around_data() {
 }
 
 #[test]
+fn an_infallible_promise_has_the_type_of_the_runtime() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "iso(`enum Access { Pending(InfalliblePromise<Unit>), Granted }`); iso(`fn() => {}`);",
+    )]);
+    let types = without_whitespace(text_at(artifacts.as_slice(), "types.ts"));
+    assert!(
+        types.contains("readonlykind:'Access.Pending';readonlyvalue:InfalliblePromise<null>;"),
+        "{types}"
+    );
+}
+
+#[test]
 fn an_enum_with_unwrappable_puts_its_layer_around_data() {
     let artifacts = generated(&[(
         HOME_PAGE,

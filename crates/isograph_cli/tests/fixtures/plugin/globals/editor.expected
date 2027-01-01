@@ -2,7 +2,7 @@ src/page.ts:04:09 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:44:8
+  defined at <project>/__isograph/sources/built_ins.iso:48:8
 src/page.ts:04:14 Page
   `field Root.Page(size: Number @global)`
   defined at <project>/src/page.ts:4:14
@@ -13,7 +13,7 @@ src/page.ts:04:25 Number
   entity **Number**
   
   A 64-bit floating-point number.
-  defined at <project>/__isograph/sources/built_ins.iso:26:8
+  defined at <project>/__isograph/sources/built_ins.iso:30:8
 src/page.ts:04:33 global
   Only parameters accept `@global`. It takes no arguments. The type cannot contain a type parameter. If a field or a `fn` reaches two such parameters with one name, they must have one type. The app passes the value of the parameter in the object that is the first argument of a top-level `fn`. A selection does not pass it, and it is not one of the other arguments of a `fn`.
 src/page.ts:05:05 pet
@@ -46,7 +46,7 @@ src/page.ts:07:19 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:55:8
+  defined at <project>/__isograph/sources/built_ins.iso:59:8
 src/page.ts:07:30 pet
   `field Root.pet(id: String, cache: Cache @global, size: Number @global) to Pet`
   defined at <project>/a.ts:4:14

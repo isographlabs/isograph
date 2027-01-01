@@ -2,7 +2,7 @@ src/page.ts:04:09 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:44:8
+  defined at <project>/__isograph/sources/built_ins.iso:48:8
 src/page.ts:04:14 Page
   `field Root.Page(text: String)`
   defined at <project>/src/page.ts:4:14
@@ -13,7 +13,7 @@ src/page.ts:04:25 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:55:8
+  defined at <project>/__isograph/sources/built_ins.iso:59:8
 src/page.ts:05:05 pet
   field **Root.pet**: **Pet**
   defined at <project>/a.ts:6:36

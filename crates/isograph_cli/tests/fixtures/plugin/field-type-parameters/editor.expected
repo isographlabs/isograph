@@ -2,7 +2,7 @@ src/page.ts:02:09 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:44:8
+  defined at <project>/__isograph/sources/built_ins.iso:48:8
 src/page.ts:02:14 Page
   field **Root.Page**
   defined at <project>/src/page.ts:2:14
@@ -30,7 +30,7 @@ src/page.ts:05:14 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:55:8
+  defined at <project>/__isograph/sources/built_ins.iso:59:8
 src/page.ts:05:23 Mimi
   `String`
   
@@ -53,7 +53,7 @@ src/page.ts:06:14 Number
   entity **Number**
   
   A 64-bit floating-point number.
-  defined at <project>/__isograph/sources/built_ins.iso:26:8
+  defined at <project>/__isograph/sources/built_ins.iso:30:8
 src/page.ts:07:07 c
   `field<T> T.get<U>(key: U)`
   
@@ -72,22 +72,22 @@ src/page.ts:07:14 Option
   enum **Option**
   
   A value that can be missing. It is `Some` with a value of type `T`, or `None`.
-  defined at <project>/__isograph/sources/built_ins.iso:30:6
+  defined at <project>/__isograph/sources/built_ins.iso:34:6
 src/page.ts:07:21 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:55:8
+  defined at <project>/__isograph/sources/built_ins.iso:59:8
 src/page.ts:07:30 Option
   enum **Option**
   
   A value that can be missing. It is `Some` with a value of type `T`, or `None`.
   
   parameter of `T.get`: `key: U`
-  defined at <project>/__isograph/sources/built_ins.iso:30:6
+  defined at <project>/__isograph/sources/built_ins.iso:34:6
 src/page.ts:07:37 Some
   variant **Some** of `Option<T>`, with a payload of type `T`
-  defined at <project>/__isograph/sources/built_ins.iso:34:3
+  defined at <project>/__isograph/sources/built_ins.iso:38:3
 src/page.ts:07:43 Mimi
   `String`
 src/page.ts:08:07 pair
@@ -101,7 +101,7 @@ src/page.ts:08:12 Number
   entity **Number**
   
   A 64-bit floating-point number.
-  defined at <project>/__isograph/sources/built_ins.iso:26:8
+  defined at <project>/__isograph/sources/built_ins.iso:30:8
 src/page.ts:08:25 left
   field **Pair.left**: **Pet**
   
@@ -130,12 +130,12 @@ src/page.ts:09:12 Number
   entity **Number**
   
   A 64-bit floating-point number.
-  defined at <project>/__isograph/sources/built_ins.iso:26:8
+  defined at <project>/__isograph/sources/built_ins.iso:30:8
 src/page.ts:09:20 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:55:8
+  defined at <project>/__isograph/sources/built_ins.iso:59:8
 src/page.ts:09:32 Mimi
   `String`
   
@@ -154,7 +154,7 @@ src/page.ts:12:12 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:55:8
+  defined at <project>/__isograph/sources/built_ins.iso:59:8
 src/page.ts:12:21 Mimi
   `String`
   

@@ -42,6 +42,7 @@ export {
   type Unbranded,
 } from './isoTypes';
 export { type Cell, createCell, mapCell, type ReadonlyCell } from './cell';
+export type { InfalliblePromise } from './InfalliblePromise';
 export {
   cellFunctions,
   enumFunctions,

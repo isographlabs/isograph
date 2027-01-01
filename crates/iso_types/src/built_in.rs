@@ -28,6 +28,7 @@ pub enum OpaqueBuiltIn {
     Array,
     Boolean,
     Cell,
+    InfalliblePromise,
     Number,
     Root,
     String,
