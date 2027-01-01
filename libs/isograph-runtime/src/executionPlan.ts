@@ -293,14 +293,13 @@ type MatchArm = {
 };
 
 export function readMatch(arms: ReadonlyArray<MatchArm>): Reader {
-  return ({ values }) => {
-    for (const { kind, valueIndex } of arms) {
-      const value = values[valueIndex];
-      if (value != null) {
-        return { kind, value };
-      }
+  return ({ values, record }) => {
+    const { kind } = record as { readonly kind: string };
+    const active = arms.find((arm) => arm.kind === kind);
+    if (active === undefined) {
+      throw new Error('The record did not match any declared variant.');
     }
-    throw new Error('The record did not match any declared variant.');
+    return { kind, value: values[active.valueIndex] };
   };
 }
 

@@ -893,13 +893,28 @@ describe('execute', () => {
       });
     });
 
+    test('the arm of the variant of the record can have the value null', () => {
+      expect(
+        readOption({
+          values: [null, null],
+          record: { kind: 'Option.None', value: null },
+        }),
+      ).toEqual({ kind: 'Option.None', value: null });
+    });
+
     test('a record without an active arm violates the closed enum contract', () => {
-      expect(() => readOption({ values: [null, null], record: null })).toThrow(
-        'The record did not match any declared variant.',
-      );
-      expect(() => readMatch([])({ values: [], record: null })).toThrow(
-        'The record did not match any declared variant.',
-      );
+      expect(() =>
+        readOption({
+          values: [null, null],
+          record: { kind: 'Option.Other', value: null },
+        }),
+      ).toThrow('The record did not match any declared variant.');
+      expect(() =>
+        readMatch([])({
+          values: [],
+          record: { kind: 'Option.None', value: null },
+        }),
+      ).toThrow('The record did not match any declared variant.');
     });
   });
 
