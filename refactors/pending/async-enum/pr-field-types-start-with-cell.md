@@ -1,14 +1,24 @@
-# The fields of the GraphQL plugin and of the presidents demo declare `Cell`, and their readers get `Cell*`
+# The type after `to` of every field whose value changes over time starts with `Cell`, and no function changes
 
 not behavior-preserving
 
-The PR does not split. A field that declares `Cell` makes each `match` on it and each entry before it an error until `Cell*` stands in front of the reader, so the declarations and the readers change in one commit.
+```ts
+// demos/presidents/src/data-layer/fields.ts
+// before
+iso(
+  `field President.birthplace(cache: ResponseCache @global) to Async<Result<String>> @disposable`,
+);
+// after
+iso(
+  `field President.birthplace(cache: ResponseCache @global) to Cell<Async<Result<String>>> @disposable`,
+);
+```
+
+The function of `birthplace` returned a cell before this PR, and no type said so. The same change applies to eleven other fields of `demos/presidents` and to every field of the GraphQL plugin except a list of objects, such as `Root.pet`, whose type was `Async<Result<Option<Pet>>>` and is `Cell<Async<Result<Option<Pet>>>>`. Each function returns what it returned before, and TypeScript does not check yet that it returns a cell. That change to TypeScript is the next PR, [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md), so this PR is the first of two steps.
+
+The PR is built as the commit "The fields of the GraphQL plugin and of the presidents demo declare `Cell`" (9f0e9e59f6 in the worktree `fields-declare-cell`), and it is not on `i2` yet.
 
 ## What
-
-The function of each field of the GraphQL plugin that is not a list of objects returns a cell today ([readField.ts](../../../crates/graphql_plugin/src/readField.ts#L11-L24)), and so do thirteen functions of the presidents demo that return `latestRecord(…)`. No declared type says so. This PR writes `Cell<…>` around these declared types, and it writes `Cell*` as the first type in front of each reader that has a `match` on such a field or an entry before one.
-
-The compiler part for braces is built as commit d77b5ba13f ("WIP: braces go through a Cell"), on top of the built commit of [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md) and of the PR for `_` ([opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md)). It is not pushed. The rest of this file is not built, and nothing of it has run. The line numbers are those of that commit.
 
 A block does not act before [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), so a reader with `Cell*` gets what it gets today, and each component keeps every `useCell`. No function of a field changes. No generated type changes, and no plan changes except the plan of one nested `fn`. What changes for an author is the type that hover, the graph of the demo and a message show, and that a `match` on such a field without `Cell*` is an error.
 

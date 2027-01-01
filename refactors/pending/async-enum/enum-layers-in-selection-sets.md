@@ -351,7 +351,7 @@ A `Cell` is around a layer if it is a layer of the same field outside that layer
 - Starred types and entries act first. `match` handles the outermost enum that stays at the field. That enum is a layer, or the named type itself when no layer stays and the named type is an enum, such as `Stay`.
 - `match` is the one form that handles a layer at its field. The reader gets the value at the field, with a `kind` and a `value`.
 - `match` on an enum that is not the outermost one that stays at the field is an error. That includes a layer that a starred type or an entry removed.
-- `match` on a field whose outermost layer that stays is a `Cell` is an error for now, because a cell has no variants. With `Cell` in front of the selection set, the cell is removed, and the `match` is on the layer inside it. [pr-fields-declare-cell.md](./pr-fields-declare-cell.md) has the message.
+- `match` on a field whose outermost layer that stays is a `Cell` is an error for now, because a cell has no variants. With `Cell` in front of the selection set, the cell is removed, and the `match` is on the layer inside it. [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md) has the message.
 - A nested `match` stands directly after `=>`, as today.
 - The selections in the arms are part of the tree, so the starred types of a block remove their layers too.
 - A pattern of a `match` that writes a layer, as in `Cell => { … }` and in the nested `Ready(Ok) => { … }`, is not designed.
