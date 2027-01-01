@@ -52,6 +52,7 @@ This is about the design. What gets built is still only what the owner asked for
 - The core libraries that do not depend on Isograph have a higher bar: `pico`, `pico_macros`, `pico-js`, the React hooks and disposable state, `reference-counted-pointer`, `prelude`, `resolve_position`, `scoped_stack` and similar ones. The owner approves every change to their code, also a cleanup, a small fix or one that changes no behavior. The two rules above do not apply to them.
 - Everything else: a PR with one commit, as small as possible. A subagent that did not write it reviews it. The owner approves it, unless it only adds a panic for a state that cannot occur.
 - "LGTM" or a checked box is the approval. Land it without asking again. "I won't review it" means that the owner is away, and the PR waits.
+- The session in the tmux pane `i2:gg1` lands the PRs. The one in `i2:gg2` does not.
 - If you think that a PR is bad, close it and say so. Do not ask first.
 - Do not list the open PRs for Pico and React, unless one of them blocks other work or fixes a visible bug.
 - The first line of a PR is `behavior-preserving refactor`, `behavior-preserving addition` or `not behavior-preserving`. Then `## What` and `## Why`, for someone who has not read the chat.
