@@ -9,7 +9,7 @@ The [plugin overview](./graphql-plugin.md) describes how a selection becomes a r
 The [objects fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/run.expected#L32-L77) has the right IDs in the store. The page gets the same object with undefined fields for zero pets and two pets. Three existing PR designs address different parts of that failure, in order.
 
 1. [Braces select fields on each item](./async-enum/pr-braces-are-on-each-item-of-a-list.md). This determines the receiver of `name`.
-2. [Types in front of the selection set unwrap fields inside lists](./async-enum/pr-types-in-front-go-through-lists.md). The generated reader and its TypeScript type must agree on where the array remains.
+2. [Unwraps reach fields inside lists](./async-enum/pr-types-in-front-go-through-lists.md). The generated reader and its TypeScript type must agree on where the array remains.
 3. [The GraphQL field declares its list](./async-enum/pr-graphql-list-fields-declare-their-list.md). The declaration for `[Pet!]!` becomes `Cell<Async<Result<Array<Pet>>>>`. The plan can now visit the items instead of reading `name` on the container.
 
 All five [affected fixtures](./async-enum/async-enum-review.md#graphql-loses-both-empty-and-populated-lists) must preserve the selected data. In particular, the page must receive Henry followed by Makayla for `pets` and an empty array for `noPets`. The Pets detail page exercises the same path through `potentialBestFriends`.
@@ -18,7 +18,7 @@ All five [affected fixtures](./async-enum/async-enum-review.md#graphql-loses-bot
 
 - [The compiler supplies the list depth of each link](./graphql-plugin/pr-graphql-list-depth.md). Both normalization and the traversal after a failed request need the same shape. This change can land with the current reader.
 - [A missing optional argument stays out of the variables](./graphql-plugin/pr-graphql-argument-omission.md). A missing item in a list stays in its position. This leaves explicit null at an argument or object member as a separate question.
-- [Enums](./graphql-plugin/pr-graphql-enums.md) and [custom scalars](./graphql-plugin/pr-graphql-scalars.md) can proceed independently once their respective author decisions are settled. Both apply to arguments and results.
+- [Enums](./graphql-plugin/pr-graphql-enums.md) and [custom scalars](./graphql-plugin/pr-graphql-scalars.md) can proceed independently once their respective author decisions are settled. Both apply to arguments and results. The proposed check for unknown values uses generated link depth. Whichever PR adds enums or unions first can supply the traversal that checks selected values before the first write to the store.
 - [Overlapping reads and cleanup](./graphql-plugin/graphql-read-consistency.md) already affect two pages that request the same pet. They need a decision about which response can replace a cached value. A later mutation needs that answer too.
 - [Schema diagnostics and editing](./graphql-plugin/graphql-schema-and-editor.md) can proceed separately from request execution. A schema definition and a selection in a dirty editor buffer must refer to the same version of that definition.
 
@@ -54,9 +54,9 @@ The first write can be developed as soon as its dependencies and design are read
 The [open questions](./graphql-plugin-status.md#questions-for-the-owner) give the alternatives for the old stack. Each decision below affects only the work that uses it.
 
 - Q124 affects the first enum whose wire value cannot serve as an iso variant. Q120 and Q121 affect which custom scalars the project declares and what those declarations can express.
-- Objects without IDs need a representation for `self`. A schema can also call its query type `Root`, which is already the entrypoint type. The [identity proposal](./graphql-plugin/pr-graphql-object-identity.md) must preserve that query and distinguish an actual ID from a position within a response.
-- A concrete field can narrow an interface field. The [interface proposal](./graphql-plugin/pr-graphql-interfaces.md) explains the cost of making the two readers share a stored link. Changing the representation of existing concrete links needs agreement.
-- Q122 affects a selection that no request can fill. Only a decision to report an error there requires Q123. A different failure occurs when another response adds a row without all the fields a mounted reader needs. The [consistency proposal](./graphql-plugin/graphql-read-consistency.md) treats that case separately.
+- Objects without IDs need a representation for `self`. A schema can also call its query type `Root`, which is already the entrypoint type. The [identity proposal](./graphql-plugin/pr-graphql-object-identity.md) must preserve that query and distinguish an actual ID from a position within a response. Another decision is whether `id` with optional arguments can supply identity. An ID that requires arguments cannot be fetched as a bare `id`.
+- A concrete field can narrow an interface field. The [interface proposal](./graphql-plugin/pr-graphql-interfaces.md) explains the cost of making the two readers share a stored link. It proposes storing the concrete type beside every object ID, even if the reader knows the type. That changes the representation and cost of existing links and needs agreement.
+- Q122 affects a selection that no request can fill. Only a decision to report an error there requires Q123. A different failure occurs when another response adds a row without all the fields a mounted reader needs. The [consistency proposal](./graphql-plugin/graphql-read-consistency.md) treats that case separately. For objects identified by position, a field from the old occupant can look like a cached value for the new one. The consistency decision needs to cover replacement as well as insertion.
 - Q119 concerns [#2474](https://github.com/isographlabs/isograph/pull/2474). None of the operations above needs a plugin to receive all entrypoints at once.
 
 ## Separate work

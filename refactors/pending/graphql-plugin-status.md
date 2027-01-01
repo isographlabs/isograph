@@ -1,6 +1,6 @@
 # Where the GraphQL plugin and its open PRs stand
 
-The GraphQL plugin on [`i2` at `c373016711`](https://github.com/isographlabs/isograph/commit/c373016711a78069d90ba2235d159a7c71a55481) generates queries for built-in scalars and objects with an ID. The compiler and both demos now use types in front of selection sets. A reader can get [one object with `undefined` fields instead of an array](#what-gives-a-wrong-or-surprising-value).
+The GraphQL plugin on [`i2` at `c373016711`](https://github.com/isographlabs/isograph/commit/c373016711a78069d90ba2235d159a7c71a55481) generates queries for built-in scalars and objects with an ID. The compiler and both demos now use unwraps. A reader can get [one object with `undefined` fields instead of an array](#what-gives-a-wrong-or-surprising-value).
 
 The [remaining work](./graphql-plugin-plan.md) maps these findings to proposed PRs and separates the dependencies between them from the order of the existing branches.
 
@@ -12,7 +12,7 @@ On January 2, 2027, GitHub reports conflicts with `i2` for [#2468](https://githu
 - [#2469](https://github.com/isographlabs/isograph/pull/2469), object types without an ID: write it again, smaller, on the store of `i2`.
 - [#2471](https://github.com/isographlabs/isograph/pull/2471), a query for an object that a field of the project leads to: write it again.
 - [#2474](https://github.com/isographlabs/isograph/pull/2474), a plugin receives all entrypoints: the plugin does not need it today. It can land after a rebase, or wait (Q119).
-- [#2481](https://github.com/isographlabs/isograph/pull/2481), enums: write it again, smaller. It depends on none of the other PRs.
+- [#2481](https://github.com/isographlabs/isograph/pull/2481), enums: write it again, smaller. The proposed response check needs generated list depth.
 - [#2482](https://github.com/isographlabs/isograph/pull/2482), custom scalars: write it again, smaller.
 - [#2484](https://github.com/isographlabs/isograph/pull/2484), input objects: write it again after enums.
 - [#2485](https://github.com/isographlabs/isograph/pull/2485), unions: write it again after object types without an ID and the list PRs.
@@ -32,7 +32,7 @@ The original review compared the descriptions and diffs of all ten PRs with the 
 The stack starts at commit f49983115a of January 1. Since then, these changes landed on `i2` and touch the same code:
 
 - The value of a field is an `Async<Result<…>>` in a `Cell`, and the field declares this type ([#2508](https://github.com/isographlabs/isograph/pull/2508), [#2521](https://github.com/isographlabs/isograph/pull/2521)). Its function returns the cell, and TypeScript checks it ([#2524](https://github.com/isographlabs/isograph/pull/2524)). The stack has a `PromiseWrapper`, which no field of the plugin returns any more.
-- Braces after a field are on its type without the layers that a type in front of a selection set removes ([#2525](https://github.com/isographlabs/isograph/pull/2525)). So each `match` on a field of the plugin needs a `Cell*` in front.
+- Braces after a field are on its type without the layers removed by the enclosing unwraps ([#2525](https://github.com/isographlabs/isograph/pull/2525)). So each `match` on a field of the plugin needs a `Cell*` unwrap.
 - Each field has a generated file of its own, and loads only the functions that it uses ([#2500](https://github.com/isographlabs/isograph/pull/2500), [#2506](https://github.com/isographlabs/isograph/pull/2506)). The stack has one file for each type.
 - The compiler generates the conversion of each argument ([#2501](https://github.com/isographlabs/isograph/pull/2501), [#2512](https://github.com/isographlabs/isograph/pull/2512)).
 - `Plugin::entity` returns an `Entity` with an `EntityBody` and descriptions, and no memo is around `entity` and `field` ([#2473](https://github.com/isographlabs/isograph/pull/2473), [#2475](https://github.com/isographlabs/isograph/pull/2475)).
@@ -349,13 +349,13 @@ It waits for the new forms of [#2471](https://github.com/isographlabs/isograph/p
 The three list changes remain pending on `i2`. Each builds on the previous one.
 
 1. [Braces select fields on each item](./async-enum/pr-braces-are-on-each-item-of-a-list.md), including the items in the payload of `Result.Ok`.
-2. [Types in front of a selection set remove layers inside lists](./async-enum/pr-types-in-front-go-through-lists.md), so each pet's `name` can become a string.
+2. [Unwraps reach fields inside lists](./async-enum/pr-types-in-front-go-through-lists.md), so each pet's `name` can become a string.
 3. [The GraphQL plugin declares the list](./async-enum/pr-graphql-list-fields-declare-their-list.md) as `Cell<Async<Result<Array<Pet>>>>` for `[Pet!]!`. The reader can then get an array of objects. Nullable items and nested lists of objects still need changes to how the plugin stores a response.
 
 Several changes can proceed independently of the list work.
 
 - The generated selections can give the number of lists around each object. The plugin can then use that number instead of inspecting the response.
-- GraphQL enums depend on no other PR. Q124 concerns the variant names.
+- The [enum proposal](./graphql-plugin/pr-graphql-enums.md) can proceed independently of list traversal in the reader. Its check for unknown values uses the generated list depth. Q124 concerns the variant identifiers.
 - Omitting an argument for `Option.None` needs no new type. Input objects build on omission and enums, and on custom scalars when a member has one. Q120 and Q121 concern custom scalars.
 - A query for an object that a linked client field returns needs the answer to Q122. The new plans for selection sets are on `i2`.
 
