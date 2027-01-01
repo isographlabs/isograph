@@ -22,16 +22,13 @@ query ($v0: Int, $v1: Int!, $v2: Boolean!, $v3: Boolean!, $v4: Int, $v5: Int!) {
     nickname__v3: nickname(short: $v3)
   }
 }
-Variables: { v0: 1, v1: 0, v2: true, v3: false, v4: null, v5: 1 }
+Variables: { v0: 1, v1: 0, v2: true, v3: false, v5: 1 }
 Response: {
   data: {
     pet: {
       id: '1',
       checkIns__v0__v1: [ { id: '1', day: 3, location: 'Couch' } ],
-      checkIns__v4__v5: [
-        { id: '2', location: 'Dreamland' },
-        { id: '3', location: 'Roof' }
-      ],
+      checkIns__v4__v5: [ { id: '2', location: 'Dreamland' } ],
       name: 'Makayla',
       nickname__v2: 'Kay',
       nickname__v3: 'Princess'
@@ -46,11 +43,7 @@ Store: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: 'Dreamland' }
   },
-  'CheckIn 3.location': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Roof' } },
-  "Pet 1.checkIns(limit: { kind: 'Option.None', value: null }, skip: 1)": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: [ '2', '3' ] }
-  },
+  "Pet 1.checkIns(limit: { kind: 'Option.None', value: null }, skip: 1)": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [ '2' ] } },
   "Pet 1.checkIns(limit: { kind: 'Option.Some', value: 1 }, skip: 0)": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [ '1' ] } },
   'Pet 1.name': {
     kind: 'Async.Ready',
@@ -126,12 +119,6 @@ Page: {
                   location: {
                     kind: 'Async.Ready',
                     value: { kind: 'Result.Ok', value: 'Dreamland' }
-                  }
-                },
-                {
-                  location: {
-                    kind: 'Async.Ready',
-                    value: { kind: 'Result.Ok', value: 'Roof' }
                   }
                 }
               ]

@@ -1,0 +1,3 @@
+import { readField } from '../../../readField';
+
+export const Root$nested = readField('Query', 'nested', (value) => value as string);

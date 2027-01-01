@@ -124,15 +124,14 @@ export const sendRequest =
 
     visitCellsWithoutValue(type, id, selections, (cell) => cell.clearError());
     let isCleanedUp = false;
-    graphqlFetch(text, {
-      ...(id == null ? {} : { id }),
-      ...Object.fromEntries(
-        convertVariables.map((convert, index) => [
-          `v${index}`,
-          convert(variables[index]),
-        ]),
-      ),
-    })
+    const requestVariables: Record<string, unknown> = id == null ? {} : { id };
+    convertVariables.forEach((convert, index) => {
+      const value = convert(variables[index]);
+      if (value !== undefined) {
+        requestVariables[`v${index}`] = value;
+      }
+    });
+    graphqlFetch(text, requestVariables)
       .then((body) => {
         const { data, errors } = body as ResponseBody;
         const object = id == null ? data : data['node'];

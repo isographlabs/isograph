@@ -20,7 +20,7 @@ const sendName = sendRequest(
   [],
 );
 
-test('an Option in a variable of a GraphQL request is its value or null', () => {
+test('a GraphQL request omits an absent variable and keeps the next index', () => {
   const graphqlFetch = vi.fn(async () => ({ data: {} }));
   const variables = [
     { kind: 'Option.None', value: null },
@@ -36,7 +36,7 @@ test('an Option in a variable of a GraphQL request is its value or null', () => 
     self: null,
     parameters: { graphqlStore: createGraphQLStore(), graphqlFetch, variables },
   });
-  expect(graphqlFetch).toHaveBeenCalledWith('', { v0: null, v1: ['a'] });
+  expect(graphqlFetch.mock.calls).toStrictEqual([['', { v1: ['a'] }]]);
 });
 
 test('a GraphQL response with errors is an error of the fields that wait for it', async () => {

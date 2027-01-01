@@ -29,6 +29,7 @@ export const Page = iso(`
     noList: listOrNull(Option.None)
     listOfIntsOrNull(Option.Some([Option.Some(1), Option.None]))
     lists([[1, 2], []])
+    nested(Option.Some([Option.None, Option.Some([Option.None])]))
   }
 `)(({ data }) => data);
 

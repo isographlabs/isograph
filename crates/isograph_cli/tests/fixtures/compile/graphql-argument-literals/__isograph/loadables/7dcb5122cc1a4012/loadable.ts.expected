@@ -28,10 +28,11 @@ import { Root$intsOrNull as Root__intsOrNull__resolver } from '../../plugins/gra
 import { Root$listOfIntsOrNull as Root__listOfIntsOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/listOfIntsOrNull';
 import { Root$listOrNull as Root__listOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/listOrNull';
 import { Root$lists as Root__lists__resolver } from '../../plugins/graphql/entities/Root/fields/lists';
+import { Root$nested as Root__nested__resolver } from '../../plugins/graphql/entities/Root/fields/nested';
 import { Root$string as Root__string__resolver } from '../../plugins/graphql/entities/Root/fields/string';
 import { Root$stringOrNull as Root__stringOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/stringOrNull';
 import { Root$strings as Root__strings__resolver } from '../../plugins/graphql/entities/Root/fields/strings';
-import { request } from '../../plugins/graphql/requests/Query_71d1e757dfdf6313';
+import { request } from '../../plugins/graphql/requests/Query_9852bb4042eee446';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -330,6 +331,84 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                   {
                     kind: 'List',
                     value: [],
+                  },
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  {
+                    name: 'kind' as ArgumentName,
+                    value: {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  },
+                  {
+                    name: 'value' as ArgumentName,
+                    value: {
+                      kind: 'List',
+                      value: [
+                        {
+                          kind: 'Object',
+                          value: [
+                            {
+                              name: 'kind' as ArgumentName,
+                              value: {
+                                kind: 'Literal',
+                                value: 'Option.None',
+                              },
+                            },
+                            {
+                              name: 'value' as ArgumentName,
+                              value: {
+                                kind: 'Literal',
+                                value: null,
+                              },
+                            },
+                          ],
+                        },
+                        {
+                          kind: 'Object',
+                          value: [
+                            {
+                              name: 'kind' as ArgumentName,
+                              value: {
+                                kind: 'Literal',
+                                value: 'Option.Some',
+                              },
+                            },
+                            {
+                              name: 'value' as ArgumentName,
+                              value: {
+                                kind: 'List',
+                                value: [
+                                  {
+                                    kind: 'Object',
+                                    value: [
+                                      {
+                                        name: 'kind' as ArgumentName,
+                                        value: {
+                                          kind: 'Literal',
+                                          value: 'Option.None',
+                                        },
+                                      },
+                                      {
+                                        name: 'value' as ArgumentName,
+                                        value: {
+                                          kind: 'Literal',
+                                          value: null,
+                                        },
+                                      },
+                                    ],
+                                  },
+                                ],
+                              },
+                            },
+                          ],
+                        },
+                      ],
+                    },
                   },
                 ],
               },
@@ -1118,6 +1197,103 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
+      field: constructOnCellValue(Root__nested__resolver),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Object',
+            value: [
+              {
+                name: 'kind' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
+                  kind: 'List',
+                  value: [
+                    {
+                      kind: 'Object',
+                      value: [
+                        {
+                          name: 'kind' as ArgumentName,
+                          value: {
+                            kind: 'Literal',
+                            value: 'Option.None',
+                          },
+                        },
+                        {
+                          name: 'value' as ArgumentName,
+                          value: {
+                            kind: 'Literal',
+                            value: null,
+                          },
+                        },
+                      ],
+                    },
+                    {
+                      kind: 'Object',
+                      value: [
+                        {
+                          name: 'kind' as ArgumentName,
+                          value: {
+                            kind: 'Literal',
+                            value: 'Option.Some',
+                          },
+                        },
+                        {
+                          name: 'value' as ArgumentName,
+                          value: {
+                            kind: 'List',
+                            value: [
+                              {
+                                kind: 'Object',
+                                value: [
+                                  {
+                                    name: 'kind' as ArgumentName,
+                                    value: {
+                                      kind: 'Literal',
+                                      value: 'Option.None',
+                                    },
+                                  },
+                                  {
+                                    name: 'value' as ArgumentName,
+                                    value: {
+                                      kind: 'Literal',
+                                      value: null,
+                                    },
+                                  },
+                                ],
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
       field: constructOnCellValue(Root__booleanOrNull__resolver),
       selfKey: null,
       args: [
@@ -1535,44 +1711,48 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
           valueIndex: 17 as ValueIndex,
         },
         {
-          alias: 'noBoolean' as SelectionName,
+          alias: 'nested' as SelectionName,
           valueIndex: 18 as ValueIndex,
         },
         {
-          alias: 'noFloat' as SelectionName,
+          alias: 'noBoolean' as SelectionName,
           valueIndex: 19 as ValueIndex,
         },
         {
-          alias: 'noId' as SelectionName,
+          alias: 'noFloat' as SelectionName,
           valueIndex: 20 as ValueIndex,
         },
         {
-          alias: 'noInt' as SelectionName,
+          alias: 'noId' as SelectionName,
           valueIndex: 21 as ValueIndex,
         },
         {
-          alias: 'noList' as SelectionName,
+          alias: 'noInt' as SelectionName,
           valueIndex: 22 as ValueIndex,
         },
         {
-          alias: 'noString' as SelectionName,
+          alias: 'noList' as SelectionName,
           valueIndex: 23 as ValueIndex,
         },
         {
-          alias: 'noStrings' as SelectionName,
+          alias: 'noString' as SelectionName,
           valueIndex: 24 as ValueIndex,
         },
         {
-          alias: 'string' as SelectionName,
+          alias: 'noStrings' as SelectionName,
           valueIndex: 25 as ValueIndex,
         },
         {
-          alias: 'stringOrNull' as SelectionName,
+          alias: 'string' as SelectionName,
           valueIndex: 26 as ValueIndex,
         },
         {
-          alias: 'strings' as SelectionName,
+          alias: 'stringOrNull' as SelectionName,
           valueIndex: 27 as ValueIndex,
+        },
+        {
+          alias: 'strings' as SelectionName,
+          valueIndex: 28 as ValueIndex,
         },
       ],
     },
@@ -1581,7 +1761,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 28 as ValueIndex,
+        valueIndex: 29 as ValueIndex,
       },
     ]),
   ],

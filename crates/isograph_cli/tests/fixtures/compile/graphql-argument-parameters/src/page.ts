@@ -20,6 +20,7 @@ export const Page = iso(`
     floatOrNull(someNumber)
     strings(strings)
     listOfIntsOrNull(someList)
+    nested(Option.Some([Option.None, Option.Some([noNumber])]))
     inAList: strings([string, "Mimi"])
     inAnOption: stringOrNull(Option.Some(string))
     inBoth: listOfIntsOrNull(Option.Some([someNumber, Option.Some(number)]))

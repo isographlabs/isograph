@@ -19,20 +19,21 @@ Arguments: [
 ## The first call
 
 Request 1:
-query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: [String!]!, $v5: String, $v6: [Int], $v7: Int!, $v8: Int, $v9: [Int], $v10: Int, $v11: String!, $v12: [String!]!) {
+query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: [String!]!, $v5: String, $v6: [Int], $v7: Int!, $v8: Int, $v9: [Int], $v10: [[Int]], $v11: Int, $v12: String!, $v13: [String!]!) {
   anId__v0: anId(value: $v0)
   boolean__v1: boolean(value: $v1)
   float__v2: float(value: $v2)
   floatOrNull__v3: floatOrNull(value: $v3)
   int__v7: int(value: $v7)
   intOrNull__v8: intOrNull(value: $v8)
-  intOrNull__v10: intOrNull(value: $v10)
+  intOrNull__v11: intOrNull(value: $v11)
   listOfIntsOrNull__v6: listOfIntsOrNull(value: $v6)
   listOfIntsOrNull__v9: listOfIntsOrNull(value: $v9)
-  string__v11: string(value: $v11)
+  nested__v10: nested(value: $v10)
+  string__v12: string(value: $v12)
   stringOrNull__v5: stringOrNull(value: $v5)
   strings__v4: strings(value: $v4)
-  strings__v12: strings(value: $v12)
+  strings__v13: strings(value: $v13)
 }
 Variables: {
   v0: 'Makayla',
@@ -45,9 +46,9 @@ Variables: {
   v7: 2,
   v8: 3,
   v9: [ null, 4 ],
-  v10: null,
-  v11: 'Makayla',
-  v12: [ 'Henry' ]
+  v10: [ null, [ null ] ],
+  v12: 'Makayla',
+  v13: [ 'Henry' ]
 }
 Response: {
   data: {
@@ -57,13 +58,14 @@ Response: {
     floatOrNull__v3: '3',
     int__v7: '2',
     intOrNull__v8: '3',
-    intOrNull__v10: 'null',
+    intOrNull__v11: '10',
     listOfIntsOrNull__v6: '[3,2]',
     listOfIntsOrNull__v9: '[null,4]',
-    string__v11: '"Makayla"',
+    nested__v10: '[null,[null]]',
+    string__v12: '"Makayla"',
     stringOrNull__v5: '"Makayla"',
     strings__v4: '["Makayla","Mimi"]',
-    strings__v12: '["Henry"]'
+    strings__v13: '["Henry"]'
   }
 }
 
@@ -76,13 +78,17 @@ Store: {
   'Query.float(value: 2)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
   "Query.floatOrNull(value: { kind: 'Option.Some', value: 3 })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '3' } },
   'Query.int(value: 2)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
-  "Query.intOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
+  "Query.intOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '10' } },
   "Query.intOrNull(value: { kind: 'Option.Some', value: 3 })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '3' } },
   "Query.listOfIntsOrNull(value: { kind: 'Option.Some', value: [ { kind: 'Option.None', value: null }, { kind: 'Option.Some', value: 4 } ] })": {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '[null,4]' }
   },
   "Query.listOfIntsOrNull(value: { kind: 'Option.Some', value: [ { kind: 'Option.Some', value: 3 }, { kind: 'Option.Some', value: 2 } ] })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '[3,2]' } },
+  "Query.nested(value: {\n  kind: 'Option.Some',\n  value: [\n    { kind: 'Option.None', value: null },\n    { kind: 'Option.Some', value: [ { kind: 'Option.None', value: null } ] }\n  ]\n})": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '[null,[null]]' }
+  },
   "Query.string(value: 'Makayla')": {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '"Makayla"' }
@@ -124,7 +130,11 @@ Page: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '[null,4]' }
   },
-  noInt: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
+  nested: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '[null,[null]]' }
+  },
+  noInt: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '10' } },
   string: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '"Makayla"' }

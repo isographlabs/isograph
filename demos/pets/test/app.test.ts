@@ -72,15 +72,15 @@ test('a call of loadDetails requests the details of the pet', async ({
 
   const [PetDetails, dispose] = loadDetails();
   onTestFinished(dispose);
-  expect(globals.graphqlFetch.mock.calls).toEqual([
+  expect(globals.graphqlFetch.mock.calls).toStrictEqual([
     [
-      'query ($id: ID!) { node(id: $id) { ... on Pet { id favoritePhrase nicknames } } }',
-      { id: 'pet-1' },
+      'query ($id: ID!, $v0: Int, $v1: Int!) { node(id: $id) { ... on Pet { id checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) { id } favoritePhrase nicknames } } }',
+      { id: 'pet-1', v1: 0 },
     ],
   ]);
-  await vi.waitFor(() =>
-    expect(renderToStaticMarkup(createElement(PetDetails))).toContain(
-      'Princess',
-    ),
-  );
+  await vi.waitFor(() => {
+    const details = renderToStaticMarkup(createElement(PetDetails));
+    expect(details).toContain('Princess');
+    expect(details).toContain('<h2>Check-ins</h2><p>6</p>');
+  });
 });

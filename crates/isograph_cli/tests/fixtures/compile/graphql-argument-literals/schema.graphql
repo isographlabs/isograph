@@ -6,7 +6,7 @@ type Query {
   boolean(value: Boolean!): String!
   stringOrNull(value: String): String!
   idOrNull(value: ID): String!
-  intOrNull(value: Int): String!
+  intOrNull(value: Int = 10): String!
   floatOrNull(value: Float): String!
   booleanOrNull(value: Boolean): String!
   strings(value: [String!]!): String!
@@ -17,4 +17,5 @@ type Query {
   listOrNull(value: [String!]): String!
   listOfIntsOrNull(value: [Int]): String!
   lists(value: [[Int!]!]!): String!
+  nested(value: [[Int]]): String!
 }
