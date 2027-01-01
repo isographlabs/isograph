@@ -32,7 +32,7 @@ This is about the design. What gets built is still only what the owner asked for
 - No two files of the repository have the same name, and CI checks this. A file says in its name what it is about, such as `readFromStore.ts` and not `read.ts`. The only exceptions are generated files, test fixtures, names that a tool requires, such as `Cargo.toml` and `package.json`, and conventional names, such as `lib.rs`, `index.ts` and `README.md`.
 - Make many separate small files, also when the compiler or a plugin generates them. Assume a bundler that does not drop unused code: an app must still load nothing that it does not need. For example, each field of a GraphQL type has a generated file of its own, because a page that selects `Pet.name` does not need the function of `Pet.age`.
 - Choose the cleanest design. i2 has no users, so a small diff and compatibility do not count.
-- An error message says what is wrong and what the author has to write, in at most two short sentences. It uses the words of the iso syntax, and does not explain how the compiler works. For example: `` `pet` is a `Cell`. To select from its value, put it inside `Cell* { … }`. ``
+- An error message is one short sentence in a form that the compiler already has: `… is not defined.`, `… is not in scope.`, `… does not fit ….` or `Expected …, found ….` If an existing error already appears for a mistake, do not add a check or a message for it. A message does not explain how the compiler works.
 - The execution plan, the iso syntax and the APIs for authors do not grow without the owner's approval.
 - When the owner describes an API, send the resulting types and one example, at most 20 lines, before the build. Then start the build in the same turn, and do not wait for another OK.
 
