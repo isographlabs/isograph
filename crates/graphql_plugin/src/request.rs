@@ -15,11 +15,9 @@ use typescript_artifacts::TypeScriptArtifact;
 use crate::schema::{GraphQLType, is_node, query_type};
 use crate::{GraphQLConfig, defined_field, linked_object};
 
-/// The fields of one object that the plan of a `fn` constructs.
 #[derive(Debug)]
 pub(crate) struct Request {
     root: RequestRoot,
-    /// The type of the object.
     object: EntityName,
     pub(crate) variables: Vec<RequestVariable>,
     selections: Selections,
@@ -28,10 +26,7 @@ pub(crate) struct Request {
 /// The object whose fields a request has.
 #[derive(Clone, Copy, Debug, strum::Display)]
 pub(crate) enum RequestRoot {
-    /// The query type.
     Query,
-    /// The record of the nested `fn`. The request finds it with
-    /// `node(id: $id)`.
     Node,
 }
 
@@ -53,11 +48,9 @@ struct Selections(BTreeMap<SelectedField, Option<LinkedSelections>>);
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct SelectedField {
     name: SelectableName,
-    /// In the order of the schema.
     arguments: Vec<(VariableName, VariableIndex)>,
 }
 
-/// What a link selects on the objects that it leads to.
 #[derive(Debug)]
 struct LinkedSelections {
     object: EntityName,
@@ -93,7 +86,6 @@ impl Request {
         format!("query {variables}{{ {selections} }}")
     }
 
-    /// The file that exports `request`, the function that sends this request.
     pub(crate) fn file(&self) -> PluginFile<TypeScriptHostLanguage> {
         let text = serde_json::Value::from(self.text());
         let Self { root, object, .. } = self;
@@ -176,9 +168,6 @@ impl SelectedField {
     }
 }
 
-/// The request of `request_root` for the plan `root` of a `fn`. `None` if the
-/// plan constructs no field of that object, or if `node(id)` cannot find the
-/// object. For the query type, the plans that `root` reaches count too.
 pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -223,8 +212,7 @@ pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHost
         .wrap_ok()
 }
 
-/// The entity of the record of `plan`. Each field of a record is on its entity
-/// or on every type. `None` if the plan has no field on an entity.
+/// Each field of a record is on its entity or on every type.
 fn record_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -246,7 +234,6 @@ struct RequestBuilder<'a, TProfile: CompilationProfile> {
     client: ClientId,
     config: &'a GraphQLConfig,
     plans: &'a [ReachedPlan],
-    /// The plans that contain the current one.
     path: Vec<&'a LoadablePlanKey>,
     variables: Vec<RequestVariable>,
 }
@@ -254,9 +241,6 @@ struct RequestBuilder<'a, TProfile: CompilationProfile> {
 impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
     RequestBuilder<'_, TProfile>
 {
-    /// Adds the GraphQL fields that `plan` selects on `entity`. A plan can
-    /// reach itself, but a GraphQL query cannot, so nothing is added for a plan
-    /// inside an equal one.
     fn select(
         &mut self,
         entity: EntityName,
@@ -355,7 +339,6 @@ mod tests {
 
     use crate::tests::{CLIENT, project, write};
 
-    /// The text of each request of a project with `source` in a file.
     fn texts(source: &str) -> Vec<String> {
         let mut db = project();
         write(

@@ -30,10 +30,8 @@ use crate::schema::{
     object_field_location, object_fields, object_location, object_names, parsed_schema, query_type,
 };
 
-/// The type of the global `graphqlStore`.
 const STORE: &str = "GraphQLStore";
 
-/// The type of the global `graphqlFetch`.
 const FETCH: &str = "GraphQLFetch";
 
 /// Reports the syntax errors of a GraphQL schema, and defines a struct and the
@@ -255,7 +253,6 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
     }
 }
 
-/// The step that sends `request` with `function`.
 fn addition(request: Request, function: PluginExport) -> Addition {
     let variables = request.variables.into_iter();
     let variables = variables.map(|variable| variable.value).collect();
@@ -327,8 +324,6 @@ fn fields_text<TProfile: CompilationProfile>(
     format!("import * as store from './store';\n\n{exports}")
 }
 
-/// The field `name` that the plugin defines on `entity`, and the object type
-/// that has it in the schema.
 fn defined_field<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -340,8 +335,6 @@ fn defined_field<'a, TProfile: CompilationProfile>(
         .filter(|(_, field)| signature(db, client, config, field).is_ok())
 }
 
-/// As `defined_field`, but also a field whose types the plugin does not
-/// support.
 fn schema_field<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -349,7 +342,6 @@ fn schema_field<'a, TProfile: CompilationProfile>(
     entity: EntityName,
     name: SelectableName,
 ) -> Option<(EntityName, &'a ObjectField)> {
-    // The ID of a struct is a member and not a field.
     if entity != *ROOT && name == "id" {
         return None;
     }
@@ -358,14 +350,11 @@ fn schema_field<'a, TProfile: CompilationProfile>(
     (object, field).wrap_some()
 }
 
-/// A type in a field of the schema for which the plugin has no iso type.
 struct UnsupportedType<'a> {
-    /// `None` if it is the type of the field itself.
     argument: Option<VariableName>,
     type_: &'a GraphQLType,
 }
 
-/// The parameters that a selection passes, and the target.
 fn signature<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -413,7 +402,6 @@ fn entity_type(name: EntityName, arguments: Vec<IsoType>) -> IsoType {
     IsoType::Entity(EntityType::new(name, arguments))
 }
 
-/// The object type whose fields the plugin defines on `entity`.
 fn object_of_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -429,8 +417,6 @@ fn object_of_entity<TProfile: CompilationProfile>(
         .map(|()| entity)
 }
 
-/// The object type `T` if `type_` is `T`, `T!` or `[T!]!` and the plugin
-/// defines a struct for `T`.
 fn linked_object<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -453,7 +439,6 @@ fn linked_object<TProfile: CompilationProfile>(
         .map(|()| name.dereference())
 }
 
-/// `None` if `type_` contains a type that is not a built-in scalar.
 fn scalar_type(type_: &GraphQLType) -> Option<IsoType> {
     match type_ {
         GraphQLType::NonNull(type_) => non_null_scalar_type(type_),
@@ -472,7 +457,6 @@ fn non_null_scalar_type(type_: &NonNullType) -> Option<IsoType> {
     .wrap_some()
 }
 
-/// The built-in entity for a built-in scalar of GraphQL.
 fn scalar(name: EntityName) -> Option<&'static str> {
     match name.lookup() {
         "String" | "ID" => STRING.wrap_some(),
@@ -801,7 +785,6 @@ export const Query$tags = store.readScalar('Query', 'tags', store.option(store.l
         static CALLS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
     }
 
-    /// Records the name of each memo that is called.
     struct RecordCalls;
 
     impl tracing::Subscriber for RecordCalls {
@@ -821,7 +804,6 @@ export const Query$tags = store.readScalar('Query', 'tags', store.option(store.l
         fn exit(&self, _: &tracing::span::Id) {}
     }
 
-    /// How often this thread calls `memo` during `read`.
     fn calls_of(memo: &str, read: impl FnOnce()) -> usize {
         // A subscriber of one thread misses the spans that another thread
         // reached first.
@@ -857,7 +839,6 @@ export const Query$tags = store.readScalar('Query', 'tags', store.option(store.l
             "schema.graphql",
             "type Pet { name: Int }  type Query { version: Int }",
         );
-        // Each lookup that runs calls this memo.
         let calls = calls_of("object_fields", || look_up_version(db.reference()));
         assert_eq!(calls, 0);
     }
@@ -876,7 +857,6 @@ export const Query$tags = store.readScalar('Query', 'tags', store.option(store.l
             "schema.graphql",
             r#"type Query { "b" version: Int }"#,
         );
-        // `fields_text` calls this memo.
         let calls = calls_of("object_fields", || look_up_version(db.reference()));
         assert_eq!(calls, 0);
     }

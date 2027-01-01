@@ -18,7 +18,6 @@ use prelude::Postfix;
 
 use crate::GraphQLConfig;
 
-/// A field of an object type, without the places of its parts in the schema.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ObjectField {
     pub(crate) arguments: Vec<ObjectFieldArgument>,
@@ -31,7 +30,6 @@ pub(crate) struct ObjectFieldArgument {
     pub(crate) type_: GraphQLType,
 }
 
-/// `[Int!]` is `Nullable(List(NonNull(Named(Int))))`.
 #[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
 pub(crate) enum GraphQLType {
     #[strum(to_string = "{0}!")]
@@ -91,7 +89,6 @@ impl From<&FieldDefinition> for ObjectField {
     }
 }
 
-/// `None` if the file has no text.
 #[memo]
 pub(crate) fn parsed_schema<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -101,8 +98,6 @@ pub(crate) fn parsed_schema<TProfile: CompilationProfile>(
     file_contents(db, client, path).as_deref().map(parse_schema)
 }
 
-/// The definitions and the extensions that have no syntax error, with their
-/// files.
 fn definitions_in_files<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -123,7 +118,6 @@ fn definitions_in_files<'a, TProfile: CompilationProfile>(
         })
 }
 
-/// See `definitions_in_files`.
 fn definitions<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -132,7 +126,6 @@ fn definitions<'a, TProfile: CompilationProfile>(
     definitions_in_files(db, client, config).map(|(_, definition)| definition)
 }
 
-/// The place of the name in the definition of the object type `name`.
 pub(crate) fn object_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -151,7 +144,6 @@ pub(crate) fn object_location<TProfile: CompilationProfile>(
     })
 }
 
-/// The place of the name in the definition that `object_field` returns.
 pub(crate) fn object_field_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -181,8 +173,6 @@ pub(crate) fn object_names<'a, TProfile: CompilationProfile>(
     })
 }
 
-/// The definitions of the fields of the object type `object`, also those in its
-/// extensions, with their files.
 fn field_definitions<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -206,8 +196,6 @@ fn field_definitions<'a, TProfile: CompilationProfile>(
         })
 }
 
-/// The fields of the object type `object`. The last definition of a field, if
-/// the schema has several.
 #[memo]
 pub(crate) fn object_fields<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -220,9 +208,8 @@ pub(crate) fn object_fields<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The description of each field in `object_fields`. An `ObjectField` has no
-/// description, so that an edit of one does not create a request or a file
-/// again.
+/// An `ObjectField` has no description, so that an edit of one does not create
+/// a request or a file again.
 #[memo]
 fn object_field_descriptions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -268,7 +255,6 @@ pub(crate) fn object_field<TProfile: CompilationProfile>(
         .cloned()
 }
 
-/// Whether the object type `name` has the field `id: ID!`.
 #[memo]
 pub(crate) fn has_id<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -286,8 +272,6 @@ pub(crate) fn has_id<TProfile: CompilationProfile>(
         })
 }
 
-/// Whether the query type has the field `node(id: ID!): Node`, and the object
-/// type `name` implements `Node`.
 #[memo]
 pub(crate) fn is_node<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -321,7 +305,6 @@ pub(crate) fn is_node<TProfile: CompilationProfile>(
         })
 }
 
-/// The object type whose fields are fields of `Root`.
 #[memo]
 pub(crate) fn query_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
