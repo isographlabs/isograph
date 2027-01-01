@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, Read};
 
-use lsp_server::Message;
+use lsp_server::{Message, RequestId};
 use prelude::Postfix;
+use serde_json::value::{RawValue, to_raw_value};
 
 const CONTENT_LENGTH: &str = "Content-Length";
 
@@ -33,10 +35,25 @@ impl Frame {
             return None.wrap_ok();
         };
         let message = parse(body.as_slice())?;
-        let mut bytes = format!("{CONTENT_LENGTH}: {}\r\n\r\n", body.len()).into_bytes();
-        bytes.extend(body);
+        let bytes = frame_bytes(body);
         Frame { bytes, message }.wrap_some().wrap_ok()
     }
+
+    pub(crate) fn with_id(self, id: RequestId) -> Result<Vec<u8>, ReadMessageError> {
+        let body = read_body(&mut self.bytes.as_slice())?.ok_or(ReadMessageError::TruncatedBody)?;
+        let mut fields: BTreeMap<String, &RawValue> =
+            serde_json::from_slice(body.as_slice()).map_err(ReadMessageError::Payload)?;
+        let id = to_raw_value(id.reference()).map_err(ReadMessageError::Payload)?;
+        fields.insert("id".to_owned(), id.as_ref());
+        let body = serde_json::to_vec(fields.reference()).map_err(ReadMessageError::Payload)?;
+        frame_bytes(body).wrap_ok()
+    }
+}
+
+pub(crate) fn frame_bytes(body: Vec<u8>) -> Vec<u8> {
+    let mut bytes = format!("{CONTENT_LENGTH}: {}\r\n\r\n", body.len()).into_bytes();
+    bytes.extend(body);
+    bytes
 }
 
 pub(crate) fn read_message(reader: &mut impl BufRead) -> Result<Option<Message>, ReadMessageError> {

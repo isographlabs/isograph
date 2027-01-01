@@ -1332,18 +1332,17 @@ fn semantic_tokens(
         .expect("the test opened this document")
 }
 
-/// Each daemon starts with this ID, so the one of the old daemon has to be read
-/// before a restart.
 fn answer_refresh(stdin: &mut impl Write, stdout: &mut impl BufRead) {
-    let id = RequestId::from("isograph/refresh/0".to_owned());
-    while !matches!(read_message(stdout), Message::Request(request) if request.id == id) {}
+    let id = loop {
+        if let Message::Request(request) = read_message(stdout)
+            && request.method == SemanticTokensRefresh::METHOD
+        {
+            break request.id;
+        }
+    };
     write_message(
         stdin,
-        Message::Response(lsp_server::Response {
-            id,
-            result: serde_json::Value::Null.wrap_some(),
-            error: None,
-        }),
+        Message::Response(lsp_server::Response::new_ok(id, ())),
     );
 }
 
