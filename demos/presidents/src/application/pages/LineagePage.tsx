@@ -1,22 +1,34 @@
 import { useCell } from '@isograph/react';
-import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
-import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
+import { ReadCell } from '../ReadCell';
 
 export const LineagePage = iso(`
   field Root.LineagePage(termId: TermId) @description(
     "The list starts with the selected president and ends with Washington."
   ) {
-    term(termId) {
-      when Some {
-        president {
-          fetch {
-            tabTitle
+    match term(termId) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            president {
+              match fetch {
+                Pending => {}
+                Ready => match {
+                  Err => {}
+                  Ok => {
+                    tabTitle
+                  }
+                }
+              }
+            }
+            Lineage
           }
         }
-        Lineage
       }
     }
   }
@@ -31,17 +43,21 @@ export const LineagePage = iso(`
           Each predecessor is requested after the one after it arrives.
         </p>
         <ol className="lineage">
-          <Suspense fallback={<li className="lineage-pending">Loading…</li>}>
-            <ReadPromiseWrapper wrapper={selected.term}>
-              {({ Some: term }) =>
-                term == null ? (
-                  <li className="blank">No such president.</li>
-                ) : (
-                  <term.Lineage onSelect={onSelect} />
-                )
+          <ReadCell cell={selected.term}>
+            {(term) => {
+              if (term.kind === 'Async.Pending') {
+                return <li className="lineage-pending">Loading…</li>;
               }
-            </ReadPromiseWrapper>
-          </Suspense>
+              if (term.value.kind === 'Result.Err') {
+                return <li className="blank">The term did not load.</li>;
+              }
+              if (term.value.value.kind === 'Option.None') {
+                return <li className="blank">No such president.</li>;
+              }
+              const { Lineage } = term.value.value.value;
+              return <Lineage onSelect={onSelect} />;
+            }}
+          </ReadCell>
         </ol>
       </main>
     );

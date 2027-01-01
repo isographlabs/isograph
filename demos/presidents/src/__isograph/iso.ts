@@ -45,11 +45,22 @@ import type loadable__08c2036814789e76 from './loadables/08c2036814789e76/loadab
 import type loadable__108f2bd260eae3c5 from './loadables/108f2bd260eae3c5/loadable';
 import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
-import type loadable__e3bb69b76968bc17 from './loadables/e3bb69b76968bc17/loadable';
-import type { Connection, Option, President, Term } from './types';
+import type loadable__7567d5f805394b4c from './loadables/7567d5f805394b4c/loadable';
+import type {
+  Async,
+  Connection,
+  Option,
+  President,
+  PresidentList,
+  Result,
+  Term,
+} from './types';
 
-type Type0__President = ItemCleanupPair<ConstructedField<President>>;
-type Type1__Term = ItemCleanupPair<ConstructedField<Option<Term>>>;
+type Type0__President = ConstructedField<Async<Result<President>>>;
+type Type1__Term = ItemCleanupPair<
+  ConstructedField<Async<Result<Option<Term>>>>
+>;
+type Type2__Term = ConstructedField<Async<Result<Term>>>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'entity ResponseCache', $T>,
 ): Entity;
@@ -97,14 +108,16 @@ export function iso<$T>(
 ): IdentityWithInput<President__zoom__param>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field PresidentId.fetch', $T>,
-): <F extends (input: PresidentId__fetch__param) => Type0__President>(
-  field: F,
-) => F;
+): <
+  F extends (
+    input: PresidentId__fetch__param,
+  ) => ItemCleanupPair<Type0__President>,
+>(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field PresidentRef.fetch', $T>,
-): <
-  F extends (input: PresidentRef__fetch__param) => ConstructedField<President>,
->(field: F) => F;
+): <F extends (input: PresidentRef__fetch__param) => Type0__President>(
+  field: F,
+) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.GalleryPage', $T>,
 ): IdentityWithInput<Root__GalleryPage__param>;
@@ -134,9 +147,11 @@ export function iso<$T>(
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.presidents', $T>,
-): <F extends (input: Root__presidents__param) => Type0__President>(
-  field: F,
-) => F;
+): <
+  F extends (
+    input: Root__presidents__param,
+  ) => ItemCleanupPair<ConstructedField<Async<Result<PresidentList>>>>,
+>(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.term', $T>,
 ): <F extends (input: Root__term__param) => Type1__Term>(field: F) => F;
@@ -170,16 +185,12 @@ export function iso<$T>(
 ) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field TermId.fetch', $T>,
-): <
-  F extends (
-    input: TermId__fetch__param,
-  ) => ItemCleanupPair<ConstructedField<Term>>,
->(field: F) => F;
-export function iso<$T>(
-  literal: $T & MatchesWhitespaceAndString<'field TermRef.fetch', $T>,
-): <F extends (input: TermRef__fetch__param) => ConstructedField<Term>>(
+): <F extends (input: TermId__fetch__param) => ItemCleanupPair<Type2__Term>>(
   field: F,
 ) => F;
+export function iso<$T>(
+  literal: $T & MatchesWhitespaceAndString<'field TermRef.fetch', $T>,
+): <F extends (input: TermRef__fetch__param) => Type2__Term>(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field<T> T.luckyNumber', $T>,
 ): <F extends <T>(input: every_type__luckyNumber__param<T>) => unknown>(
@@ -192,10 +203,24 @@ export function iso<$T>(
       `
   // The list waits for one request, and each Card then requests its president.
   fn(ids: Array<PresidentId>) => {
-    presidents(ids) {
-      terms {
-        fetch {
-          Card
+    match presidents(ids) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          presidents {
+            terms {
+              match fetch {
+                Pending => {}
+                Ready => match {
+                  Err => {}
+                  Ok => {
+                    Card
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -203,7 +228,7 @@ export function iso<$T>(
 `,
       $T
     >,
-): typeof loadable__e3bb69b76968bc17;
+): typeof loadable__7567d5f805394b4c;
 export function iso<$T>(
   literal: $T & MatchesExactString<`fn() => MountRushmorePage`, $T>,
 ): typeof loadable__69e1e2a1a39aa6e7;

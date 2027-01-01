@@ -1,32 +1,59 @@
 import { useCell } from '@isograph/react';
-import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
-import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
+import { ReadCell } from '../ReadCell';
 
 export const MountRushmorePage = iso(`
   field Root.MountRushmorePage @description(
     "Each of the four portraits appears as soon as its request finishes."
   ) {
-    washington: term(TermId(1)) {
-      when Some {
-        Card
+    washington: match term(TermId(1)) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            Card
+          }
+        }
       }
     }
-    jefferson: term(TermId(3)) {
-      when Some {
-        Card
+    jefferson: match term(TermId(3)) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            Card
+          }
+        }
       }
     }
-    roosevelt: term(TermId(26)) {
-      when Some {
-        Card
+    roosevelt: match term(TermId(26)) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            Card
+          }
+        }
       }
     }
-    lincoln: term(TermId(16)) {
-      when Some {
-        Card
+    lincoln: match term(TermId(16)) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            Card
+          }
+        }
       }
     }
     silly {
@@ -67,19 +94,27 @@ export const MountRushmorePage = iso(`
           <ol className="faces">
             {faces.map((face, index) => (
               <li key={index} className="face">
-                <Suspense
-                  fallback={<span className="face-pending">Loading…</span>}
-                >
-                  <ReadPromiseWrapper wrapper={face}>
-                    {({ Some: term }) =>
-                      term == null ? (
-                        <span className="face-pending">No such president.</span>
-                      ) : (
-                        <term.Card onSelect={onSelect} />
-                      )
+                <ReadCell cell={face}>
+                  {(term) => {
+                    if (term.kind === 'Async.Pending') {
+                      return <span className="face-pending">Loading…</span>;
                     }
-                  </ReadPromiseWrapper>
-                </Suspense>
+                    if (term.value.kind === 'Result.Err') {
+                      return (
+                        <span className="face-pending">
+                          The term did not load.
+                        </span>
+                      );
+                    }
+                    if (term.value.value.kind === 'Option.None') {
+                      return (
+                        <span className="face-pending">No such president.</span>
+                      );
+                    }
+                    const { Card } = term.value.value.value;
+                    return <Card onSelect={onSelect} />;
+                  }}
+                </ReadCell>
               </li>
             ))}
           </ol>

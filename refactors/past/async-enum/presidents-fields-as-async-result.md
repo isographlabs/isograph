@@ -1,6 +1,6 @@
 # The presidents and terms of the presidents demo are `Async<Result<…>>`
 
-This PR gives the fields of the presidents demo that load a president or a term a type with `Async<Result<…>>`, and it rewrites the components that read them. [async-enum-prs.md](./async-enum-prs.md) says how a field whose record changes gives its reader a cell.
+This PR gives the fields of the presidents demo that load a president or a term a type with `Async<Result<…>>`, and it rewrites the components that read them. [async-enum-prs.md](../../pending/async-enum/async-enum-prs.md) says how a field whose record changes gives its reader a cell.
 
 ## The fields
 
@@ -14,9 +14,18 @@ TermRef.fetch        to Term            to Async<Result<Term>>
 Root.term            to Option<Term>    to Async<Result<Option<Term>>>
 Root.neighbor        to Option<Term>    to Async<Result<Option<Term>>>
 Term.predecessor     to Option<Term>    to Async<Result<Option<Term>>>
+Root.presidents      to President       to Async<Result<PresidentList>>
 ```
 
-Two functions in `demos/presidents/src/data-layer/latestRecord.ts` take the place of `promisedRecord`.
+`PresidentList` is a struct with the list as a member, because a selection on a member with the type `Array<President>` is on each item.
+
+```iso
+struct PresidentList {
+  presidents: Array<President>
+}
+```
+
+Two functions in [latestRecord.ts](../../../demos/presidents/src/data-layer/latestRecord.ts) take the place of `promisedRecord` for these fields.
 
 ```ts
 export function loaded<R>(
@@ -79,15 +88,15 @@ export const Card = iso(`
   }
 `)(({ data }) => {
   return function CardComponent({ onSelect }: SelectProps) {
-    const { president, id, yearsInOffice, luckyNumber } = useCell(data);
-    const fetch = useCell(president.fetch);
+    const selected = useCell(data);
+    const fetch = useCell(selected.president.fetch);
     if (fetch.kind === 'Async.Pending') {
       return <PendingFrame>Loading…</PendingFrame>;
     }
     if (fetch.value.kind === 'Result.Err') {
       return <EmptyFrame>The president did not load.</EmptyFrame>;
     }
-    const { Portrait, name } = fetch.value.value;
+    const president = fetch.value.value;
     …
   };
 });
@@ -95,11 +104,8 @@ export const Card = iso(`
 
 ## What follows
 
-- Each component that calls `readPromise` or renders `ReadPromiseWrapper` for one of these fields reads the `kind` after `useCell`: `Card.tsx`, `Nameplate.tsx`, `Lineage.tsx`, `Stepper.tsx`, `TimelineRow.tsx`, `GalleryPage.tsx`, `LineagePage.tsx` and `MountRushmorePage.tsx`.
+- Each component that calls `readPromise` or renders `ReadPromiseWrapper` for one of these fields reads the `kind` after `useCell`: `Card.tsx`, `Nameplate.tsx`, `Lineage.tsx`, `Stepper.tsx`, `TimelineRow.tsx`, `GalleryPage.tsx`, `LineagePage.tsx`, `MountRushmorePage.tsx` and `FavoritesPage.tsx`. Where a hook cannot be called, such as in a loop, the component `ReadCell` calls `useCell` and passes the value to its children.
 - A selection `when Some { … }` below `term`, `neighbor` or `predecessor` becomes a `match` through `Async`, `Result` and `Option`.
 - The `Suspense` elements and error boundaries around these reads have nothing to catch, and the PR removes them.
-- `promisedRecord` goes away. `promisedRecords`, `ReadPromiseWrapper.tsx` and `FavoritesPage.tsx` stay as they are, because `Root.presidents` gives a list.
-
-## Not decided
-
-- `Root.presidents` waits for the decision about lists in [async-enum-prs.md](./async-enum-prs.md). Until then it gives a `PromiseWrapper`.
+- `promisedRecords` goes away. `promisedRecord` and `ReadPromiseWrapper.tsx` stay until [pagination-hooks-on-async-result.md](../../pending/async-enum/pagination-hooks-on-async-result.md) changes `Root.presidentsConnection` and the timeline page, which still use them.
+- The test plugin logs `PresidentRef.fetch` without the ID of the president, because the record of the field is an enum value.

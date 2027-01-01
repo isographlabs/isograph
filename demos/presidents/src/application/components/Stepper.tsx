@@ -1,22 +1,35 @@
 import { useCell } from '@isograph/react';
-import { Suspense, useEffect } from 'react';
+import { useEffect } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
-import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const Stepper = iso(`
   field Root.Stepper(termId: TermId) @description(
     "The left and right arrow keys do the same thing as Previous and Next."
   ) {
-    previous: neighbor(termId, Neighbor.Predecessor) {
-      when Some {
-        id
+    previous: match neighbor(termId, Neighbor.Predecessor) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            id
+          }
+        }
       }
     }
-    next: neighbor(termId, Neighbor.Successor) {
-      when Some {
-        id
+    next: match neighbor(termId, Neighbor.Successor) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            id
+          }
+        }
       }
     }
   }
@@ -24,29 +37,24 @@ export const Stepper = iso(`
   log('constructing', `Root.Stepper(${termId})`);
   return function StepperComponent({ onSelect }: SelectProps) {
     const selected = useCell(data);
+    const previous = useCell(selected.previous);
+    const next = useCell(selected.next);
+    const stepTo = (neighbor: typeof previous) => {
+      if (
+        neighbor.kind === 'Async.Pending' ||
+        neighbor.value.kind === 'Result.Err' ||
+        neighbor.value.value.kind === 'Option.None'
+      ) {
+        return null;
+      }
+      const { id } = neighbor.value.value.value;
+      return () => onSelect(id);
+    };
     return (
       <div className="stepper">
-        <Suspense fallback={<StepButton direction="previous" step={null} />}>
-          <ReadPromiseWrapper wrapper={selected.previous}>
-            {({ Some: previous }) => (
-              <StepButton
-                direction="previous"
-                step={previous == null ? null : () => onSelect(previous.id)}
-              />
-            )}
-          </ReadPromiseWrapper>
-        </Suspense>
+        <StepButton direction="previous" step={stepTo(previous)} />
         <span className="stepper-hint">or the ← and → keys</span>
-        <Suspense fallback={<StepButton direction="next" step={null} />}>
-          <ReadPromiseWrapper wrapper={selected.next}>
-            {({ Some: next }) => (
-              <StepButton
-                direction="next"
-                step={next == null ? null : () => onSelect(next.id)}
-              />
-            )}
-          </ReadPromiseWrapper>
-        </Suspense>
+        <StepButton direction="next" step={stepTo(next)} />
       </div>
     );
   };

@@ -26,7 +26,7 @@ export const funFact = iso(`
 );
 ```
 
-`birthplace` has the same type, and `facts` has `to Async<Result<Facts>>`. `latestRecord` and `loaded` are the functions of [presidents-fields-as-async-result.md](./presidents-fields-as-async-result.md).
+`birthplace` has the same type, and `facts` has `to Async<Result<Facts>>`. `latestRecord` and `loaded` are the functions of [presidents-fields-as-async-result.md](../../past/async-enum/presidents-fields-as-async-result.md).
 
 ## The example
 

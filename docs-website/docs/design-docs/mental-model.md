@@ -129,7 +129,7 @@ Executing `fn() => HomePage` for `field Root.HomePage { currentUser { name } oth
 
 1. Tick 0: the runtime calls the function of `currentUser`. The function does whatever it wants; here it starts a request for the current user. It returns its `ConstructedField`.
 2. Tick 0: the runtime calls `mergedSelectionSet(constructRecord)` on that `ConstructedField`. `constructRecord` constructs, on one user record, the selections that every reader of `currentUser` in this plan wrote under it; here that is `name`. The field keeps `constructRecord` until it has a record.
-3. Tick 0: the runtime calls `readerSelectionSet` for the selection set of `HomePage`. With the demo's data layer it returns a `PromiseWrapper<{ name }>`. The runtime then calls the function of `HomePage` with a cell that holds `{ currentUser, otherField }`. `HomePage` returns a component that reads `currentUser` inside a Suspense boundary.
+3. Tick 0: the runtime calls `readerSelectionSet` for the selection set of `HomePage`. With `promisedRecord` from [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record) it returns a `PromiseWrapper<{ name }>`. The runtime then calls the function of `HomePage` with a cell that holds `{ currentUser, otherField }`. `HomePage` returns a component that reads `currentUser` inside a Suspense boundary.
 4. When the response arrives, `currentUser` calls `constructRecord(user)`, which constructs `name` during that call, and the wrapper resolves.
 
 The runtime never waits. A field whose record exists already calls `constructRecord` during step 2, and its reader gets `{ name }` without a wrapper. The plan is the same in both cases.

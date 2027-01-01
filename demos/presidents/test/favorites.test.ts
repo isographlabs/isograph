@@ -20,10 +20,10 @@ test('Root.presidents keeps only the presidents with the given IDs', async ({
     parameters: { ids: [id], cache: noCache },
     self: null,
   });
-  const [kept] = field.mergedSelectionSet((president) => [
-    president.id,
-    () => {},
-  ]);
-  vi.runAllTimers();
-  expect(await kept.promise).toEqual([id]);
+  const [latest] = field.mergedSelectionSet((list) => [list, () => {}]);
+  await vi.runAllTimersAsync();
+  expect(latest.getUnsafe()).toMatchObject({
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { presidents: [{ id }] } },
+  });
 });

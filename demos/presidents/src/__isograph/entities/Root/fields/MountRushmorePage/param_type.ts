@@ -10,22 +10,44 @@ import type { Term__Card__output_type } from '../../../../entities/Term/fields/C
 import type { every_type__log__output_type } from '../../../../every_type/fields/log/output_type';
 import type { SillyName } from '../../../../types';
 
-type Type0__Term = {
-  readonly Some: {
-    /** Selecting the portrait opens that president’s gallery. */
-    readonly Card: Term__Card__output_type;
-  } | null;
+type Type0__Record = Record<PropertyKey, never>;
+type Type1 = {
+  readonly kind: 'Async.Pending';
+  readonly value: Type0__Record;
+};
+type Type2__Term = {
+  readonly kind: 'Async.Ready';
+  readonly value: {
+    readonly kind: 'Result.Err';
+    readonly value: Type0__Record;
+  } | {
+    readonly kind: 'Result.Ok';
+    readonly value: {
+      readonly kind: 'Option.None';
+      readonly value: Type0__Record;
+    } | {
+      readonly kind: 'Option.Some';
+      readonly value: {
+        /** Selecting the portrait opens that president’s gallery. */
+        readonly Card: Term__Card__output_type;
+      };
+    };
+  };
 };
 export type Root__MountRushmorePage__param = {
   readonly data: ReadonlyCell<{
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly jefferson: ReturnType<typeof Root__term__read<Type0__Term>>;
+    readonly jefferson: ReturnType<
+      typeof Root__term__read<Type1 | Type2__Term>
+    >;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly lincoln: ReturnType<typeof Root__term__read<Type0__Term>>;
+    readonly lincoln: ReturnType<typeof Root__term__read<Type1 | Type2__Term>>;
     /** Prints `text` when it is constructed and at its cleanup. */
     readonly log: every_type__log__output_type<null>;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly roosevelt: ReturnType<typeof Root__term__read<Type0__Term>>;
+    readonly roosevelt: ReturnType<
+      typeof Root__term__read<Type1 | Type2__Term>
+    >;
     readonly silly: ReturnType<
       typeof Root__silly__read<{
         /** The conversion ignores the browser’s language setting. */
@@ -56,7 +78,9 @@ export type Root__MountRushmorePage__param = {
       }>
     >;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly washington: ReturnType<typeof Root__term__read<Type0__Term>>;
+    readonly washington: ReturnType<
+      typeof Root__term__read<Type1 | Type2__Term>
+    >;
   }>;
   readonly parameters: {};
   readonly self: null;

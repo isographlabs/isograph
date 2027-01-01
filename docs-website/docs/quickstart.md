@@ -74,15 +74,21 @@ export const initials = iso(`
 
 The file declares a field on the type `President`. When you save it, the compiler adds the types of the field to the generated files.
 
-`Card.tsx` in the same folder selects `president`, and under `fetch` it selects `Portrait`, `name` and `luckyNumber` of the president. Add `initials` to them:
+`Card.tsx` in the same folder selects `president`, and in the arm `Ok` of `fetch` it selects `Portrait`, `name` and `luckyNumber` of the president. Add `initials` to them:
 
 ```text
 president {
-  fetch {
-    Portrait
-    name
-    initials
-    luckyNumber
+  match fetch {
+    Pending => {}
+    Ready => match {
+      Err => {}
+      Ok => {
+        Portrait
+        name
+        initials
+        luckyNumber
+      }
+    }
   }
 }
 ```

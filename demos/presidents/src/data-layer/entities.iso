@@ -139,3 +139,11 @@ struct President @description(
     "Cleveland has two, 22 and 24. Everyone else in the collection has one."
   )
 }
+
+struct PresidentList @description(
+  "The favorites page lists the presidents with a medal."
+) {
+  presidents: Array<President> @description(
+    "Cleveland appears once, although he served two terms."
+  )
+}

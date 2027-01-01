@@ -1,15 +1,23 @@
 import {
   applyDirectly,
+  brand,
   mapPromiseWrapper,
   wrapPromise,
   wrapResolvedValue,
 } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import type { Connection, Option, President, Term } from '../__isograph/types';
+import type {
+  Connection,
+  Option,
+  President,
+  PresidentList,
+  Term,
+} from '../__isograph/types';
 import { log, logLifetime } from '../log';
 import { favorite } from '../favorites';
 import { createCell } from './createCell';
-import { promisedRecord, promisedRecords } from './promisedRecord';
+import { latestRecord, loaded } from './latestRecord';
+import { promisedRecord } from './promisedRecord';
 import { sendRequest } from './request';
 
 export const isFavorite = iso(`
@@ -113,18 +121,18 @@ export const luckyNumber = iso(`
 export const fetchPresidentWithId = iso(`
   field PresidentId.fetch(
     cache: ResponseCache @global
-  ) to President @disposable @description(
+  ) to Async<Result<President>> @disposable @description(
     "One request returns the president and his terms."
   )
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`PresidentId(${self}).fetch`, () => {
     const [wrapper, cancel] = cache.fetch<President>(`/presidents/${self}`);
-    return [promisedRecord(wrapper), cancel];
+    return [latestRecord(loaded(wrapper)), cancel];
   }),
 );
 
 export const fetchPresident = iso(`
-  field PresidentRef.fetch to President @description(
+  field PresidentRef.fetch to Async<Result<President>> @description(
     "Only an ID sends a request. A record is there at once."
   ) {
     when Id {
@@ -133,9 +141,9 @@ export const fetchPresident = iso(`
   }
 `)(({ data, self }) => {
   log('constructing', `${self.kind}.fetch`);
-  return promisedRecord(
+  return latestRecord(
     self.kind === 'PresidentRef.Record'
-      ? wrapResolvedValue(self.value)
+      ? loaded(wrapResolvedValue(self.value))
       : // `Id` is not null when `self.kind` is `PresidentRef.Id`.
         data.getUnsafe().Id!.fetch,
   );
@@ -144,19 +152,21 @@ export const fetchPresident = iso(`
 export const fetchTermWithId = iso(`
   field TermId.fetch(
     cache: ResponseCache @global
-  ) to Term @disposable @description(
-    "The promise rejects if no term has the ID, such as 38."
+  ) to Async<Result<Term>> @disposable @description(
+    "The result is Err if no term has the ID, such as 38."
   )
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`TermId(${self}).fetch`, () => {
     const [wrapper, cancel] = cache.fetch<Option<Term>>(`/terms/${self}`);
     return [
-      promisedRecord(
-        wrapPromise(
-          wrapper.promise.then(({ value }) => {
-            if (value == null) throw new Error(`There is no term ${self}.`);
-            return value;
-          }),
+      latestRecord(
+        loaded(
+          wrapPromise(
+            wrapper.promise.then(({ value }) => {
+              if (value == null) throw new Error(`There is no term ${self}.`);
+              return value;
+            }),
+          ),
         ),
       ),
       cancel,
@@ -165,7 +175,7 @@ export const fetchTermWithId = iso(`
 );
 
 export const fetchTerm = iso(`
-  field TermRef.fetch to Term @description(
+  field TermRef.fetch to Async<Result<Term>> @description(
     "Only an ID sends a request. A record is there at once."
   ) {
     when Id {
@@ -174,9 +184,9 @@ export const fetchTerm = iso(`
   }
 `)(({ data, self }) => {
   log('constructing', `${self.kind}.fetch`);
-  return promisedRecord(
+  return latestRecord(
     self.kind === 'TermRef.Record'
-      ? wrapResolvedValue(self.value)
+      ? loaded(wrapResolvedValue(self.value))
       : // `Id` is not null when `self.kind` is `TermRef.Id`.
         data.getUnsafe().Id!.fetch,
   );
@@ -186,7 +196,7 @@ export const presidents = iso(`
   field Root.presidents(
     ids: Array<PresidentId>
     cache: ResponseCache @global
-  ) to President @disposable @description(
+  ) to Async<Result<PresidentList>> @disposable @description(
     "The endpoint returns everyone, and only the presidents with these IDs stay."
   )
 `)(({ parameters: { ids, cache } }) =>
@@ -194,9 +204,13 @@ export const presidents = iso(`
     const [wrapper, cancel] =
       cache.fetch<ReadonlyArray<President>>('/presidents');
     return [
-      promisedRecords(
-        mapPromiseWrapper(wrapper, (everyone) =>
-          everyone.filter(({ id }) => ids.includes(id)),
+      latestRecord(
+        loaded(
+          mapPromiseWrapper(wrapper, (everyone) =>
+            brand<PresidentList>({
+              presidents: everyone.filter(({ id }) => ids.includes(id)),
+            }),
+          ),
         ),
       ),
       cancel,
@@ -227,13 +241,13 @@ export const term = iso(`
   field Root.term(
     termId: TermId
     cache: ResponseCache @global
-  ) to Option<Term> @disposable @description(
+  ) to Async<Result<Option<Term>>> @disposable @description(
     "The demo ends with Nixon (37). Looking up 38 returns None."
   )
 `)(({ parameters: { termId, cache } }) =>
   logLifetime(`Root.term(${termId})`, () => {
     const [wrapper, cancel] = cache.fetch<Option<Term>>(`/terms/${termId}`);
-    return [promisedRecord(wrapper), cancel];
+    return [latestRecord(loaded(wrapper)), cancel];
   }),
 );
 
@@ -242,7 +256,7 @@ export const neighbor = iso(`
     termId: TermId @description("The term whose neighbor is returned.")
     side: Neighbor
     cache: ResponseCache @global
-  ) to Option<Term> @disposable @description(
+  ) to Async<Result<Option<Term>>> @disposable @description(
     "The demo returns None before Washington and after Nixon."
   )
 `)(({ parameters: { termId, side, cache } }) =>
@@ -252,14 +266,14 @@ export const neighbor = iso(`
     const [wrapper, cancel] = cache.fetch<Option<Term>>(
       `/terms/${termId}/${path}`,
     );
-    return [promisedRecord(wrapper), cancel];
+    return [latestRecord(loaded(wrapper)), cancel];
   }),
 );
 
 export const predecessor = iso(`
   field Term.predecessor(
     cache: ResponseCache @global
-  ) to Option<Term> @disposable @description(
+  ) to Async<Result<Option<Term>>> @disposable @description(
     "Washington has no predecessor, so the lookup returns None."
   )
 `)(({ parameters: { cache }, self }) =>
@@ -267,6 +281,6 @@ export const predecessor = iso(`
     const [wrapper, cancel] = cache.fetch<Option<Term>>(
       `/terms/${self}/predecessor`,
     );
-    return [promisedRecord(wrapper), cancel];
+    return [latestRecord(loaded(wrapper)), cancel];
   }),
 );

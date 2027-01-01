@@ -109,6 +109,12 @@ export type President = {
 export type PresidentId = number & {
   readonly [nominal]: readonly ['PresidentId'];
 };
+export type PresidentList = {
+  /** Cleveland appears once, although he served two terms. */
+  readonly presidents: ReadonlyArray<President>;
+} & {
+  readonly [nominal]: readonly ['PresidentList'];
+};
 export type PresidentRef = {
   readonly kind: 'PresidentRef.Id';
   readonly value: PresidentId;

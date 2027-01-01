@@ -1,20 +1,25 @@
 import { useCell } from '@isograph/react';
-import { readPromise } from '@isograph/runtime';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 import { ordinal } from '../ordinal';
-import { Frame } from './Frame';
+import { EmptyFrame, Frame, PendingFrame } from './Frame';
 
 export const Card = iso(`
   field Term.Card @description(
     "Selecting the portrait opens that president’s gallery."
   ) {
     president {
-      fetch {
-        Portrait
-        name
-        luckyNumber
+      match fetch {
+        Pending => {}
+        Ready => match {
+          Err => {}
+          Ok => {
+            Portrait
+            name
+            luckyNumber
+          }
+        }
       }
     }
     id
@@ -24,13 +29,16 @@ export const Card = iso(`
 `)(({ data, self }) => {
   log('constructing', `Term(${self}).Card`);
   return function CardComponent({ onSelect }: SelectProps) {
-    const {
-      president: { fetch },
-      id,
-      yearsInOffice,
-      luckyNumber,
-    } = useCell(data);
-    const president = readPromise(fetch);
+    const selected = useCell(data);
+    const fetch = useCell(selected.president.fetch);
+    if (fetch.kind === 'Async.Pending') {
+      return <PendingFrame>Loading…</PendingFrame>;
+    }
+    if (fetch.value.kind === 'Result.Err') {
+      return <EmptyFrame>The president did not load.</EmptyFrame>;
+    }
+    const president = fetch.value.value;
+    const { id, yearsInOffice, luckyNumber } = selected;
     return (
       <button
         type="button"

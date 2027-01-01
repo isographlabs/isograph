@@ -129,7 +129,7 @@ export const TimelinePage = iso(`
 });
 ```
 
-`Root.presidentsConnection` gets the type `to Async<Result<Connection<Term>>>` and returns `latestRecord(loaded(wrapper))`, as the fields in [presidents-fields-as-async-result.md](./presidents-fields-as-async-result.md) do.
+`Root.presidentsConnection` gets the type `to Async<Result<Connection<Term>>>` and returns `latestRecord(loaded(wrapper))`, as the fields in [presidents-fields-as-async-result.md](../../past/async-enum/presidents-fields-as-async-result.md) do.
 
 `Err` has no payload, so the timeline page no longer shows the text of the error, which it shows today ([TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx#L76)).
 
