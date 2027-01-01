@@ -32,18 +32,19 @@ The owner decided that nothing of this list is built before the milestone works.
 1. A warning for an introduced name that no entry uses: [pr-unused-introduced-name-warning.md](./pr-unused-introduced-name-warning.md). The owner has postponed it.
 2. Tests and a section of the guide for `*_` before a field: [pr-stays-entry.md](./pr-stays-entry.md). The parser accepts `*_` from PR 1 of the minimum on, and `PetDetails` of `demos/pets` has one.
 3. Hover on a type in front of a selection set, on an introduced name and on an entry, in two PRs: [pr-hover-explains-types-in-front-and-entries.md](./pr-hover-explains-types-in-front-and-entries.md), and then [pr-hover-shows-type-without-and-with.md](./pr-hover-shows-type-without-and-with.md).
-4. The declaration with which an enum of a project or of a plugin can stand in front of a selection set: [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md).
+4. An enum of a project or of a plugin declares `@unwrap("Ok", "Err")` with its ok variant and its default variant, and can then stand in front of a selection set. `built_ins.iso` declares the same for `Async`, `Result` and `Option`: [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md).
 5. A pattern of a `match` that writes the layer, as in `Cell => { … }` and `Ready(Ok) => { … }`. It has no doc yet, and the section ["`match`"](./enum-layers-in-selection-sets.md#match) of enum-layers-in-selection-sets.md has one line about it.
 6. The stores cache an error as a value: [pr-stores-cache-an-error.md](./pr-stores-cache-an-error.md). No PR of the minimum needs it.
 7. Suspense for a `Pending` value: [suspend-on-pending.md](./suspend-on-pending.md).
+8. The function of a field whose type starts with `Cell` returns the cell itself, without `applyDirectly`, and the generated type of a reader has `ReadonlyCell<TRead>`: [pr-cell-fields-return-a-plain-cell.md](./pr-cell-fields-return-a-plain-cell.md). The owner asked for it.
+9. Lists, in three PRs in this order. The braces after a value of the type `Array<X>` are on each `X`: [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md). A type in front of a selection set removes its layers inside a list: [pr-types-in-front-go-through-lists.md](./pr-types-in-front-go-through-lists.md). A field of the GraphQL plugin with a list of objects declares its list: [pr-graphql-list-fields-declare-their-list.md](./pr-graphql-list-fields-declare-their-list.md).
 
 ## What the owner decides before a PR of the minimum is built
 
 Each line has its question in the list "The owner decides" of the file that it gives as its source.
 
-- When are two values of a cell the same, so that the selections below a field are not constructed again: if they are identical, or also if they are the same variants around the same record? It blocks PR 6. Source: [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md#decisions-needed-before-the-build).
-- The owner has put the rules for lists aside, so no PR of the minimum waits for them. The braces on a member with an `Array` stay on the item, a field of the GraphQL plugin with a list of objects keeps the type of one item, and `removeLayers` passes an `Array` on as it is. Does the Favorites page stay broken until the rule for lists exists? It blocks PR 14. Source: [pr-demos-use-blocks-everywhere.md](./pr-demos-use-blocks-everywhere.md#decisions-needed-before-the-build).
-- Does a component that subscribes to one part by itself keep a cell for that part, which form does `loadFacts` get, and does one reader get a block after an alias with starred enum types? They block PR 14. Source: [pr-demos-use-blocks-everywhere.md](./pr-demos-use-blocks-everywhere.md#decisions-needed-before-the-build).
+- No PR of the minimum has a question for the owner. PR 8, 13 and 14 wait for the approval of their PRs.
+- Lists: may a field that is declared on `Array<T>` be unreachable after a field for now? Source: [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md#the-owner-decides).
 
 ## Other open decisions
 
