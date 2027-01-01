@@ -378,18 +378,18 @@ fn a_message_names_a_field_with_the_type_parameters_that_its_declaration_writes(
 #[test]
 fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
     let db = db_with_fixture(
-        "iso(`field Array<Number>.first`) \
-         iso(`field<T> Array<T>.first`) \
-         iso(`field Array<String>.first to String`) \
+        "iso(`field Option<Number>.first`) \
+         iso(`field<T> Option<T>.first`) \
+         iso(`field Option<String>.first to String`) \
          iso(`field String.length`) \
-         iso(`field Root.strings to Array<String>`) \
-         iso(`field Root.page => { strings { first { length } } }`)",
+         iso(`field Root.string to Option<String>`) \
+         iso(`field Root.page => { string { first { length } } }`)",
     );
     assert_eq!(
         fixture_errors(db.reference()),
         [error(
             "first",
-            "Field `Array<T>.first` is defined more than once."
+            "Field `Option<T>.first` is defined more than once."
         ),]
     );
 }
