@@ -61,10 +61,10 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    Addition, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, EmptyDirectiveSet, Entity,
-    EntityBody, Field, FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex,
-    PlanStep, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey,
-    StepIndex, Struct, WithFiles, file_contents, plugin_file, reached_plans, root_type,
+    Addition, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, Entity, EntityBody, Field,
+    FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex, PlanStep, Plugin,
+    PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct,
+    WithFiles, file_contents, plugin_file, reached_plans, root_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -231,7 +231,7 @@ fn environment_field(config: &FlagsConfig) -> WithFiles<Field, TypeScriptHostLan
         type_parameters: Vec::new(),
         parameters: Vec::new(),
         target: None,
-        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        directive_set: SelectableDeclarationDirectiveSet::None,
         function: file.export("environment"),
     };
     WithFiles {
@@ -256,7 +256,7 @@ fn flags_field<TProfile: CompilationProfile>(
         type_parameters: Vec::new(),
         parameters: Vec::new(),
         target: entity_type("Flags").wrap_some(),
-        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        directive_set: SelectableDeclarationDirectiveSet::None,
         function: file.export("flags"),
     };
     WithFiles {
@@ -276,7 +276,7 @@ fn log_read_step(config: &FlagsConfig, file: &PluginFile<TypeScriptHostLanguage>
     let environment = ArgumentValue::String(config.environment.as_str().intern().to());
     PluginStep {
         function: file.export("logRead"),
-        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        directive_set: SelectableDeclarationDirectiveSet::None,
         arguments: BTreeMap::from([("environment".intern().to(), environment)]),
         globals: BTreeMap::new(),
     }
@@ -1469,15 +1469,15 @@ If two fields or steps in one `fn` need a global with the same name, it needs th
 ```rust
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SelectableDeclarationDirectiveSet {
-    Disposable(DisposableDirectiveSet),
-    None(EmptyDirectiveSet),
+    Disposable,
+    None,
 }
 ```
 
 This type says whether a function also returns a cleanup. Fields and [steps](#pluginstep) both have it.
 
-- `Disposable(DisposableDirectiveSet::default())` is [`@disposable`](../fields.md#fields-with-a-cleanup). The function returns a pair of the value and a cleanup.
-- `None(EmptyDirectiveSet {})` is a function that returns only the value.
+- `Disposable` is [`@disposable`](../fields.md#fields-with-a-cleanup). The function returns a pair of the value and a cleanup.
+- `None` is a function that returns only the value.
 
 ### `FieldOwner`
 
@@ -2140,9 +2140,7 @@ The plugin `graphql` uses all of these fields. Its step sends the request of a p
 ```rust
 let step = PluginStep {
     function,
-    directive_set: SelectableDeclarationDirectiveSet::Disposable(
-        DisposableDirectiveSet::default(),
-    ),
+    directive_set: SelectableDeclarationDirectiveSet::Disposable,
     arguments: BTreeMap::from([("variables".intern().to(), ArgumentValue::List(variables))]),
     globals: [("graphqlStore", STORE), ("graphqlFetch", FETCH)]
         .into_iter()

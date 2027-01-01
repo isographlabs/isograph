@@ -334,7 +334,7 @@ fn variant_step_expression(
         .boxed(),
     );
     step_object(
-        SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
+        SelectableDeclarationDirectiveSet::None,
         field,
         None,
         Vec::new(),
@@ -349,7 +349,7 @@ fn selection_set_step_expression(
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
     step_object(
-        SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
+        SelectableDeclarationDirectiveSet::None,
         imports.runtime_function(RuntimeFunctionName::ReturnData)?,
         None,
         Vec::new(),
@@ -433,12 +433,10 @@ fn step_object(
     nested: Option<Expression>,
 ) -> Result<Expression, IdentifierError> {
     let kind = match (nested.as_ref(), directive_set) {
-        (None, SelectableDeclarationDirectiveSet::None(_)) => "ConstructOpaqueField",
-        (None, SelectableDeclarationDirectiveSet::Disposable(_)) => {
-            "ConstructDisposableOpaqueField"
-        }
-        (Some(_), SelectableDeclarationDirectiveSet::None(_)) => "ConstructField",
-        (Some(_), SelectableDeclarationDirectiveSet::Disposable(_)) => "ConstructDisposableField",
+        (None, SelectableDeclarationDirectiveSet::None) => "ConstructOpaqueField",
+        (None, SelectableDeclarationDirectiveSet::Disposable) => "ConstructDisposableOpaqueField",
+        (Some(_), SelectableDeclarationDirectiveSet::None) => "ConstructField",
+        (Some(_), SelectableDeclarationDirectiveSet::Disposable) => "ConstructDisposableField",
     };
     let self_key = self_key.map_or(Expression::Null, |key| {
         Expression::String(key.lookup().to_owned())

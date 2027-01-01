@@ -100,8 +100,8 @@ use common_lang_types::{DescriptionValue, DiagnosticResult, SelectableName};
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, Field, FieldOwner, IsographDb, Plugin,
-    PluginFile, SelectableDeclarationDirectiveSet, WithFiles, root_type,
+    ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin, PluginFile,
+    SelectableDeclarationDirectiveSet, WithFiles, root_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
@@ -166,7 +166,7 @@ fn environment_field(config: &FlagsConfig) -> WithFiles<Field, TypeScriptHostLan
         type_parameters: Vec::new(),
         parameters: Vec::new(),
         target: None,
-        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        directive_set: SelectableDeclarationDirectiveSet::None,
         function: file.export("environment"),
     };
     WithFiles {
@@ -432,7 +432,7 @@ fn flags_field<TProfile: CompilationProfile>(
         type_parameters: Vec::new(),
         parameters: Vec::new(),
         target: entity_type("Flags").wrap_some(),
-        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        directive_set: SelectableDeclarationDirectiveSet::None,
         function: file.export("flags"),
     };
     WithFiles {
@@ -520,7 +520,7 @@ fn log_read_step(config: &FlagsConfig, file: &PluginFile<TypeScriptHostLanguage>
     let environment = ArgumentValue::String(config.environment.as_str().intern().to());
     PluginStep {
         function: file.export("logRead"),
-        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        directive_set: SelectableDeclarationDirectiveSet::None,
         arguments: BTreeMap::from([("environment".intern().to(), environment)]),
         globals: BTreeMap::new(),
     }
@@ -555,10 +555,10 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    Addition, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, EmptyDirectiveSet, Entity,
-    EntityBody, Field, FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex,
-    PlanStep, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey,
-    StepIndex, Struct, WithFiles, file_contents, plugin_file, reached_plans, root_type,
+    Addition, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, Entity, EntityBody, Field,
+    FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex, PlanStep, Plugin,
+    PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct,
+    WithFiles, file_contents, plugin_file, reached_plans, root_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -725,7 +725,7 @@ fn environment_field(config: &FlagsConfig) -> WithFiles<Field, TypeScriptHostLan
         type_parameters: Vec::new(),
         parameters: Vec::new(),
         target: None,
-        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        directive_set: SelectableDeclarationDirectiveSet::None,
         function: file.export("environment"),
     };
     WithFiles {
@@ -750,7 +750,7 @@ fn flags_field<TProfile: CompilationProfile>(
         type_parameters: Vec::new(),
         parameters: Vec::new(),
         target: entity_type("Flags").wrap_some(),
-        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        directive_set: SelectableDeclarationDirectiveSet::None,
         function: file.export("flags"),
     };
     WithFiles {
@@ -770,7 +770,7 @@ fn log_read_step(config: &FlagsConfig, file: &PluginFile<TypeScriptHostLanguage>
     let environment = ArgumentValue::String(config.environment.as_str().intern().to());
     PluginStep {
         function: file.export("logRead"),
-        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        directive_set: SelectableDeclarationDirectiveSet::None,
         arguments: BTreeMap::from([("environment".intern().to(), environment)]),
         globals: BTreeMap::new(),
     }

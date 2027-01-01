@@ -9,10 +9,10 @@ use common_lang_types::{
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    Addition, ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Entity,
-    EntityBody, Field, FieldOwner, FieldParameter, IsographDb, LoadablePlanKey, Member,
-    ParameterSource, PlanIndex, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet,
-    StepIndex, Struct, Variant, WithFiles, root_type, string_type,
+    Addition, ClientId, CompilationProfile, ConfigFile, ConfigText, Entity, EntityBody, Field,
+    FieldOwner, FieldParameter, IsographDb, LoadablePlanKey, Member, ParameterSource, PlanIndex,
+    Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, StepIndex, Struct, Variant,
+    WithFiles, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -104,7 +104,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
             }
             .wrap_vec(),
             target: string_type().wrap_some(),
-            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+            directive_set: SelectableDeclarationDirectiveSet::None,
             function: file.export("silly"),
         };
         (on_root && name == "silly")
@@ -179,7 +179,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         let file = PluginFile::named("silly", TypeScriptArtifact("".to()));
         let step = PluginStep {
             function: file.export("silly"),
-            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+            directive_set: SelectableDeclarationDirectiveSet::None,
             arguments: BTreeMap::new(),
             globals: BTreeMap::from([("cache".intern().to(), string_type())]),
         };

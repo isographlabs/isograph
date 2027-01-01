@@ -1068,18 +1068,12 @@ mod tests {
         self, CLIENT, DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path,
     };
     use crate::validation::SelectableKey;
-    use crate::{
-        DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet, IsographDb,
-        SelectableDeclarationDirectiveSet,
-    };
+    use crate::{IsographDb, SelectableDeclarationDirectiveSet};
 
-    const NO_DIRECTIVE: SelectableDeclarationDirectiveSet =
-        SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {});
+    const NO_DIRECTIVE: SelectableDeclarationDirectiveSet = SelectableDeclarationDirectiveSet::None;
 
     const DISPOSABLE: SelectableDeclarationDirectiveSet =
-        SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet {
-            disposable: DisposableDirectiveParameters {},
-        });
+        SelectableDeclarationDirectiveSet::Disposable;
 
     const PAGE: &str = "fn() => Page";
 

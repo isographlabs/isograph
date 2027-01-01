@@ -91,7 +91,7 @@ WithFiles {
         index: StepIndex(0),
         step: PluginStep {
             function: file.export("request"),
-            directive_set: SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default()),
+            directive_set: SelectableDeclarationDirectiveSet::Disposable,
             arguments: ("variables", ArgumentValue::List(/* the value of each variable of the request */)),
             globals: [("graphqlStore", "GraphQLStore"), ("graphqlFetch", "GraphQLFetch")],
         },

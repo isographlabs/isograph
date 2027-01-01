@@ -9,11 +9,11 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
-    EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, FileSpan, IsoType,
-    IsographDb, LoadablePlanKey, Member, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile,
-    PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, Variant,
-    WithFiles, file_contents, plugin_file, reached_plans, string_type,
+    Addition, ArgumentValue, ClientId, CompilationProfile, Entity, EntityBody, Field, FieldOwner,
+    FieldParameter, FileSpan, IsoType, IsographDb, LoadablePlanKey, Member, ParameterSource,
+    PlanIndex, PlanStep, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet,
+    SelectableKey, StepIndex, Struct, Variant, WithFiles, file_contents, plugin_file,
+    reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
@@ -61,9 +61,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 }
                 .wrap_vec(),
                 target: None,
-                directive_set: SelectableDeclarationDirectiveSet::Disposable(
-                    DisposableDirectiveSet::default(),
-                ),
+                directive_set: SelectableDeclarationDirectiveSet::Disposable,
                 function: file.export("log"),
             };
             return WithFiles {
@@ -129,7 +127,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             type_parameters,
             parameters,
             target,
-            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+            directive_set: SelectableDeclarationDirectiveSet::None,
             function: file.export(name.lookup()),
         };
         WithFiles {
@@ -299,9 +297,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             let text = ArgumentValue::String(text.intern().to());
             let step = PluginStep {
                 function: file.export("log"),
-                directive_set: SelectableDeclarationDirectiveSet::Disposable(
-                    DisposableDirectiveSet::default(),
-                ),
+                directive_set: SelectableDeclarationDirectiveSet::Disposable,
                 arguments: BTreeMap::from([("text".intern().to(), text)]),
                 globals: BTreeMap::new(),
             };

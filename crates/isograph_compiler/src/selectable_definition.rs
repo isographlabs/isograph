@@ -21,8 +21,7 @@ use crate::declaration::{
 };
 use crate::declaration_index::definitions_of_name;
 use crate::directive_set::{
-    Directive, DisposableDirectiveSet, EmptyDirectiveSet, SelectableDeclarationDirectiveSet,
-    directive_parameters, written_description,
+    Directive, SelectableDeclarationDirectiveSet, find_directive, written_description,
 };
 use crate::entity_definition::{Member, declared_key, named_type_parameters};
 use crate::field_declaration::{
@@ -168,7 +167,7 @@ fn definition_of_key<TProfile: CompilationProfile>(
         every_type_parameter_parsed: true,
         parameters: Vec::new(),
         target: type_.clone().wrap_some(),
-        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok(),
+        directive_set: SelectableDeclarationDirectiveSet::None.wrap_ok(),
         description: description.dereference(),
         function: if is_list {
             SelectableFunction::SelectListMember
@@ -230,14 +229,11 @@ fn declared_directive_set(
     list: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
     let Some(list) = list else {
-        return SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok();
+        return SelectableDeclarationDirectiveSet::None.wrap_ok();
     };
-    let disposable = directive_parameters(list.item.reference(), Directive::Disposable.name())?;
-    match disposable {
-        Some(disposable) => {
-            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet { disposable })
-        }
-        None => SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+    match find_directive(list.item.reference(), Directive::Disposable.name())? {
+        Some(_) => SelectableDeclarationDirectiveSet::Disposable,
+        None => SelectableDeclarationDirectiveSet::None,
     }
     .wrap_ok()
 }

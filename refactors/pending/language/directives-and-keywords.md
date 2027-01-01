@@ -163,10 +163,6 @@ field Pet.PetCard disposable @component @logged => {
 
 A plugin defines no keyword. In its API, `@global` and `@id` are already ordinary fields, `FieldParameter::source` and `Struct::id`.
 
-## What does not depend on this decision
-
-`DisposableDirectiveSet`, `DisposableDirectiveParameters`, `EmptyDirectiveSet` and `IdDirectiveParameters` contain no information. `enum SelectableDeclarationDirectiveSet { Disposable, None }` is enough for a field, with either syntax. So this cleanup is no reason for or against a keyword.
-
 ## The strongest argument against the recommendation
 
 The rule of today is also one question, and the parser and the checks already share it. It costs nothing, its errors for typing mistakes are better, and the problems of the shared names start only when an author can define a directive. The new rule needs a new syntax for descriptions first.

@@ -10,10 +10,10 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
 use isograph_compiler::{
-    Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
-    EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
-    LoadablePlanKey, Member, ParameterSource, PlanIndex, Plugin, PluginExport, PluginFile,
-    PluginStep, SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, string_type,
+    Addition, ArgumentValue, ClientId, CompilationProfile, Entity, EntityBody, Field, FieldOwner,
+    FieldParameter, IsoType, IsographDb, LoadablePlanKey, Member, ParameterSource, PlanIndex,
+    Plugin, PluginExport, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, StepIndex,
+    Struct, WithFiles, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
@@ -225,7 +225,7 @@ export const {export} = {read}('{object}', '{name}', {convert});
             type_parameters: Vec::new(),
             parameters: parameters.chain(std::iter::once(store)).collect(),
             target: target.wrap_some(),
-            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+            directive_set: SelectableDeclarationDirectiveSet::None,
             function: file.export(export.as_str()),
         };
         WithFiles {
@@ -325,9 +325,7 @@ fn addition(request: Request, function: PluginExport) -> Addition {
     let variables = variables.map(|variable| variable.value).collect();
     let step = PluginStep {
         function,
-        directive_set: SelectableDeclarationDirectiveSet::Disposable(
-            DisposableDirectiveSet::default(),
-        ),
+        directive_set: SelectableDeclarationDirectiveSet::Disposable,
         arguments: BTreeMap::from([("variables".intern().to(), ArgumentValue::List(variables))]),
         globals: [("graphqlStore", STORE), ("graphqlFetch", FETCH)]
             .into_iter()

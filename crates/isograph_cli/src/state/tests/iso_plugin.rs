@@ -10,11 +10,10 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DisposableDirectiveSet, EmptyDirectiveSet, Entity, EntityBody,
-    Field, FieldOwner, FieldParameter, FileSpan, HostLanguage, IsoLiteralExtraction, IsoType,
-    IsographDb, LiteralSpan, Member, ParameterSource, Plugin, PluginExport, PluginFile,
-    SelectableDeclarationDirectiveSet, SourcePosition, Struct, Variant, WithFiles, file_contents,
-    plugin_file, written_description, written_source,
+    ClientId, CompilationProfile, Entity, EntityBody, Field, FieldOwner, FieldParameter, FileSpan,
+    HostLanguage, IsoLiteralExtraction, IsoType, IsographDb, LiteralSpan, Member, ParameterSource,
+    Plugin, PluginExport, PluginFile, SelectableDeclarationDirectiveSet, SourcePosition, Struct,
+    Variant, WithFiles, file_contents, plugin_file, written_description, written_source,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use isograph_parser::{
@@ -263,10 +262,8 @@ fn has_directive(
 
 fn directive_set(is_disposable: Option<()>) -> SelectableDeclarationDirectiveSet {
     match is_disposable {
-        Some(()) => {
-            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default())
-        }
-        None => SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        Some(()) => SelectableDeclarationDirectiveSet::Disposable,
+        None => SelectableDeclarationDirectiveSet::None,
     }
 }
 

@@ -50,9 +50,8 @@ pub use declaration::{
     entity_host_shape, entity_name_error, type_parameter_name_error, variant_name_error,
 };
 pub use directive_set::{
-    Directive, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-    SelectableDeclarationDirectiveSet, SourceDirective, SourcePosition, read_only_declaration,
-    written_description, written_source,
+    Directive, SelectableDeclarationDirectiveSet, SourceDirective, SourcePosition,
+    read_only_declaration, written_description, written_source,
 };
 pub use entity_definition::{
     KeySignature, entity_body, entity_description, entity_files, entity_keyword, key_signature,

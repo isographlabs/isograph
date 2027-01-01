@@ -22,10 +22,10 @@ use crate::host_language::{
 };
 use crate::validation::SelectableKey;
 use crate::{
-    Addition, ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet,
-    EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, FileSpan,
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, LoadablePlanKey, Member, ParameterSource,
-    Plugin, PluginFile, PluginName, SelectableDeclarationDirectiveSet, Struct, Variant, WithFiles,
+    Addition, ArtifactPath, ClientId, ConfigFile, ConfigText, Entity, EntityBody, Field,
+    FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan,
+    LoadablePlanKey, Member, ParameterSource, Plugin, PluginFile, PluginName,
+    SelectableDeclarationDirectiveSet, Struct, Variant, WithFiles,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -169,17 +169,8 @@ pub(crate) struct TestFields(Vec<(String, String)>);
 
 fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
     let (header, directive_set) = header.strip_suffix(" @disposable").map_or(
-        (
-            header.as_str(),
-            SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-        ),
-        |header| {
-            let disposable = DisposableDirectiveSet::default();
-            (
-                header,
-                SelectableDeclarationDirectiveSet::Disposable(disposable),
-            )
-        },
+        (header.as_str(), SelectableDeclarationDirectiveSet::None),
+        |header| (header, SelectableDeclarationDirectiveSet::Disposable),
     );
     let (header, target) = header
         .split_once(" to ")

@@ -3,10 +3,10 @@ use crate::entity_definition::id_member;
 use crate::resolve_selection::field_key;
 use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, key, source_path, unmarked};
 use crate::{
-    DisposableDirectiveSet, IsographDb, QuickFix, ReaderSelectionItem,
-    SelectableDeclarationDirectiveSet, SelectableKind, anonymous_field, config_errors,
-    field_directive_set, field_header, iso_literal_validation_errors_in_file, loadable_text,
-    root_type, selectable_kind, selectables_for_record,
+    IsographDb, QuickFix, ReaderSelectionItem, SelectableDeclarationDirectiveSet, SelectableKind,
+    anonymous_field, config_errors, field_directive_set, field_header,
+    iso_literal_validation_errors_in_file, loadable_text, root_type, selectable_kind,
+    selectables_for_record,
 };
 use common_lang_types::{Diagnostic, EntityName};
 use intern::Lookup;
@@ -789,7 +789,7 @@ fn a_field_of_a_plugin_can_be_disposable() {
     let db = plugin_db(r#"{ "a": [["Root", "silly to String @disposable"]] }"#, &[]);
     assert_eq!(
         field_directive_set(db.reference(), CLIENT, key("Root", "silly")),
-        &SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default()).wrap_ok()
+        &SelectableDeclarationDirectiveSet::Disposable.wrap_ok()
     );
 }
 

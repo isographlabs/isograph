@@ -92,20 +92,9 @@ impl Directive {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SelectableDeclarationDirectiveSet {
-    Disposable(DisposableDirectiveSet),
-    None(EmptyDirectiveSet),
+    Disposable,
+    None,
 }
-
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct DisposableDirectiveSet {
-    pub disposable: DisposableDirectiveParameters,
-}
-
-#[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct DisposableDirectiveParameters {}
-
-#[derive(Deserialize)]
-struct IdDirectiveParameters {}
 
 #[derive(Deserialize)]
 struct DescriptionDirectiveParameters<'a> {
@@ -126,9 +115,6 @@ pub struct SourcePosition {
     pub column: f64,
 }
 
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct EmptyDirectiveSet {}
-
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum RecordKeyDirectiveSet {
     Id,
@@ -141,8 +127,8 @@ pub(crate) fn record_key_directive_set(
     let Some(list) = key.directive_set.as_ref() else {
         return RecordKeyDirectiveSet::None.wrap_ok();
     };
-    match directive_parameters(list.item.reference(), Directive::Id.name())? {
-        Some(IdDirectiveParameters {}) => RecordKeyDirectiveSet::Id,
+    match find_directive(list.item.reference(), Directive::Id.name())? {
+        Some(_) => RecordKeyDirectiveSet::Id,
         None => RecordKeyDirectiveSet::None,
     }
     .wrap_ok()
@@ -161,25 +147,22 @@ pub fn written_description(
 ) -> Option<DescriptionValue> {
     let list = directives?.item.reference();
     directive_parameters::<DescriptionDirectiveParameters>(list, Directive::Description.name())
-        .ok()?
         .map(|parameters| parameters.text.intern().to())
 }
 
 pub fn written_source(
     directives: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<SourceDirective<'_>> {
-    directive_parameters(directives?.item.reference(), Directive::Source.name()).ok()?
+    directive_parameters(directives?.item.reference(), Directive::Source.name())
 }
 
 /// Arguments past the last member are not read.
-pub(crate) fn directive_parameters<'de, T: Deserialize<'de>>(
+fn directive_parameters<'de, T: Deserialize<'de>>(
     directives: &'de IsographFieldDirectiveList,
     name: IsographDirectiveName,
-) -> DiagnosticResult<Option<T>> {
-    find_directive(directives, name)?
-        .map(|directive| T::deserialize(DirectiveDeserializer(directive.item.reference())))
-        .transpose()
-        .map_err(|error| Diagnostic::new(error.to_string(), None))
+) -> Option<T> {
+    let directive = directive_named(directives, name)?;
+    T::deserialize(DirectiveDeserializer(directive.item.reference())).ok()
 }
 
 pub(crate) fn directive_named(
@@ -218,7 +201,7 @@ pub fn read_only_declaration(parsed: &ParsedIsoLiteral) -> Option<&EntityDeclara
 }
 
 /// `Err` when no directive has the name and a directive did not parse.
-fn find_directive(
+pub(crate) fn find_directive(
     directives: &IsographFieldDirectiveList,
     name: IsographDirectiveName,
 ) -> DiagnosticResult<Option<&WithSpan<IsographFieldDirective>>> {
@@ -380,9 +363,8 @@ mod tests {
     use serde::Deserialize;
 
     use super::{
-        DisposableDirectiveSet, EmptyDirectiveSet, RecordKeyDirectiveSet,
-        SelectableDeclarationDirectiveSet, directive_parameters, record_key_directive_set,
-        written_description,
+        RecordKeyDirectiveSet, SelectableDeclarationDirectiveSet, directive_parameters,
+        record_key_directive_set, written_description,
     };
     use crate::field_directive_set;
     use crate::test_profile::{CLIENT, db_with, source_path};
@@ -450,13 +432,12 @@ mod tests {
                 list.reference(),
                 "example".intern().to(),
             )
-            .ok()
         };
         let example = ExampleDirectiveParameters {
             label: "a".to_owned(),
             count: 1.0,
         };
-        assert_eq!(read(r#"("a", 1)"#), example.wrap_some().wrap_some());
+        assert_eq!(read(r#"("a", 1)"#), example.wrap_some());
         for arguments in [
             "",
             r#"("a")"#,
@@ -513,7 +494,7 @@ mod tests {
         };
         assert_eq!(
             directive_parameters(list.reference(), "example".intern().to()),
-            TermDirectiveParameters { term }.wrap_some().wrap_ok()
+            TermDirectiveParameters { term }.wrap_some()
         );
     }
 
@@ -534,12 +515,11 @@ mod tests {
         };
         assert_eq!(
             set_of("disposable"),
-            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default())
-                .wrap_ok()
+            SelectableDeclarationDirectiveSet::Disposable.wrap_ok()
         );
         assert_eq!(
             set_of("plain"),
-            SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok()
+            SelectableDeclarationDirectiveSet::None.wrap_ok()
         );
         assert_eq!(
             set_of("missing"),
@@ -562,9 +542,8 @@ mod tests {
             )
             .clone()
         };
-        let disposable =
-            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default());
-        let none = SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {});
+        let disposable = SelectableDeclarationDirectiveSet::Disposable;
+        let none = SelectableDeclarationDirectiveSet::None;
         for (directives, expected) in [
             ("@disposable(1)", disposable),
             ("@disposable(: 2)", disposable),

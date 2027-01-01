@@ -10,11 +10,11 @@ use common_lang_types::{
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
-    EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, HostLanguage,
-    IsoType, IsographDb, LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile,
-    PluginStep, SelectableDeclarationDirectiveSet, SelectableFunction, StepIndex, WithFiles,
-    field_function, reached_plans, selected_plugin_fields,
+    Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, Entity,
+    EntityBody, Field, FieldOwner, FieldParameter, HostLanguage, IsoType, IsographDb,
+    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile, PluginStep,
+    SelectableDeclarationDirectiveSet, SelectableFunction, StepIndex, WithFiles, field_function,
+    reached_plans, selected_plugin_fields,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -81,7 +81,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             type_parameters: Vec::new(),
             parameters: parameters.collect(),
             target: None,
-            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+            directive_set: SelectableDeclarationDirectiveSet::None,
             function: file(function).export(function.0.as_str()),
         };
         let files = [key.as_str(), format!("file {key}").as_str()]
@@ -151,7 +151,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             });
             let step = PluginStep {
                 function: file(function).export(function.0.as_str()),
-                directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+                directive_set: SelectableDeclarationDirectiveSet::None,
                 arguments: BTreeMap::new(),
                 globals: global.into_iter().collect(),
             };
