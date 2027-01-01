@@ -14,3 +14,23 @@ These rules are for the runtime, the plugins, the extension and the demos, and n
 - A parameter that is mutated has a name that starts with `mutable`.
 - Code never iterates over the keys of an object. The compiler generates what the code has to visit as a list in advance, such as a normalization AST or the names of the arguments of a field.
 - No `useEffect` with Isograph. A side effect is a field with `@disposable`: its function starts it, and its cleanup ends it.
+
+## Asynchronous code
+
+- Asynchronous state is one object that code reads synchronously. It is pending or it has its result, and a pending one has a promise to wait for. A `PromiseWrapper` is such an object. When something changes, the whole object in the cell is replaced, so no code checks whether an object is still up to date.
+- One small piece of code owns the state and its promise, such as `PromiseWrapper.ts`. No other code resolves a promise by hand next to a change of state.
+- The new state is readable before a callback of the promise runs. `wrapPromise` records the result in its first callback:
+
+  ```ts
+  promise.then((value) => {
+    wrapper.result = { kind: 'Ok', value };
+  });
+  ```
+
+- A value derived from a `PromiseWrapper` comes from `mapPromiseWrapper`, and a value that is already there from `wrapResolvedValue`. `wrapPromise(wrapper.promise.then(f))` is pending although the value is there.
+- The value of a promise has no function `then`, because the promise would take over its result.
+- Success and failure are the two callbacks of one `then`, as in `wrapper.promise.then(update, update)`. With `.then(write).catch(writeError)`, an exception during `write` would count as a failed request.
+- If the cleanup runs before the answer arrives, the callback does not write the answer. `sendRequest` of the GraphQL plugin is an example.
+- `getUnsafe` of a cell returns the same object until the cell changes. A derived cell comes from `mapCell`, which keeps its last result.
+- A render takes a temporary retain, which ends by itself if the component never commits. The effect converts it to a permanent one with `retainPermanently`.
+- A test that decides when a promise settles uses `Promise.withResolvers`, and then waits for the promise or for `act`.
