@@ -44,7 +44,6 @@ The owner decided that nothing of this list is built before the milestone works.
 Each line has its question in the list "The owner decides" of the file that it gives as its source.
 
 - No PR of the minimum has a question for the owner. PR 8, 13 and 14 wait for the approval of their PRs.
-- Lists: may a field that is declared on `Array<T>` be unreachable after a field for now? Source: [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md#the-owner-decides).
 
 ## Other open decisions
 

@@ -118,9 +118,7 @@ The runtime test of `selectListMember` becomes one for `constructOnItems`, with 
 
 In `demos/presidents`, `Root.presidents` has the type `Cell<Async<Result<Array<President>>>>`, the struct `PresidentList` goes, and `loadFavorites` has `Ok => { terms { … } }`. The fixtures `plugin/enum` and `plugin/owners` declare fields on `Array<T>`. A selection of such a field in the braces after a list goes.
 
-## The owner decides
+## Built as written
 
-Can a selection after a field reach a field that is declared on `Array<T>`? On `i2`, the braces after a field with a function and after an arm are on the list, so `many { size }` selects `field<T> Array<T>.size`, and only the braces after a member of a struct are on the item. After this PR, the braces are on the item in all three places, and no selection after a field reaches `size`. The owner decided the same question for `Cell`: a reader can only remove it for now, and fields on `Cell<T>` are a postponed idea in `~/code/pico/plan-iso/i2/known-bugs.md`.
-
-1. No, for now. This file is written with this answer. The selections `pets { size }`, `many { size, longest { card } }` and `Among => { count }` of the fixtures `plugin/owners` and `plugin/enum` go, and `known-bugs.md` gets one line for fields on `Array<T>` as a postponed idea.
-2. Yes. The value of braces is either an array with one object for each item or an object with the fields of the list, so the braces after a list then stay on the list, also after a member of a struct. The items get a built-in field, the `Array<T>.each` that `known-bugs.md` has as a wish of the owner, as in `presidents { count, each { name } }`. `constructOnItems` is the function of `each`, each selection on the items of a list in both demos and in the fixtures gets `each`, and the reader gets the array under the key `each`.
+- No selection after a field reaches a field that is declared on `Array<T>`, such as `size`, because the braces after a list are on the item. On `i2`, the braces after a field with a function and after an arm are on the list, so `many { size }` selects `field<T> Array<T>.size`. The selections `pets { size }`, `many { size, longest { card } }` and `Among => { count }` of the fixtures `plugin/owners` and `plugin/enum` go.
+- A construct inside braces on a list that goes to the items, as in `pets { size, forEach { name } }`, is a postponed idea in `~/code/pico/plan-iso/i2/known-bugs.md`.
