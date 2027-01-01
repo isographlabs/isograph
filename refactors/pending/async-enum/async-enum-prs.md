@@ -1,6 +1,6 @@
 # The PRs that make `Async` an enum and the demos match on every enum
 
-These six PRs give each field that loads data a declared type with `Async` and each field that can fail a declared type with `Result`, and they rewrite both demos so that a selection set handles these enums with `match` and a component reads them by `kind`. They use the `match`, the `when` and the field functions that exist today. PR 1 and PR 2 are built.
+These seven PRs put `=>` in front of the selection set of a field declaration, give each field that loads data a declared type with `Async` and each field that can fail a declared type with `Result`, and rewrite both demos so that a selection set handles these enums with `match` and a component reads them by `kind`. They use the `match`, the `when` and the field functions that exist today. Nothing here is built.
 
 ## The code today
 
@@ -30,20 +30,21 @@ A field with the type `Async<Result<X>>` has one record at a time, which is an e
 - `mergedSelectionSet` calls `constructRecord` on the current record. For each later record it calls `constructRecord`, sets the cell, and then runs the cleanup of the previous record.
 - The reader gets a `ReadonlyCell` at the field. With a `match`, the cell holds the value of the `match`. Without a selection set, it holds the record.
 - The fields in an arm are constructed while the record has the variant of that arm.
-- The execution plan, the executor and the iso syntax do not change. `data` stays one cell whose object never changes, and a component calls `useCell` once for each field with such a type.
+- The execution plan and the executor do not change, and only PR 1 changes the iso syntax. `data` stays one cell whose object never changes, and a component calls `useCell` once for each field with such a type.
 
 [graphql-fields-as-async-result.md](./graphql-fields-as-async-result.md) has the example.
 
 ## The PRs
 
-1. [async-built-in-enum.md](../../past/async-enum/async-built-in-enum.md) declares `Async<T>`. It depends on no other PR. The owner approves it.
-2. [result-with-one-type-parameter.md](../../past/async-enum/result-with-one-type-parameter.md) changes `Result<T, E>` to `Result<T>`. It depends on no other PR. The owner approves it.
-3. [graphql-fields-as-async-result.md](./graphql-fields-as-async-result.md) changes the GraphQL plugin and the pets demo. It depends on 1 and 2 and on the decision about lists below. The owner approves it.
-4. [presidents-fields-as-async-result.md](./presidents-fields-as-async-result.md) changes the fields of the presidents demo that point to a president or a term. It depends on 1 and 2. It changes only a demo, so it lands without approval.
-5. [pagination-hooks-on-async-result.md](./pagination-hooks-on-async-result.md) changes the pagination hooks of `@isograph/react` and the timeline page. It depends on 4. The hooks are a core library, so the owner approves every change.
-6. [presidents-requests-as-async-result.md](./presidents-requests-as-async-result.md) changes `funFact`, `birthplace` and `facts`. It depends on 4. It changes only a demo, so it lands without approval.
+1. [field-declaration-arrow.md](./field-declaration-arrow.md) puts `=>` between the head of a field declaration and its selection set. It depends on no other PR. It changes the iso syntax, so the owner approves it.
+2. [async-built-in-enum.md](../../past/async-enum/async-built-in-enum.md) declares `Async<T>`. It is built.
+3. [result-with-one-type-parameter.md](../../past/async-enum/result-with-one-type-parameter.md) changes `Result<T, E>` to `Result<T>`. It is built.
+4. [graphql-fields-as-async-result.md](./graphql-fields-as-async-result.md) changes the GraphQL plugin and the pets demo. It depends on 1, 2 and 3 and on the decision about lists below. The owner approves it.
+5. [presidents-fields-as-async-result.md](./presidents-fields-as-async-result.md) changes the fields of the presidents demo that point to a president or a term. It depends on 1, 2 and 3. It changes only a demo, so it lands without approval.
+6. [pagination-hooks-on-async-result.md](./pagination-hooks-on-async-result.md) changes the pagination hooks of `@isograph/react` and the timeline page. It depends on 1 and 5. The hooks are a core library, so the owner approves every change.
+7. [presidents-requests-as-async-result.md](./presidents-requests-as-async-result.md) changes `funFact`, `birthplace` and `facts`. It depends on 1 and 5. It changes only a demo, so it lands without approval.
 
-Each PR also updates the guide pages that show the code it changes. These pages show `readPromise` or `PromiseWrapper`: `index.md`, `quickstart.md`, `loadable-fields.md`, `pagination.md`, `refetching.md`, `parameters.md`, `external-data-sources.md`, `data-driven-dependencies.md`, `isograph-rules.md`, `how-isograph-works/runtime.md`, `plugins/graphql.md` and `plugins/graphql-reference.md`, all in `docs-website/docs`.
+Each PR also updates the guide pages that show the code it changes. The doc of PR 1 lists its pages. For PRs 2 to 7, these pages show `readPromise` or `PromiseWrapper`: `index.md`, `quickstart.md`, `loadable-fields.md`, `pagination.md`, `refetching.md`, `parameters.md`, `external-data-sources.md`, `data-driven-dependencies.md`, `isograph-rules.md`, `how-isograph-works/runtime.md`, `plugins/graphql.md` and `plugins/graphql-reference.md`, all in `docs-website/docs`.
 
 ## The difference from upstream
 

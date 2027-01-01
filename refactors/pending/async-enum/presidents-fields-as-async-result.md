@@ -59,7 +59,7 @@ export const term = iso(`
 
 ```tsx
 export const Card = iso(`
-  field Term.Card {
+  field Term.Card => {
     president {
       match fetch {
         Pending => {}

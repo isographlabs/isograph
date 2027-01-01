@@ -100,7 +100,7 @@ The `data` of every field is one `ReadonlyCell` around the object of the field's
 
 ```ts
 export const Theme = iso(`
-  field Settings.Theme {
+  field Settings.Theme => {
     theme
   }
 `)(({ data }) => …);
@@ -126,7 +126,7 @@ A selection set has one type. This type is a tree of objects, enums and lists.
 
 ```ts
 export const PetPage = iso(`
-  field Root.PetPage(id: String) {
+  field Root.PetPage(id: String) => {
     pet(id) {
       name
       tags
@@ -179,19 +179,19 @@ Async* Result* Option(*nonNull) { … }     // Async<Result<Option<{ … }>>>
 
 A block stands in two places.
 
-- A block stands in a field declaration. It is the whole selection set of the field, and its value is the object in `data`. This doc writes the enums after the parameters and the `to`, and before the braces. How a block is written in this place is not decided.
+- A block stands in a field declaration. It is the whole selection set of the field, and its value is the object in `data`. The enums stand after the `=>` of the declaration, and before the braces.
 - A block stands after an alias inside a selection set. The alias is needed there, because the value of the block needs a key in the object of the enclosing selection set. The selections of the block are on the current record.
 
 ```text
-field Pet.PetCard Async* Result* { … }
-field Root.favoritePet(id: String) to Pet Async* Result* { … }
+field Pet.PetCard => Async* Result* { … }
+field Root.favoritePet(id: String) to Pet => Async* Result* { … }
 card: Async* Result* { … }
 ```
 
 The parser tells a block from a field by the tokens after the first identifier.
 
 - A block begins with an identifier that is followed by `*`, or by a parenthesis whose first token is `*`. The name of a field has no case rule, so these tokens decide. Validation then checks that the identifier is `Async`, `Result` or `Option`.
-- No `=>` stands in front of a block. A nested `fn` is the form with `=>`.
+- A block after an alias has no `=>`. A nested `fn` is the form with `fn` and `=>`.
 - A line break or a comma separates selections, so the star after an enum and the star before a name never meet.
 
 ## A starred enum
@@ -203,7 +203,7 @@ import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
-  field Pet.PetCard Async* Result* {
+  field Pet.PetCard => Async* Result* {
     name
     age
     tagline
@@ -278,7 +278,7 @@ A starred enum does not remove a layer from three places.
 
 ```ts
 export const PetsPage = iso(`
-  field Root.PetsPage(id: String) Async* Result* {
+  field Root.PetsPage(id: String) => Async* Result* {
     pet(id) {
       name
     }
@@ -316,7 +316,7 @@ The entries before a field match the enums among the layers that are left at the
 
 ```ts
 export const PetDetails = iso(`
-  field Pet.PetDetails Async(*await) Result(*catch) {
+  field Pet.PetDetails => Async(*await) Result(*catch) {
     *catch *await name
     *await age
     *await *_ microchip
@@ -340,7 +340,7 @@ data: ReadonlyCell<
 
 ```ts
 export const PetNames = iso(`
-  field Owner.PetNames Async* Result* Option(*outer) Option(*inner) {
+  field Owner.PetNames => Async* Result* Option(*outer) Option(*inner) {
     *inner *outer pets {
       name
     }
@@ -367,7 +367,7 @@ Several blocks can be around one selection, and more than one of them can have t
 
 ```ts
 export const PetProfile = iso(`
-  field Pet.PetProfile Async(*await) Result* Option* {
+  field Pet.PetProfile => Async(*await) Result* Option* {
     *await name
     *await tagline
     later: Async(*awaitLater) Option(*nonNull) {
@@ -421,7 +421,7 @@ Each enum of a block is one layer of the block. The same rule gives the value of
 
 ```ts
 export const Summary = iso(`
-  field Pet.Summary {
+  field Pet.Summary => {
     a: Async* Result* {
       name
       chart {
@@ -466,7 +466,7 @@ A layer of a block can be `Ready`, `Ok` or `Some` while a layer that is left at 
 
 ```ts
 export const PetName = iso(`
-  field Pet.PetName Result* {
+  field Pet.PetName => Result* {
     name
   }
 `)(({ data }) => …);
@@ -510,7 +510,7 @@ alias: match *name *name field(arguments) { arms }
 
 ```ts
 export const Weight = iso(`
-  field Pet.Weight Async(*await) {
+  field Pet.Weight => Async(*await) {
     match *await chart {
       Err => {}
       Ok => {
@@ -537,7 +537,7 @@ data: ReadonlyCell<
 
 ```ts
 export const StayNote = iso(`
-  field Pet.StayNote Async* Result* {
+  field Pet.StayNote => Async* Result* {
     match stay {
       AtHome => {}
       Boarding => {
@@ -566,7 +566,7 @@ data: ReadonlyCell<
 
 ```ts
 export const KennelNumber = iso(`
-  field Pet.KennelNumber Async* Result* {
+  field Pet.KennelNumber => Async* Result* {
     stay {
       when Boarding {
         number
@@ -594,7 +594,7 @@ A starred enum goes through a list as it goes through an enum. It removes the la
 
 ```ts
 export const PetList = iso(`
-  field Root.PetList Async* Result* {
+  field Root.PetList => Async* Result* {
     pets {
       name
     }
@@ -650,7 +650,7 @@ export const admin = iso(`
 `)(() => …);
 
 export const AdminPage = iso(`
-  field Root.AdminPage Async* Result* {
+  field Root.AdminPage => Async* Result* {
     match admin {
       Denied => {}
       Granted => {
@@ -698,7 +698,7 @@ Async<
 Async<Result<Option<{ pet: { name: string; tags: ReadonlyArray<string> } }>>>;
 ```
 
-Hover on a name before a field shows the type that the reader gets at that field twice: without this name, and with it. In `field Owner.PetNames Async* Result* Option(*nonNull) { … }` with the selection `*nonNull pets { name }`, hover on `*nonNull` shows:
+Hover on a name before a field shows the type that the reader gets at that field twice: without this name, and with it. In `field Owner.PetNames => Async* Result* Option(*nonNull) { … }` with the selection `*nonNull pets { name }`, hover on `*nonNull` shows:
 
 ```ts
 // without *nonNull
@@ -716,7 +716,7 @@ An enum that introduces a name does the same as its starred form if its name rem
 
 ```ts
 export const CallOwner = iso(`
-  field Pet.CallOwner Async* Result* Option(*nonNull) {
+  field Pet.CallOwner => Async* Result* Option(*nonNull) {
     *nonNull owner {
       phone
     }
@@ -738,7 +738,7 @@ An enum of a block removes nothing in three cases, and the quick fix deletes it.
 
 ## What changes in the language and the run time
 
-- `Result<T, E>` becomes `Result<T>`.
+- `Result<T, E>` becomes `Result<T>`, and `Err` holds no value.
 - `built_ins.iso` declares `Async<T>`.
 - `*` becomes a token of the iso parser.
 - The name of `Async`, `Result` or `Option`, with `*` or `(*name)`, can stand in front of a selection set, after an alias and in a field declaration.
@@ -753,7 +753,6 @@ An enum of a block removes nothing in three cases, and the quick fix deletes it.
 
 ## Not decided
 
-- It is not decided how a block is written on a field declaration. As this doc writes it, the enums of the block stand directly after the type that the field returns, as in `to Async<Result<String>> Async* Result* { … }`. The two are different types: the first is what the field returns, and the second is how the field reads its own selection set. The form of a block after an alias, as in `later: Async* { … }`, is decided.
 - No syntax declares a value opaque yet.
 - No syntax declares the layers of a scalar client field yet.
 - It is not decided whether the enums of a block can stand on a `fn`, and whether a call of a `fn` returns a cell.

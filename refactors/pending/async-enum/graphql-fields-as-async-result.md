@@ -56,7 +56,7 @@ export const Pet$name = store.read('Pet', 'name', store.value<string>);
 export const Pet$potentialBestFriends = store.read('Pet', 'potentialBestFriends', store.list(store.record<import('../../types').Pet>));
 ```
 
-- A cell is `Async.Pending` until its first write. `write` sets `Ready(Ok(value))`. `writeError` sets `Ready(Err)` on a pending cell. `clearError` sets `Pending` on a cell with an error. These are the three functions of today with enum values.
+- A cell is `Async.Pending` until its first write. `write` sets `Ready(Ok(value))`. `writeError` sets `Ready(Err)` on a pending cell. The error that `writeError` receives is not in the cell. `clearError` sets `Pending` on a cell with an error. These are the three functions of today with enum values.
 - The record of a field is the value of its cell, with `convert` applied to the value in `Ok`.
 - `store.ts` imports `Async` and `Result` from `types.ts`, as it imports `Option` today.
 - `fetch.ts` reads the `kind` of a cell where it reads `result` today ([fetch.ts](../../../crates/graphql_plugin/src/fetch.ts#L114-L119)).
@@ -66,7 +66,7 @@ export const Pet$potentialBestFriends = store.read('Pet', 'potentialBestFriends'
 
 ```tsx
 export const PetPage = iso(`
-  field Root.PetPage(id: String) {
+  field Root.PetPage(id: String) => {
     match pet(id) {
       Pending => {}
       Ready => match {
@@ -148,7 +148,7 @@ data: ReadonlyCell<{
 ## What follows
 
 - A field without an object is selected without a selection set, and its cell holds the record: `useCell(useCell(data).name)` is an `Async<Result<string>>`. An arm of a `match` on it could select only fields of `String`.
-- An arm `Err => {}` gives `{}`, so the component does not get the error. The pets demo shows a fixed text for a failed request today.
+- `Err` has no payload, so the component does not get the error. The pets demo shows a fixed text for a failed request today.
 - No read suspends or throws. `RequestErrorBoundary.tsx` and the `Suspense` elements of `PetsApp.tsx` and `ShowMore.tsx` have nothing to catch, and the PR removes them.
 
 ## The files
@@ -162,3 +162,4 @@ data: ReadonlyCell<{
 
 - `HomePage.tsx` and `PetDetails.tsx` select the pets of a list, so they wait for the decision about lists in [async-enum-prs.md](./async-enum-prs.md). This PR cannot land before it, because the plugin changes all fields of a schema together.
 - The cell of the store keeps `write`, `writeError` and `clearError`. It is not decided whether the store gets one function that writes an `Async<Result<…>>` value in their place.
+- It is not decided where the error that `writeError` receives goes. Today `readPromise` throws it to an error boundary.

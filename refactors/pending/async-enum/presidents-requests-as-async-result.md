@@ -32,7 +32,7 @@ export const funFact = iso(`
 
 ```tsx
 export const RevealFunFact = iso(`
-  field President.RevealFunFact {
+  field President.RevealFunFact => {
     loadFacts: fn() => {
       name
       funFact

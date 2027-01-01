@@ -20,7 +20,7 @@ export type Requests<T, TArgs extends ReadonlyArray<unknown>> = {
   readonly requestId: number;
   readonly latest: AsyncResult<
     { readonly value: T | null; readonly fetchMore: (...args: TArgs) => void },
-    { readonly error: unknown; readonly retry: () => void }
+    { readonly retry: () => void }
   >;
 };
 
@@ -36,7 +36,7 @@ export type UsePaginationReturnValue<TEdge> = {
   readonly requestId: number;
   readonly latest: AsyncResult<
     { readonly fetchMore: ((count: number) => void) | null },
-    { readonly error: unknown; readonly retry: () => void }
+    { readonly retry: () => void }
   >;
 };
 
@@ -68,7 +68,7 @@ export function useSkipLimitPagination<TItem>(
 
 ```tsx
 export const TimelinePage = iso(`
-  field Root.TimelinePage(pageSize: Number) {
+  field Root.TimelinePage(pageSize: Number) => {
     firstPage: match presidentsConnection(pageSize, Option.None) {
       Pending => {}
       Ready => match {
@@ -131,6 +131,8 @@ export const TimelinePage = iso(`
 
 `Root.presidentsConnection` gets the type `to Async<Result<Connection<Term>>>` and returns `latestRecord(loaded(wrapper))`, as the fields in [presidents-fields-as-async-result.md](./presidents-fields-as-async-result.md) do.
 
+`Err` has no payload, so the timeline page no longer shows the text of the error, which it shows today ([TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx#L76)).
+
 ## The files
 
 - `libs/isograph-react/src/useOneRequestInFlight.ts`, `useConnectionSpecPagination.ts`, `useSkipLimitPagination.ts` and `index.ts`, and their three tests in `libs/isograph-react/test`.
@@ -140,5 +142,4 @@ export const TimelinePage = iso(`
 
 ## Not decided
 
-- The arm `Err => {}` gives `{}`, so the timeline page no longer shows the text of the error, which it shows today ([TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx#L76)).
 - The name `AsyncResult` and its place in `@isograph/react` are a proposal.
