@@ -14,10 +14,20 @@ field Root.HomePage => Cell* Async* Result* { pets { name } }
 
 ```ts
 // before
-type Before = ReadonlyCell<Async<Result<{ pets: ReadonlyArray<{ name: ReadonlyCell<Async<Result<string>>> }> }>>>;
+type Before = ReadonlyCell<
+  Async<
+    Result<{
+      pets: ReadonlyArray<{ name: ReadonlyCell<Async<Result<string>>> }>;
+    }>
+  >
+>;
 // after
-type After = ReadonlyCell<Async<Result<{ pets: ReadonlyArray<{ name: string }> }>>>;
+type After = ReadonlyCell<
+  Async<Result<{ pets: ReadonlyArray<{ name: string }> }>>
+>;
 ```
+
+A list field of the GraphQL plugin declares the type of one item when this PR starts. It gets the type of `Root.pets` in [pr-graphql-list-fields-declare-their-list.md](./pr-graphql-list-fields-declare-their-list.md), which starts from this PR, so no reader of `demos/pets` changes here.
 
 ## What
 
@@ -34,8 +44,8 @@ type After = ReadonlyCell<Async<Result<{ pets: ReadonlyArray<{ name: string }> }
 ### The types
 
 ```ts
-// libs/isograph-runtime/src/removeLayers.ts
-type Layers = /* the kinds of today */ | { readonly kind: 'List'; readonly item: Layers };
+// libs/isograph-runtime/src/removeLayers.ts. The kinds of today stay.
+type Layers = … | { readonly kind: 'List'; readonly item: Layers };
 ```
 
 ```rust
@@ -57,7 +67,10 @@ A list in which no item has a removed layer has no node.
    // the node of `pets`, inside its removed `Cell`, `Async` and `Result`
    const pets = {
      kind: 'List',
-     item: { kind: 'Object', selections: [{ alias: 'name', layers: nameLayers }] },
+     item: {
+       kind: 'Object',
+       selections: [{ alias: 'name', layers: nameLayers }],
+     },
    };
    ```
 
@@ -77,4 +90,4 @@ A type in front of a selection set removes its layers at any depth of the select
 
 - In `removeLayers.test.ts`, a block `Cell* Async*` on a list with the names of two pets is `Pending` until both are `Ready`, and then has both names. The same block on an empty list is `Ready` with an empty array.
 - In [generate_artifacts.rs](../../../crates/typescript_artifacts/tests/generate_artifacts.rs), one test asserts the type of `data` and the `List` node for a member of the type `Array<Pet>`.
-- In `demos/presidents`, the `Cell*` of `loadFavorites` removes the cell of each `fetch` below `terms`. The literal does not change, and the Favorites page reads one cell.
+- In `demos/presidents`, `loadFavorites` selects `match fetch { … }` with `Card` directly below `terms`, in place of the row component that [pr-demos-use-blocks-everywhere.md](./pr-demos-use-blocks-everywhere.md) puts there, and that component goes. The `Cell*` of `loadFavorites` removes the cell of each `fetch`, and the Favorites page reads one cell.

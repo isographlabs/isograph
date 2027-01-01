@@ -32,7 +32,8 @@ fn(ids: Array<PresidentId>) => Cell* {
 - On an `Array<Async<Pet>>`, the `match` is on each item.
 - The braces on an empty list give an empty array.
 - A `Cell` that stays needs a `Cell` in front before the braces go into it, as today.
-- A field that is declared on a list, such as `field<T> Array<T>.count`, is not selected in the braces after a list, because these braces are on the item. Today this holds for a member of a struct only.
+- A `Cell` that comes from a type argument is a layer too. With `struct Box<T> { content: T }` and `Root.box: Box<Cell<Pet>>`, `=> Cell* { box { content { name } } }` is valid, and `content` is a cell of `{ name }`. On `i2` it is the error ``Field `Cell<Pet>.name` is not defined.``, because `field_target` and `field_cells_at_outside` read the declared type `T`. The same holds for the payload of an arm, as in `Some => { number }` on an `Option<Cell<Kennel>>`. The PR deletes the line about both in `~/code/pico/plan-iso/i2/known-bugs.md`.
+- A field that is declared on a list, such as `field<T> Array<T>.count`, is not selected in the braces after a list, because these braces are on the item. Today this holds for a member of a struct only. [The owner decides](#the-owner-decides) whether it stays so.
 
 ### The types and the signatures
 
@@ -112,5 +113,14 @@ The runtime test of `selectListMember` becomes one for `constructOnItems`, with 
 - `Array<Cell<Pet>>` gives an array of cells.
 - `Array<Array<Pet>>` gives an array of arrays.
 - The payload of `Ok` in `Result<Array<Pet>>` gives an array.
+- The member `content` of `Box<Cell<Pet>>`, with `struct Box<T> { content: T }`, gives a cell.
+- The payload of `Some` in `Option<Cell<Pet>>` gives a cell.
 
 In `demos/presidents`, `Root.presidents` has the type `Cell<Async<Result<Array<President>>>>`, the struct `PresidentList` goes, and `loadFavorites` has `Ok => { terms { … } }`. The fixtures `plugin/enum` and `plugin/owners` declare fields on `Array<T>`. A selection of such a field in the braces after a list goes.
+
+## The owner decides
+
+Can a selection after a field reach a field that is declared on `Array<T>`? On `i2`, the braces after a field with a function and after an arm are on the list, so `many { size }` selects `field<T> Array<T>.size`, and only the braces after a member of a struct are on the item. After this PR, the braces are on the item in all three places, and no selection after a field reaches `size`. The owner decided the same question for `Cell`: a reader can only remove it for now, and fields on `Cell<T>` are a postponed idea in `~/code/pico/plan-iso/i2/known-bugs.md`.
+
+1. No, for now. This file is written with this answer. The selections `pets { size }`, `many { size, longest { card } }` and `Among => { count }` of the fixtures `plugin/owners` and `plugin/enum` go, and `known-bugs.md` gets one line for fields on `Array<T>` as a postponed idea.
+2. Yes. The value of braces is either an array with one object for each item or an object with the fields of the list, so the braces after a list then stay on the list, also after a member of a struct. The items get a built-in field, the `Array<T>.each` that `known-bugs.md` has as a wish of the owner, as in `presidents { count, each { name } }`. `constructOnItems` is the function of `each`, each selection on the items of a list in both demos and in the fixtures gets `each`, and the reader gets the array under the key `each`.
