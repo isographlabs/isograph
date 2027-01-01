@@ -98,6 +98,8 @@ pub(crate) fn wait_until_listening(
                 .take_while(|_| Instant::now() < deadline)
                 .find_map(|event| outcome(event, port_path, lock, pid))
         })
+        // macOS can deliver a file event late or never.
+        .or_else(|| listening(port_path, lock, pid))
         .unwrap_or_else(|| WaitError::TimedOut.wrap_err())
 }
 
