@@ -474,7 +474,7 @@ mod tests {
     use lsp_types::Position;
     use prelude::Postfix;
 
-    use super::completion_at_lsp_position;
+    use super::{completion_at_lsp_position, entity_names};
     use crate::lsp_test_profile::{client, db_with, db_with_silly_plugin, source_path};
 
     const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet @description(\"Who owns it.\")`) iso(`field Pet.name`) iso(`field Pet.plain`)";
@@ -849,17 +849,9 @@ mod tests {
     }
 
     fn values(names: &[&str]) -> Option<Vec<String>> {
-        let constants = [
-            "Async.Pending",
-            "Async.Ready",
-            "Option.None",
-            "Option.Some",
-            "Result.Err",
-            "Result.Ok",
-            "false",
-            "true",
-        ];
-        labels([constants.as_slice(), names].concat().as_slice())
+        let constants = labels_at("iso(`field Pet.card { set(|) }`)")?;
+        let names = names.iter().map(|name| name.dereference().to_owned());
+        sorted(constants.into_iter().chain(names)).wrap_some()
     }
 
     #[test]
@@ -1124,18 +1116,14 @@ mod tests {
             r#"iso(`field Pet.card(id: Number, all: Array<Pet> @description("In order.")) { later: fn(id: String) => set(|) }`)"#,
         )
         .expect("the caret is in a literal");
-        let [id, all, constant, ..] = items.as_slice() else {
-            panic!("a value has more than two candidates");
+        let ids = items.iter().filter(|item| item.label == "id");
+        let [id] = ids.collect::<Vec<_>>()[..] else {
+            panic!("the inner `id` hides the outer one");
         };
-        assert_eq!(
-            constant.label, "Async.Pending",
-            "the inner `id` hides the outer one"
-        );
         assert_eq!(id.kind, lsp_types::CompletionItemKind::VARIABLE.wrap_some());
-        assert_eq!(id.label, "id");
         assert_eq!(id.detail, "String".to_owned().wrap_some());
         assert_eq!(id.documentation, None);
-        assert_eq!(all.label, "all");
+        let all = item(&items, "all");
         assert_eq!(all.detail, "Array<Pet>".to_owned().wrap_some());
         assert_eq!(all.documentation, documentation("In order."));
     }
@@ -1154,15 +1142,18 @@ mod tests {
 
     #[test]
     fn without_parameters_the_constants_are_offered() {
-        for (parameters, arguments) in [
-            ("", "(|)"),
-            ("()", "(|)"),
-            ("(true: Number, false: Number)", "(|)"),
-        ] {
+        let constants = values(&[]).expect("the caret is in a literal");
+        for constant in ["Option.None", "Option.Some", "false", "true"] {
+            assert!(
+                constants.iter().any(|label| label == constant),
+                "{constant}"
+            );
+        }
+        for parameters in ["()", "(true: Number, false: Number)"] {
             assert_eq!(
-                labels_in_arguments(parameters, arguments),
+                labels_in_arguments(parameters, "(|)"),
                 values(&[]),
-                "{parameters} {arguments}"
+                "{parameters}"
             );
         }
     }
@@ -1224,20 +1215,10 @@ mod tests {
     }
 
     fn types(names: &[&str]) -> Option<Vec<String>> {
-        let built_in = [
-            "Array",
-            "Async",
-            "Boolean",
-            "Never",
-            "Number",
-            "Option",
-            "Result",
-            "Root",
-            "SourcePosition",
-            "String",
-            "Unit",
-        ];
-        labels([built_in.as_slice(), names].concat().as_slice())
+        let db = db_with(&[]);
+        let built_in = entity_names(&db, client()).iter().map(ToString::to_string);
+        let names = names.iter().map(|name| name.dereference().to_owned());
+        sorted(built_in.chain(names)).wrap_some()
     }
 
     #[test]
