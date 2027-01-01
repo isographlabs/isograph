@@ -84,5 +84,4 @@ The runtime needs no change, because it receives an ordinary function. The compi
 
 1. In which order do several transforms on one field run? If they run from right to left, `@a @b` is `a(b(f))`. The function of the author is then checked against the parameter of `b`.
 2. Can `@disposable` be defined as such a transform? It changes how the runtime treats the value, so a function around the field is not enough today.
-3. Does a transform say that the function of the field can run before its data is there? A component can, and a function that computes a value from its data cannot. This is an open question of [one-cell-per-selection-set.md](../runtime/one-cell-per-selection-set.md#open-questions) too.
-4. Can TypeScript infer the type of `data` for the function of the author through a generic transform? This is not tested.
+3. Can TypeScript infer the type of `data` for the function of the author through a generic transform? This is not tested.

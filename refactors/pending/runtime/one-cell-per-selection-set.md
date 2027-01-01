@@ -64,10 +64,29 @@ data: ReadonlyCell<{
 
 - A linked field of the schema, such as `pet`, is in the same request. Its object is plain.
 - A field with a selection set of its own, such as `PetCard`, has a cell of its own. `HomePage` does not wait for the data of `PetCard`.
-- A nested `fn` returns a new cell with its cleanup. `HomePage` does not wait for it.
+- A call of a `fn` always returns a cell with its cleanup, for a top-level and a nested `fn`, and for `fn() => { age }`, `fn() => age` and `fn() => PetCard`. The value can be pending in each case, and the compiler cannot know whether it is. `HomePage` does not wait for it.
 - The object of a linked client field is in a cell if the selection on it needs another request. `HomePage` does not wait for that request.
 - If a linked client field leads to a list, the list is plain and each object in it is in a cell. `useCell` is a hook and cannot be called in a loop, so each object needs a component of its own.
 - `favoritePet { PetCard }` is plain, because `HomePage` selects no data of the pet itself. If somebody adds `name`, the type changes, and TypeScript reports each place that reads `favoritePet`.
+
+## A function that needs the data
+
+The function of every field receives the cell of its `data`, as today. Reading a cell without a value waits, in every place:
+
+- `useCell(data)` in a component suspends the component. The function of the field has returned the component before that, so nobody else waits.
+- `data.getUnsafe()` in the function of a field stops the function. The runtime runs it again when the value is there, and the value of the field is pending until then.
+
+```ts
+export const older = iso(`
+  field Pet.older to Pet {
+    age
+  }
+`)(({ data }) => applyDirectly({ id: data.getUnsafe().age === 7 ? '1' : '2' }));
+```
+
+The selection set that contains such a field waits for it, because its data comes with the same request. The function of a component and a function that computes a value need no mark to distinguish them.
+
+`getUnsafe` throws a promise, as `readPromise` does today. The code before the first read of a cell can therefore run twice, so a function reads its data before it creates something that needs a cleanup.
 
 ## What changes
 
@@ -81,11 +100,6 @@ The iso syntax does not change.
 
 ## Open questions
 
-1. The function of each field receives a cell that can be without a value. The function of a component can run at once. A function that computes a value, such as the ID for `favoritePet` from an `age`, needs the data. The compiler cannot distinguish them.
-   - Proposal: a built-in directive `@component`. Every function of a field then receives plain data. With `@component`, the function is the component, and a wrapper calls `useCell` for it. Without the directive, the runtime calls the function when its data is there. An author never handles the cell of `data`. This needs `@component` in this stack, but not directives that an author defines ([build-time-transforms.md](../language/build-time-transforms.md)).
-   - Alternative without a directive: reading a cell without a value stops the function, and the runtime runs it again when the value is there. Such a function can run twice.
-2. What does `fn() => age` return, which has one field and no selection set? `fn() => PetCard` has the same form and returns a component. With `@component`, the compiler can distinguish them: `age` is in a cell, and the component is not.
-3. Several selection sets can read the same record. Does each of them have a cell, or does the plan of the record have one?
-4. What does a cell do if its request fails? Today the component stays suspended. Upstream throws the error in the component by default.
-5. Does a selection without GraphQL fields, as in the Presidents demo, also get a cell from a nested `fn`? If it does not, the type depends on where the data comes from.
-6. In which PR of the stack does this belong? A PR must not contain code that a later PR of the stack deletes, which speaks for #2468 or directly after it.
+1. Several selection sets can read the same record. Does each of them have a cell, or does the plan of the record have one?
+2. What does a cell do if its request fails? Today the component stays suspended. Upstream throws the error in the component by default.
+3. In which PR of the stack does this belong? A PR must not contain code that a later PR of the stack deletes, which speaks for #2468 or directly after it.
