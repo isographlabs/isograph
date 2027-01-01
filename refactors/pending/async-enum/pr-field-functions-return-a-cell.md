@@ -97,9 +97,9 @@ What does not change:
  * The function of a step whose record is a cell. The nested plan of the step
  * runs on each value that the cell holds, and each reader gets a cell.
  */
-export function selectCellValue(
-  kinds: ReadonlyArray<`${string}.${string}`>,
-): (input: { readonly self: ReadonlyCell<unknown> }) => {
+export function selectCellValue(input: {
+  readonly self: ReadonlyCell<unknown>;
+}): {
   readonly mergedSelectionSet: <C>(
     constructRecord: (record: unknown) => ItemCleanupPair<C>,
   ) => ItemCleanupPair<ReadonlyCell<C>>;
@@ -116,31 +116,19 @@ export function readValue(valueIndex: ValueIndex): Reader;
 export function constructLatest<T, C>(
   cell: ReadonlyCell<T>,
   construct: (value: T) => ItemCleanupPair<C>,
-  isSame: (current: T, next: T) => boolean,
 ): ItemCleanupPair<ReadonlyCell<C>>;
 ```
 
-- `mergedSelectionSet` returns `constructLatest(self, constructRecord, isSame)`. `constructLatest` subscribes to `self`, runs `constructRecord` on the value that the cell holds, and returns a cell of the result. Its cleanup ends the subscription and runs the cleanup of the last run.
-- When `self` holds a value that is not the same as the one of the last run, `constructLatest` runs `constructRecord` on the new value, sets its own cell and then runs the cleanup of the run before. This is the code of `constructLatest` of the GraphQL plugin ([constructLatest.ts](../../../crates/graphql_plugin/src/constructLatest.ts)).
-- When `self` holds the same value again, `constructLatest` does nothing. It runs no plan and no cleanup, and it does not set its cell. The selections below the field are then not constructed again, no request is sent again, and the components below keep their state.
+- `mergedSelectionSet` returns `constructLatest(self, constructRecord)`. `constructLatest` subscribes to `self`, runs `constructRecord` on the value that the cell holds, and returns a cell of the result. Its cleanup ends the subscription and runs the cleanup of the last run.
+- When `self` is set to another value, `constructLatest` runs `constructRecord` on the new value, sets its own cell and then runs the cleanup of the run before. This is the code of `constructLatest` of the GraphQL plugin ([constructLatest.ts](../../../crates/graphql_plugin/src/constructLatest.ts)), with one check more.
+- When `self` is set to the value that it holds, so that `Object.is(current, next)` holds, `constructLatest` does nothing. It runs no plan and no cleanup, and it does not set its cell. `set` of `createCell` calls its subscribers also for an identical value, so `constructLatest` needs this check.
+- A new object is another value, also if it has the same `kind` and the same record in it. The selections below the field are then constructed again.
 - `readerSelectionSet` returns `mapCell(constructed, read)`, which subscribes to nothing until a caller subscribes to it.
 - `readValue(valueIndex)` returns `values[valueIndex]`. `readFields` returns an object and `readMatch` a `{ kind, value }`, so no reader of today returns the value of one step as it is.
 
-Two values of a cell are the same if `Object.is` holds for them. Two values of an enum are also the same if they have the same `kind` and their payloads are the same. `kinds` says how the payloads are compared. It has one entry for each enum layer that the type has directly inside the `Cell`, from the outside in, and the entry is the `kind` of the variant whose payload is the type argument of the layer. The payload of that variant is compared by this rule with the next entry. Every other payload, and every value after the last entry, is compared with `Object.is`.
-
-```ts
-// Root.pet: Cell<Async<Result<Option<Pet>>>>
-selectCellValue(['Async.Ready', 'Result.Ok', 'Option.Some']);
-// the same: two objects { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: { kind: 'Option.Some', value: pet } } } with one `pet`
-// the same: two objects { kind: 'Async.Pending', value: null }
-// not the same: the two objects above with two records, also if both records have the same ID
-```
-
-The list ends before a layer that is a `Cell` or a list, and before an enum that does not have exactly one variant whose payload is the type argument. For `Cell<Pet>` it is empty.
-
 ### What the generated plan gets
 
-A generated plan gets one new form of a step and one new reader. The step has the kind `ConstructField`, which exists, with `selectCellValue(…)` as its `field`, as the step of a variant has `selectVariant(…)`. The reader is `readValue(…)` in `selectionSets`. The executor does not change.
+A generated plan gets one new form of a step and one new reader. The step has the kind `ConstructField`, which exists, with `selectCellValue` as its `field`. `selectVariant('Async.Ready')` is a call that returns the function of its step, because that function needs the `kind`. `selectCellValue` needs no argument, so it is the function of its step itself. The reader is `readValue(…)` in `selectionSets`. The executor does not change.
 
 This is the step of `pet(id)` in the plan of `PetPage` of `demos/pets` ([loadable.ts](../../../demos/pets/src/__isograph/loadables/99fae15394b0d500/loadable.ts)). The step itself does not change. The plan in its `nested` does.
 
@@ -168,7 +156,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: selectCellValue(['Async.Ready', 'Result.Ok', 'Option.Some']),
+      field: selectCellValue,
       selfKey: null,
       args: [],
       data: null,
@@ -196,12 +184,7 @@ pub type NestedSelectionSet<V, A = Vec<FieldType>, R = FieldType> =
 /// Braces or a `match` inside a `Cell` layer that a type in front of a
 /// selection set removes.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ReaderCell<V, A = Vec<FieldType>, R = FieldType> {
-    /// For each enum layer directly inside the `Cell`, the variant whose
-    /// payload is the type argument of the layer.
-    pub payload_variants: Vec<(EntityName, VariantName)>,
-    pub value: Box<NestedSelectionSet<V, A, R>>,
-}
+pub struct ReaderCell<V, A = Vec<FieldType>, R = FieldType>(pub Box<NestedSelectionSet<V, A, R>>);
 
 /// The type after the `Cell` layers at the outside of `type_` that a type in
 /// front of a selection set removes, the number of these layers, and the
@@ -246,16 +229,11 @@ pub enum RecordPlanReader {
 pub enum PlanStep {
     Field(ExecutionPlanStep),
     Variant(VariantStep),
-    /// The record of the plan is a cell, and `nested` is the plan of each
-    /// value that the cell holds.
-    CellValue(CellValueStep), // new
+    /// The record of the plan is a cell, and the key is the one of the plan
+    /// of each value that the cell holds.
+    CellValue(RecordPlanKey), // new
     SelectionSet(PlanSelectionSet),
     Loadable(LoadableStep),
-}
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct CellValueStep {
-    pub payload_variants: Vec<(EntityName, VariantName)>,
-    pub nested: RecordPlanKey,
 }
 pub enum PlanReader {
     WholeRecord,
@@ -274,7 +252,7 @@ RuntimeFunctionName::ReadValue // written as `readValue`
 
 - `selected_target` no longer takes the `Cell` layers at the outside off for every field with a function. It asks `entry_layers` of the entry validation with the declared type, `enclosing` and `entries`, and takes off only the `Cell` layers at the outside that have a `removed_by`. It does so for a member and for a field with a function alike. The errors of items 2 and 3 above are the errors that the compiler has today for a `match` on an opaque entity and for a field that a type does not have, so this PR adds no check and no message.
 - `reader_selection` builds the body on that type and puts one `ReaderBody::Cell` around it for each `Cell` layer that was taken off. `reader_body` does the same for the payload of an arm. An arm whose payload is the type argument of the matched enum gets the layers after that enum, and every other arm gets no layers, so its payload is as it is declared.
-- `payload_variants` comes from `enum_variants` and `resolve_variant`, which `reader_body` calls for a `match` today.
+- `ReaderCell` has one field and is still a struct. `NestedSelectionSet` is a type alias, and a type alias cannot contain itself, so `ReaderBody::Cell(Box<NestedSelectionSet<V, A, R>>)` cannot be written in it. `ReaderMatch` holds the bodies of the arms in the same way.
 - For a record with a `Cell` reader, `nested_record_plan` makes one `CellValue` step with the plan of all its `Cell` readers, and each such reader is a `PlanReader::CellValue`. `StepOrder.variants` does the same for the arms of a `match` today.
 - In `iso.rs`, `field_overload` matches on the declared type again, so the overload has `ReadonlyCell<…>` for each `Cell`. In `output_type.rs`, `inferred_type` infers the type of a `_` from the declared type again.
 - `param_type.rs` writes `ReadonlyCell<…>` around the type of the body for a `ReaderBody::Cell`. The type of a selection is still what TypeScript computes from the function of the field, with `ReturnType<typeof Root__pet__read<…>>`.
@@ -318,10 +296,10 @@ These generated files change, and no other.
 
 1. `signature` of the GraphQL plugin returns `Cell<Async<Result<Option<Pet>>>>` as the type of `Root.pet`.
 2. `selectable_reader_selection_set` puts the starred `Cell` of the declaration into `Scope.enclosing_types`. For the selection `pet(id)`, `entry_layers` returns the layers `Cell`, `Async`, `Result` and `Option`, and the `Cell` has a `removed_by`. `selected_target` returns `Async<Result<Option<Pet>>>`.
-3. `reader_selection` builds the `ReaderMatch` of today on that type, inside a `ReaderCell` with the variants `Async.Ready`, `Result.Ok` and `Option.Some`.
+3. `reader_selection` builds the `ReaderMatch` of today on that type, inside a `ReaderCell`.
 4. The plan of the record of `pet(id)` has the `CellValue` step and the reader `PlanReader::CellValue(ValueIndex(0))`, and the generated file has `getRecordPlan1` as shown above.
 5. At run time, `Root__pet__resolver` returns `applyDirectly(cell)`, where `cell` holds `{ kind: 'Async.Pending', value: null }`. The executor runs `getRecordPlan1` on `cell`. `selectCellValue` subscribes to `cell` and runs the plan of the `match` on the pending value. `data.pet` is a cell that holds `{ kind: 'Async.Pending', value: {} }`, and the component reads it with `useCell(data.pet)`, as before this PR.
-6. The store sets `cell` to `Ready(Ok(Some(pet)))`. The value is not the same, so `selectCellValue` runs the plan of the `match` on it, sets its cell and cleans up the run on the pending value. `PetCard` is constructed on the record of the pet.
+6. The store sets `cell` to `Ready(Ok(Some(pet)))`. The value is another object, so `selectCellValue` runs the plan of the `match` on it, sets its cell and cleans up the run on the pending value. `PetCard` is constructed on the record of the pet.
 7. A later response has the same pet. The store of the plugin compares the new value with the one that its cell holds and does not set the cell, so nothing runs.
 
 ## Why
@@ -335,22 +313,22 @@ The file names and functions are those of commit a7daa0f70e on `i2` and of the t
 1. [cell.ts](../../../libs/isograph-runtime/src/cell.ts) gets `constructLatest`. [executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts) gets `selectCellValue` after `selectVariant`, and `readValue` after `readMatch`. [index.ts](../../../libs/isograph-runtime/src/index.ts) exports `selectCellValue` and `readValue`. This change can land alone first, as a behavior-preserving addition.
 2. [check_value.rs](../../../crates/isograph_compiler/src/check_value.rs): `Scope` gets `enclosing_types`. `enclosing_types.rs` gets `types_of_block`, `enclosing_types_of_item` calls it for each selection set around its item, and `EnclosingType` derives `Clone` and `Copy`. Of the eight places that build a `Scope`, those of a field declaration pass `types_of_block` of `declaration.types_in_front`, and those of a `fn` pass an empty slice. The arm for a block in `reader_item` ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs)) and in `validate_item` ([validation.rs](../../../crates/isograph_compiler/src/validation.rs)) passes the types of the block first and the ones that it received with 1 added to each `block`.
 3. [field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs): `ReaderBody` gets `Cell`, the file gets `ReaderCell` and `inside_removed_cells`, and `selected_target` gets its two parameters. `resolve_selection` ([resolve_selection.rs](../../../crates/isograph_compiler/src/resolve_selection.rs)) gets the parameter `enclosing` and returns the layers in `ResolvedSelection`, next to `record`. `reader_selection` and `validate_selection` pass `scope.enclosing_types`. `reader_body` and `validate_body` take the layers of their type and call `inside_removed_cells` for the payload of each arm. `target_record` and `body_record` ([selectable_for_path.rs](../../../crates/isograph_compiler/src/selectable_for_path.rs)) pass what `enclosing_types_of_item` returns, so hover, completion and go to definition resolve a selection in a body on the same type. `fields_with_targets` ([missing_field.rs](../../../crates/isograph_compiler/src/validation/missing_field.rs)) passes empty slices.
-4. [record_plan_key.rs](../../../crates/isograph_compiler/src/record_plan_key.rs): `RecordPlanReader` gets `Cell`. [execution_plan.rs](../../../crates/isograph_compiler/src/execution_plan.rs): `PlanStep` gets `CellValue`, `PlanReader` gets `CellValue`, and the file gets `CellValueStep`. `compose_nested` maps a `ReaderBody::Cell`. `StepOrder` gets the readers of the cell of its record, next to `variants`, and `steps` puts the `CellValue` step after the steps of the variants. [lib.rs](../../../crates/isograph_compiler/src/lib.rs) exports `CellValueStep` and `ReaderCell`.
+4. [record_plan_key.rs](../../../crates/isograph_compiler/src/record_plan_key.rs): `RecordPlanReader` gets `Cell`. [execution_plan.rs](../../../crates/isograph_compiler/src/execution_plan.rs): `PlanStep` gets `CellValue`, and `PlanReader` gets `CellValue`. `compose_nested` maps a `ReaderBody::Cell`. `StepOrder` gets the readers of the cell of its record, next to `variants`, and `steps` puts the `CellValue` step after the steps of the variants. [lib.rs](../../../crates/isograph_compiler/src/lib.rs) exports `ReaderCell`.
 5. [generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs) writes the step of a `CellValue` as `variant_step_expression` writes the one of a variant, and `readValue(…)` for a `PlanReader::CellValue`. [imports.rs](../../../crates/typescript_artifacts/src/imports.rs): `RuntimeFunctionName` gets the two variants. [param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs): `nested_type` writes `ReadonlyCell<…>` for a `ReaderBody::Cell`. [iso.rs](../../../crates/typescript_artifacts/src/iso.rs) and [output_type.rs](../../../crates/typescript_artifacts/src/output_type.rs) lose their calls of `inside_cells`, and [iso_type.rs](../../../crates/iso_types/src/iso_type.rs) loses the function.
 6. [request.rs](../../../crates/graphql_plugin/src/request.rs): the two `match`es on a `PlanStep` get `CellValue` next to `Variant`. [readField.ts](../../../crates/graphql_plugin/src/readField.ts) gets the body above.
 7. `demos/presidents`: the thirteen functions, the deletion of `latestRecord` and the new name `loaded.ts` of [latestRecord.ts](../../../demos/presidents/src/data-layer/latestRecord.ts), with the imports in `fields.ts` and `BiographySection.tsx`.
 8. [lib.rs](../../../crates/isograph_test_plugin/src/lib.rs) of `isograph_test_plugin`: the member `mood` of `SillyPet` gets the type `Cell<SillyMood>`, and the function `sillyPet` returns `mood: createCell({ kind: 'SillyMood.Hungry', value: { wants: 'a bone' } })`. In [MountRushmorePage.tsx](../../../demos/presidents/src/application/pages/MountRushmorePage.tsx), the literal stays, the component gets `const mood = useCell(sillyPet.mood);`, and it shows `mood.Hungry?.wants`.
 9. `target/debug/isograph compile --config demos/pets/isograph.config.json` and `target/debug/isograph-test-plugin compile --config demos/presidents/isograph.config.json` write the generated files, `./scripts/regenerate-demo-graphs.sh` the two graphs, `./scripts/regenerate-lsp-fixtures.sh` the expected files of the fixtures, and `pnpm --filter pets-demo test -u` each `run.expected`. A compile case with a `match` or braces on a field of the GraphQL plugin that has no `Cell` in front gets `Cell*` after its `=>`.
-10. Docs under `docs-website/docs`. [plugin-api.md](../../../docs-website/docs/plugins/plugin-api.md) gets `PlanStep::CellValue`, `CellValueStep`, `PlanReader::CellValue` and the fourth variant of `RecordPlanReader`, each with a `///` comment, and the sentence that the function of a field returns a value of the type of the field. [writing-a-plugin.md](../../../docs-website/docs/plugins/writing-a-plugin.md) gets that sentence where it shows a function of a field. [fields.md](../../../docs-website/docs/fields.md), [pagination.md](../../../docs-website/docs/pagination.md) and [presidents-demo.md](../../../docs-website/docs/presidents-demo.md) show `applyDirectly(loaded(…))` in place of `latestRecord(loaded(…))`, and `pagination.md` loses the code of `latestRecord`. [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) and [match.md](../../../docs-website/docs/match.md) get the rule of item 2.
+10. Docs under `docs-website/docs`. [plugin-api.md](../../../docs-website/docs/plugins/plugin-api.md) gets `PlanStep::CellValue`, `PlanReader::CellValue`, `ReaderCell` and the fourth variant of `RecordPlanReader`, each with a `///` comment, and the sentence that the function of a field returns a value of the type of the field. [writing-a-plugin.md](../../../docs-website/docs/plugins/writing-a-plugin.md) gets that sentence where it shows a function of a field. [fields.md](../../../docs-website/docs/fields.md), [pagination.md](../../../docs-website/docs/pagination.md) and [presidents-demo.md](../../../docs-website/docs/presidents-demo.md) show `applyDirectly(loaded(…))` in place of `latestRecord(loaded(…))`, and `pagination.md` loses the code of `latestRecord`. [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) and [match.md](../../../docs-website/docs/match.md) get the rule of item 2.
 11. `~/code/pico/plan-iso/i2/known-bugs.md`: the line "`constructLatest` of the GraphQL plugin and `latestRecord` of the presidents demo have the same code and could be one function of `@isograph/runtime`" becomes "`constructLatest` exists in `libs/isograph-runtime/src/cell.ts` and in `crates/graphql_plugin/src/constructLatest.ts`, which `readLinks` calls until a field with a list of objects declares its list and its cell."
 
 ## Tests and demo
 
-- In `libs/isograph-runtime/test/executionPlan.test.ts`, a step with `selectCellValue([])` and a nested plan of one disposable field runs on `createCell('Makayla')`. Its value is a cell that holds `{ card: 'Makayla' }`. After `set('Mimi')` it holds `{ card: 'Mimi' }`, and the cleanup of the first run has run once.
-- A second test there uses `selectCellValue(['Async.Ready'])` on a cell that holds `{ kind: 'Async.Ready', value: record }`. After a `set` with a new object with the same `kind` and the same `record`, the field was constructed once and no cleanup has run. After a `set` with another record, it was constructed twice.
+- In `libs/isograph-runtime/test/executionPlan.test.ts`, a step with `selectCellValue` and a nested plan of one disposable field runs on `createCell('Makayla')`. Its value is a cell that holds `{ card: 'Makayla' }`. After `set('Mimi')` it holds `{ card: 'Mimi' }`, and the cleanup of the first run has run once.
+- A second test there runs the step on a cell that holds `{ kind: 'Async.Ready', value: record }`. After a `set` with the identical object, the field was constructed once and no cleanup has run. After a `set` with a new object around the same `record`, the field was constructed twice and the cleanup of the first run has run.
 - A third test asserts that a plan with `readRecord` and `readValue(0)` gives the first reader the cell itself, by `toBe`.
 - A test in `crates/isograph_compiler/src/iso_type_tests/types_in_front.rs` asserts no error for the two valid literals of item 2 and the two messages for the literals without `Cell*`. A second test asserts the literals of items 3 and 5.
-- A test in `generate_artifacts.rs` asserts `ConstructedField<ReadonlyCell<Pet>>` in the overload of a field with `to Cell<Pet>`, and the step with `selectCellValue([])` and the reader `readValue(0)` for braces on it under `Cell*`.
+- A test in `generate_artifacts.rs` asserts `ConstructedField<ReadonlyCell<Pet>>` in the overload of a field with `to Cell<Pet>`, and the step with `selectCellValue` and the reader `readValue(0)` for braces on it under `Cell*`.
 - The test of `request.rs` that builds a request through a `match` runs with a field whose type starts with `Cell`.
 
 `demos/pets` shows the ability with `PetPage` and `HomePage`, whose `match` on `pet` now runs through `selectCellValue`. `demos/presidents` shows a member with a `Cell` with `SillyPet.mood`. No reader and no function of a demo stops compiling or type checking with this PR: every reader with a `match` inside a cell has `Cell*` in front on `i2`, and `loadMoreTerms` of `TimelinePage` has it since [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md).
@@ -379,15 +357,16 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 ## Approval
 
-The owner approves it, after a subagent that did not write the PR has reviewed it. The generated plan grows by the step with `selectCellValue` and by the reader `readValue`, the API for plugins grows by `PlanStep::CellValue`, `CellValueStep`, `PlanReader::CellValue` and `RecordPlanReader::Cell`, and a `match` or braces inside a cell without a `Cell` in front become an error for an author. It changes no core library: `libs/isograph-runtime` is not in the list of `AGENTS.md`.
+The owner approves it, after a subagent that did not write the PR has reviewed it. The generated plan grows by the step with `selectCellValue` and by the reader `readValue`, the API for plugins grows by `PlanStep::CellValue`, `PlanReader::CellValue`, `RecordPlanReader::Cell` and `ReaderCell`, and a `match` or braces inside a cell without a `Cell` in front become an error for an author. It changes no core library: `libs/isograph-runtime` is not in the list of `AGENTS.md`.
 
 ## Decisions needed before the build
 
 ### The owner decides
 
-- When are two values of a cell the same, so that nothing below is constructed again? The two stores of today set a new `{ kind, value }` object with each `set`: `write` of the GraphQL plugin builds `Ready(Ok(value))` each time ([store.ts](../../../crates/graphql_plugin/src/store.ts)), and `loaded` of the presidents demo builds its value from the `PromiseWrapper`. Neither sets the same record a second time today. The store of the plugin compares the new value with the old one and sets nothing for an equal one, and `loaded` sets its cell once. So no demo shows the difference between the two options, and only the runtime test does.
-  - The comparison goes through the enum layers to the record, with `kinds`. This file is written with this option. The step has one argument, and a data layer can set a new `Ready(Ok(record))` around the same record without a new construction.
-  - Two values are the same only if `Object.is` holds. Then `selectCellValue` is the function of the step itself and has no argument, `ReaderCell` and `CellValueStep` lose `payload_variants`, and a data layer must not set a new object around the same record.
+- When are two values of a cell the same, so that nothing below the field is constructed again?
+  - Two values are the same only if `Object.is` holds. This file is written with this option. The step has no argument, and the compiler passes nothing about the type of the cell to the runtime. A data layer that wants no new construction sets the identical object again, or does not set its cell at all when nothing changed.
+  - Two values are also the same if they are the same variants around the same record. Then `selectCellValue` is a call with one argument, which has the `kind` of the variant with the type argument for each enum layer directly inside the `Cell`, as in `selectCellValue(['Async.Ready', 'Result.Ok', 'Option.Some'])`. `ReaderCell` and the step of the plan get that list, and the compiler computes it with `enum_variants` and `resolve_variant`. A data layer can then set a new `Ready(Ok(record))` around the same record without a new construction.
+  - No code of today benefits from the second option. `write` of the store of the GraphQL plugin compares the new value with the one that its cell holds and sets nothing for an equal one ([store.ts](../../../crates/graphql_plugin/src/store.ts)). A record of the plugin is a new `{ id }` object for each converted value, so a comparison by record never finds the same record there. `loaded` of the presidents demo sets its cell once.
 
 ### Built as written
 
@@ -395,6 +374,6 @@ The owner approves it, after a subagent that did not write the PR has reviewed i
 - A `Cell` layer is one step of the plan of its record, as a variant of an enum is. The other option wraps the function of the step of the field, which cannot serve two readers that go through a different number of cells.
 - `constructLatest` of the runtime is not exported, and the plugin keeps its file for `readLinks`. The other option exports it, and `readLinks` imports it.
 - `readField` maps the cell of the store with `mapCell`, so each `set` of the store gives one converted value for all readers of one construction.
-- A record of the GraphQL plugin is a new `{ id }` object for each converted value, so the comparison never finds the same record there. The store of the plugin has compared the values before.
+- Under `Cell*`, a `set` of the cell of a field with a value that is not identical constructs every selection in the braces or the `match` of that field again and cleans up the ones before, and a `set` with the identical value does nothing. A field without braces and without a `match` constructs nothing at a `set`, and its reader gets the new value from the cell.
 - The demo of a member with a `Cell` is `SillyPet.mood`, whose cell never changes. The runtime tests change a cell.
-- The names `selectCellValue`, `readValue`, `ReaderCell`, `CellValueStep`, `payload_variants`, `inside_removed_cells`, `types_of_block` and `loaded.ts` are proposals.
+- The names `selectCellValue`, `readValue`, `ReaderCell`, `inside_removed_cells`, `types_of_block` and `loaded.ts` are proposals.
