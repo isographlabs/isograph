@@ -1,3 +1,5 @@
-export const rootValue = { pet: { id: '1', age: 11 } };
+const makayla = { __typename: 'Pet', id: '1', age: 11 };
+
+export const rootValue = { node: () => makayla, pet: makayla };
 
 export const args = { 'fn() => Page': [] };

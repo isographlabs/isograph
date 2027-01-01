@@ -7,6 +7,7 @@ __isograph/loadables/7dcb5122cc1a4012/loadable.ts
 __isograph/plugins/graphql/Pet$fields.ts
 __isograph/plugins/graphql/Query$fields.ts
 __isograph/plugins/graphql/fetch.ts
+__isograph/plugins/graphql/requests/Pet_9fe8598c001d509d.ts
 __isograph/plugins/graphql/requests/Query_76bcc2d939c09c26.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso

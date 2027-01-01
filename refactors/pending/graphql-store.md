@@ -165,7 +165,7 @@ fn request(db, client, config, root: &LoadablePlanKey, request_root: RequestRoot
 - The function of the step receives the record of the nested `fn` as `self`. The variable `$id` is `self.id`, and the response is written to the object with this type and ID.
 - `name` is not in the text, because `loadHomeState` captures it, so the plan has no step for it.
 - The type of the object is the entity of the first field in the plan that is not on every type. All these fields are on one record, so they have the same entity.
-- The query type needs the field `node(id: ID!): Node`, and the type of the object has to implement `Node`. Otherwise there is no such step, and the fields suspend until another request writes them.
+- The query type needs a field `node` for which the query `node(id: $id)` is valid, such as `node(id: ID!): Node`. Its type is `Node` or `Node!`, the type of `id` is `ID!` or `ID`, and each other argument can be `null` or has a default value. The type of the object has to implement `Node`. Otherwise there is no such step, and the fields suspend until another request writes them.
 - If `node` is `null`, the error is `new Error('The server has no VicePresident with the ID 3.')`. Each field of the request without a value gets it, as for a response with `errors`.
 - If the plan also reaches a field of the query type, it has two steps, and each one sends a request.
 
@@ -174,7 +174,7 @@ fn request(db, client, config, root: &LoadablePlanKey, request_root: RequestRoot
 A page waits forever for a field of the schema that no request contains. The compiler reports no error. This happens in these cases:
 
 - A field that is not from the plugin leads to an object of the schema. No query contains the fields of that object, also if the field is selected inside a query. Only a nested `fn` on that object requests the fields that it constructs.
-- A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have the field `node(id: ID!): Node`. The nested `fn` sends no request for the object.
+- A nested `fn` is on an object whose type does not implement `Node`, or the query type has no field `node` for which the query `node(id: $id)` is valid. The nested `fn` sends no request for the object.
 - A nested `fn` is around the `when` of a link that can be `null`, as in `vicePresident(id) { load: fn() => when Some { homeState } }`. This nested `fn` is on the `Option` and not on the object, and sends no request. In `vicePresident(id) { when Some { load: fn() => homeState } }`, the nested `fn` is on the object and sends one.
 - A component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`. The query covers one level: it has the fields of the person, and only the ID of the friend.
 - Another request changes a link to an object, or adds an object to a list, without the fields that a mounted page reads from that object.

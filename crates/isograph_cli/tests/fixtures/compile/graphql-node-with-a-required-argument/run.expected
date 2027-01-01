@@ -1,0 +1,28 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  pet {
+    id
+  }
+}
+Variables: {}
+Response: { data: { pet: { id: '1' } } }
+
+Store: { 'Pet 1.age': waits, 'Query.pet': '1' }
+
+Page: { pet: { load: { requests: [], value: waits } } }
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

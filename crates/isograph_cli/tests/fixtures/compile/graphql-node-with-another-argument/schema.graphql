@@ -3,7 +3,7 @@ interface Node {
 }
 
 type Query {
-  node(id: ID!, language: String): Node
+  node(id: ID, language: String, version: Int! = 1): Node
   pet: Pet!
 }
 

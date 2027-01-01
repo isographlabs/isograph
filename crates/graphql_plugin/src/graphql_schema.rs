@@ -167,13 +167,10 @@ pub(crate) fn object_field_location<TProfile: CompilationProfile>(
     object: EntityName,
     name: SelectableName,
 ) -> Option<DefinitionLocation> {
-    field_definitions(db, client, config, object)
-        .filter(|(_, field)| field.name.item.0 == name)
-        .last()
-        .map(|(path, field)| DefinitionLocation {
-            path,
-            span: FileSpan(field.name.location),
-        })
+    field_definition(db, client, config, object, name).map(|(path, field)| DefinitionLocation {
+        path,
+        span: FileSpan(field.name.location),
+    })
 }
 
 pub(crate) fn object_names<'a, TProfile: CompilationProfile>(
@@ -210,6 +207,18 @@ fn field_definitions<'a, TProfile: CompilationProfile>(
             let fields = fields.iter();
             fields.map(move |field| (path, field.item.reference()))
         })
+}
+
+fn field_definition<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+    object: EntityName,
+    name: SelectableName,
+) -> Option<(RelativePathToSourceFile, &'a FieldDefinition)> {
+    field_definitions(db, client, config, object)
+        .filter(|(_, field)| field.name.item.0 == name)
+        .last()
 }
 
 #[memo]
@@ -313,29 +322,36 @@ pub(crate) fn is_node<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> bool {
     let node = "Node".intern().to::<EntityName>();
-    let node_field = ObjectField {
-        arguments: ObjectFieldArgument {
-            name: "id".intern().to(),
-            type_: GraphQLType::NonNull(NonNullType::Named("ID".intern().to())),
-        }
-        .wrap_vec(),
-        type_: GraphQLType::Nullable(NonNullType::Named(node)),
+    let is_named = |type_: &TypeAnnotation, name| {
+        let (GraphQLType::NonNull(type_) | GraphQLType::Nullable(type_)) = type_.to();
+        type_ == NonNullType::Named(name)
     };
     let query_type = query_type(db, client, config).dereference();
-    object_field(db, client, config, query_type, "node".intern().to()).as_ref()
-        == node_field.reference().wrap_some()
-        && definitions(db, client, config).any(|definition| {
-            let (object, interfaces) = match definition {
-                TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
-                    TypeDefinition::Object(object),
-                )) => (object.name.item.0, object.interfaces.reference()),
-                TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
-                    TypeExtension::Object(extension),
-                )) => (extension.name.item.0, extension.interfaces.reference()),
-                _ => return false,
-            };
-            object == name && interfaces.iter().any(|interface| interface.item.0 == node)
-        })
+    field_definition(db, client, config, query_type, "node".intern().to()).is_some_and(
+        |(_, field)| {
+            is_named(field.type_.item.reference(), node)
+                && field.arguments.iter().any(|argument| {
+                    argument.item.name.item.0 == "id"
+                        && is_named(argument.item.type_.item.reference(), "ID".intern().to())
+                })
+                && field.arguments.iter().all(|argument| {
+                    argument.item.name.item.0 == "id"
+                        || argument.item.default_value.is_some()
+                        || !matches!(argument.item.type_.item, TypeAnnotation::NonNull(_))
+                })
+        },
+    ) && definitions(db, client, config).any(|definition| {
+        let (object, interfaces) = match definition {
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                TypeDefinition::Object(object),
+            )) => (object.name.item.0, object.interfaces.reference()),
+            TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                TypeExtension::Object(extension),
+            )) => (extension.name.item.0, extension.interfaces.reference()),
+            _ => return false,
+        };
+        object == name && interfaces.iter().any(|interface| interface.item.0 == node)
+    })
 }
 
 #[memo]

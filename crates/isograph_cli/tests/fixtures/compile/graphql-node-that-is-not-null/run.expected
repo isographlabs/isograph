@@ -13,9 +13,25 @@ Request 1:
 Variables: {}
 Response: { data: { pet: { id: '1' } } }
 
-Store: { 'Pet 1.age': waits, 'Query.pet': '1' }
+Request 2:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      age
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { node: { id: '1', age: 11 } } }
 
-Page: { pet: { load: { requests: [], value: waits } } }
+Store: { 'Pet 1.age': 11, 'Query.pet': '1' }
+
+Page: {
+  pet: {
+    load: { requests: [ 2 ], value: { kind: 'Option.Some', value: 11 } }
+  }
+}
 
 ## The second call
 

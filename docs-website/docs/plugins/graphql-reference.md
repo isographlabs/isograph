@@ -34,7 +34,7 @@ Only a part of a GraphQL schema exists in Isograph. These rules decide what a li
 - An object type without `id: ID!` does not exist in Isograph. `Mutation` and `Subscription` are usually such types.
 - `extend type` adds fields and interfaces to an object type. If the schema defines a field twice, the last definition counts, and the plugin reports no error.
 - The description of a type, a field or an argument is its documentation in the editor. The description of a field is also a comment in the generated types.
-- The plugin ignores directives such as `@deprecated` and the default values of arguments.
+- The plugin ignores directives such as `@deprecated`. It uses the default values of arguments only to decide whether it can use the field [`node`](#nested-fn).
 - The plugin does not validate the schema. It reports only syntax errors.
 
 Names do not change. A type of the schema with the name of a type that Isograph has already, such as `Root`, `Option` or `Result`, is an error. The plugin also defines the types `GraphQLStore` and `GraphQLFetch`.
@@ -222,7 +222,7 @@ query ($id: ID!) {
 
 The plugin can write this query only if both of these conditions are true. Otherwise it writes none, and [the component waits forever](#the-page-waits-forever).
 
-- The query type has the field `node(id: ID!): Node`, with exactly this argument and this type. `Node!` does not count.
+- The query type has a field `node` for which the query `node(id: $id)` is valid, such as `node(id: ID!): Node`. Its type is `Node` or `Node!`, the type of `id` is `ID!` or `ID`, and each other argument can be `null` or has a default value.
 - The type of the object has `Node` in its own `implements`, in the schema or in an extension.
 
 A nested `fn` on `Root`, such as `loadPet: fn(id: String) => pet(id) { … }`, does not need `node`. It sends a query like the one of an entrypoint. If a nested `fn` on an object also reaches fields of `Root`, a call sends two queries.
@@ -336,7 +336,7 @@ A field cannot be selected either if one of its arguments is an enum, a custom s
 In these cases, no query contains a field that the page reads. The compiler reports nothing, and the component stays suspended.
 
 - A field that the project declares leads to an object of the schema, as `field Root.favoritePet to Pet` does. No query contains the fields that the page selects on this pet. A nested `fn` on the object does send a query for its own fields.
-- A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have `node(id: ID!): Node`. Without `Node`, select the fields directly.
+- A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have a field `node` [that the plugin can use](#nested-fn). Without `Node`, select the fields directly.
 - A nested `fn` is around `when`, as in `pet(id) { loadDetails: fn() => when Some { PetDetails } }`. Put it inside: `pet(id) { when Some { loadDetails: fn() => PetDetails } }`.
 - A component selects itself on another object, for example if `PetCard` selects `potentialBestFriends { PetCard }`. The query ends where the same selection set would be inside itself. With a nested `fn`, as in `potentialBestFriends { id, loadCard: fn() => PetCard }`, each call loads one more level.
 - The response of another request changes which object a field leads to, or adds an object to a list, and does not contain the fields that the page on the screen reads from this object. The missing fields arrive only with a later request that contains them.

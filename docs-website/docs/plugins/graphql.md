@@ -228,7 +228,7 @@ query ($id: ID!) {
 }
 ```
 
-For this to work, your schema needs the field `node(id: ID!): Node`, and the type of the object has to implement `Node`. [Loading on demand](../loadable-fields.md) has more about `fn` in a selection set, and about the hook that `PetPage` uses to keep the result.
+For this to work, your schema needs a field such as `node(id: ID!): Node`, and the type of the object has to implement `Node`. [Loading on demand](../loadable-fields.md) has more about `fn` in a selection set, and about the hook that `PetPage` uses to keep the result.
 
 ## Loading and errors
 
