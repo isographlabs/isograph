@@ -19,7 +19,7 @@ On January 2, 2027, GitHub reports conflicts with `i2` for [#2468](https://githu
 
 ## What this doc rests on
 
-The original review compared the descriptions and diffs of all ten PRs with the plugin, its tests and the design docs. Every conflict count below comes from applying one PR commit at a time with `git merge-tree` to [`48db201de3`](https://github.com/isographlabs/isograph/commit/48db201de3945736068aa002bc4a25863b161105). The update at `c373016711` checks the merged code, committed fixture outputs and PR status. It includes no new builds, test runs or conflict counts.
+The original review compared the descriptions and diffs of all ten PRs with the plugin, its tests and the design docs. Every conflict count below comes from applying one PR commit at a time with `git merge-tree` to [`48db201de3`](https://github.com/isographlabs/isograph/commit/48db201de3945736068aa002bc4a25863b161105). The update at `c373016711` checks the merged code, committed fixture outputs and PR status. I ran the [Pets fixture test](../../demos/pets/test/graphqlFixtures.test.ts#L17-L36) for `graphql-objects` against the committed generated code. It passed because [the expected output](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/run.expected#L61-L78) already contains the wrong result for both lists. I did not rebuild the compiler or repeat the conflict counts.
 
 "Test case" means a folder in [crates/isograph_cli/tests/fixtures/compile](../../crates/isograph_cli/tests/fixtures/compile). Its `compile.expected` has the errors of the compiler, and its `run.expected` has the requests, the store and the data of the page.
 
