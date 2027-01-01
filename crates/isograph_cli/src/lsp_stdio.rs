@@ -7,16 +7,24 @@ use std::thread;
 use std::time::Instant;
 
 use crossbeam::channel::{Receiver, Sender};
+use isograph_compiler::CompilationProfile;
+use lsp_server::{Message, Response};
+use lsp_types::notification::{Exit, Notification};
+use lsp_types::request::{Formatting, GotoDefinition, References, Request, WillSaveWaitUntil};
 use prelude::Postfix;
 
 use crate::LspArgs;
-use crate::lsp_client::{ConnectError, DaemonConnection, DaemonProcess, connect, current_exe};
-use crate::lsp_frame::Frame;
+use crate::daemon::connect_without_config;
+use crate::discover::DiscoverError;
+use crate::lsp_client::{
+    ConnectError, DaemonConnection, DaemonProcess, LspError, connect, current_exe,
+};
+use crate::lsp_frame::{Frame, ReadMessageError};
 use crate::lsp_proxy::{
     DaemonClosedEvent, Outgoing, ProxyEffect, ProxyEvent, ProxyState, ReconnectFailedEvent,
     StreamEvent, handle,
 };
-use crate::lsp_without_daemon::{self, NoDaemon};
+use crate::lsp_without_daemon::NoDaemon;
 
 struct ProxyIo<'a> {
     args: &'a LspArgs,
@@ -29,7 +37,7 @@ struct ProxyIo<'a> {
 }
 
 #[expect(clippy::print_stderr)]
-pub fn run(args: &LspArgs) -> ExitCode {
+pub fn run<TProfile: CompilationProfile>(args: &LspArgs) -> ExitCode {
     let connected = current_exe()
         .map_err(ConnectError::NotConnected)
         .and_then(|executable| {
@@ -40,18 +48,18 @@ pub fn run(args: &LspArgs) -> ExitCode {
         Ok(connected) => connected,
         Err(error) => {
             let reason = match error {
-                ConnectError::NotRunning(error) => NoDaemon::NotRunning(error),
-                ConnectError::NotConnected(error) => NoDaemon::NotConnected(error),
+                ConnectError::NotConnected(LspError::Discover(DiscoverError::NotFound(_))) => None,
+                ConnectError::NotRunning(error) => NoDaemon::NotRunning(error).wrap_some(),
+                ConnectError::NotConnected(error) => NoDaemon::NotConnected(error).wrap_some(),
             };
-            eprintln!("{reason}");
-            if let Err(error) = lsp_without_daemon::serve(
-                reason.reference(),
-                &mut io::stdin().lock(),
-                &mut io::stdout().lock(),
-            ) {
-                eprintln!("{error}");
+            if let Some(reason) = reason.as_ref() {
+                eprintln!("{reason}");
             }
-            return reason.exit_code();
+            if let Err(error) = serve_without_daemon::<TProfile>(reason.as_ref()) {
+                eprintln!("{error}");
+                return ExitCode::FAILURE;
+            }
+            return reason.map_or(ExitCode::SUCCESS, |reason| reason.exit_code());
         }
     };
     let (events, received) = crossbeam::channel::unbounded();
@@ -74,6 +82,47 @@ pub fn run(args: &LspArgs) -> ExitCode {
             daemon: connection.to_daemon,
         },
     )
+}
+
+fn serve_without_daemon<TProfile: CompilationProfile>(
+    reason: Option<&NoDaemon>,
+) -> Result<(), ReadMessageError> {
+    let mut to_server = connect_without_config::<TProfile>(std::env::current_dir()?)?;
+    let mut from_server = BufReader::new(to_server.try_clone()?);
+    let shown = reason.map(|reason| Outgoing::Composed(reason.show_message()));
+    thread::spawn(move || {
+        let mut messages = std::iter::from_fn(|| Frame::read(&mut from_server).ok()?)
+            .map(|frame| Outgoing::Forwarded(frame.bytes));
+        let initialize_response = messages.next();
+        initialize_response
+            .into_iter()
+            .chain(shown)
+            .chain(messages)
+            .try_for_each(|message| write(&mut io::stdout().lock(), message))
+    });
+    let mut editor = io::stdin().lock();
+    while let Some(Frame { bytes, message }) = Frame::read(&mut editor)? {
+        match message {
+            Message::Notification(notification) if notification.method == Exit::METHOD => break,
+            // The files can belong to a project of another version of Isograph,
+            // and a save must not reformat them. A definition can be in
+            // `built_ins.iso`, which does not exist here.
+            Message::Request(request)
+                if matches!(
+                    request.method.as_str(),
+                    Formatting::METHOD
+                        | WillSaveWaitUntil::METHOD
+                        | GotoDefinition::METHOD
+                        | References::METHOD
+                ) =>
+            {
+                let response = Response::new_ok(request.id, ());
+                write(&mut io::stdout().lock(), Outgoing::Composed(response.to()))?;
+            }
+            _ => write(&mut to_server, Outgoing::Forwarded(bytes))?,
+        }
+    }
+    ().wrap_ok()
 }
 
 fn spawn_daemon_reader(stream: TcpStream, process: DaemonProcess, events: Sender<ProxyEvent>) {

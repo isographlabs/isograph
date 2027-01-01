@@ -114,7 +114,7 @@ pub fn loadable_has_errors<TProfile: CompilationProfile>(
         .any(|literal| literal_has_errors(db, literal))
 }
 
-pub fn literal_has_errors<TProfile: CompilationProfile>(
+fn literal_has_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> bool {

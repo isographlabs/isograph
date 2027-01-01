@@ -1,10 +1,8 @@
-use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
-use lsp_server::{ErrorCode, Message, Notification, Request, Response};
-use lsp_types::notification::{Exit, Notification as _, ShowMessage};
-use lsp_types::request::{Initialize, Request as _, Shutdown};
-use lsp_types::{InitializeResult, MessageType, ShowMessageParams};
+use lsp_server::{Message, Notification};
+use lsp_types::notification::{Notification as _, ShowMessage};
+use lsp_types::{MessageType, ShowMessageParams};
 use prelude::Postfix;
 
 use crate::executable_name;
@@ -16,7 +14,7 @@ pub(crate) enum NoDaemon {
     #[error("{}", not_connected(.0))]
     NotConnected(LspError),
     #[error(
-        "Isograph could not start its daemon, so its editor features do not work.\n\
+        "Isograph could not start its daemon.\n\
          {0}\n\
          `{name} logs`, run in the project folder, shows its log.\n\
          To start it again, {RESTART}.",
@@ -49,7 +47,7 @@ fn not_connected(error: &LspError) -> String {
         ),
     };
     format!(
-        "Isograph could not {failed} its daemon, so its editor features do not work.\n\
+        "Isograph could not {failed} its daemon.\n\
          {error}\n\
          {correction}, then {RESTART}."
     )
@@ -72,40 +70,5 @@ impl NoDaemon {
             },
         )
         .to()
-    }
-}
-
-pub(crate) fn serve(
-    reason: &NoDaemon,
-    reader: &mut impl BufRead,
-    writer: &mut impl Write,
-) -> io::Result<()> {
-    while let Some(message) = Message::read(reader)? {
-        match message {
-            Message::Request(request) => answer(request, reason)
-                .into_iter()
-                .try_for_each(|message| message.write(writer))?,
-            Message::Notification(notification) if notification.method == Exit::METHOD => break,
-            Message::Notification(_) | Message::Response(_) => {}
-        }
-    }
-    ().wrap_ok()
-}
-
-fn answer(request: Request, reason: &NoDaemon) -> Vec<Message> {
-    match request.method.as_str() {
-        // An editor shows an error response to `initialize` several times.
-        Initialize::METHOD => vec![
-            Response::new_ok(request.id, InitializeResult::default()).to(),
-            reason.show_message(),
-        ],
-        Shutdown::METHOD => Response::new_ok(request.id, ()).to::<Message>().wrap_vec(),
-        _ => Response::new_err(
-            request.id,
-            ErrorCode::MethodNotFound as i32,
-            "the isograph daemon does not run".to_owned(),
-        )
-        .to::<Message>()
-        .wrap_vec(),
     }
 }

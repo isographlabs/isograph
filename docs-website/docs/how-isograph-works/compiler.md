@@ -7,7 +7,7 @@ The compiler is a program written in Rust, named `isograph`. This page describes
 `isograph start` starts a process in the background, the daemon. There is one daemon for each config file. The other commands and the editors connect to it:
 
 - `isograph compile`, `isograph errors` and `isograph graph` start the daemon if it is not running.
-- An editor starts `isograph lsp`, which passes messages between the editor and the daemon.
+- An editor starts `isograph lsp`, which passes messages between the editor and the daemon. Without a config there is no daemon, and `isograph lsp` answers the editor itself.
 
 `isograph format` and `isograph tokens` need no daemon. `isograph format` reads the files itself, and `isograph tokens` reads a text from stdin.
 

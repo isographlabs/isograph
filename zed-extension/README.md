@@ -80,6 +80,8 @@ Otherwise, name the binary in the Zed settings (`zed: open settings file`):
 
 Zed starts the server in the root folder of the project. `isograph lsp` uses the nearest `isograph.config.json`, `isograph.config.js` or `isograph.config.ts` at or above that folder.
 
+Without a config there, the server needs no daemon and writes no files. Open files have colors and folding, and Markdown files also show syntax errors. Files are not formatted, and the server knows no declarations of a project. For these, open the folder of the config or set `pathToConfig`.
+
 To name another config when `isograph` comes from the `PATH`, set `pathToConfig`. A relative path is relative to the root folder of the project. The extension passes it as `--config`:
 
 ```json

@@ -34,7 +34,7 @@ While the project has an error, the compiler does not update the generated files
 
 ## Commands
 
-Each command except `isograph tokens` uses the nearest config in the current folder or a folder above it. With `--config <path>`, it uses another config.
+Each command except `isograph tokens` uses the nearest config in the current folder or a folder above it. With `--config <path>`, it uses another config. Without a config, only `isograph tokens` and `isograph lsp` work.
 
 - `isograph start` starts the daemon if it is not running. `isograph` without a command does the same.
 - `isograph status` prints whether the daemon is running. The exit code is 1 if it is not running.
@@ -74,6 +74,8 @@ If the generated files are committed, `git status --porcelain` after `isograph c
 ## Editors
 
 The language server provides errors, hover, completion, go to definition, references, highlights of the same name, rename, folding, quick fixes, formatting and colors for `iso` literals and `.iso` files. In Markdown files it provides colors, syntax errors and formatting for `iso` code blocks.
+
+In a folder without a config at or above it, the language server provides colors, folding and, in Markdown files, syntax errors. It does not format there, and it knows no declarations of a project.
 
 ### VS Code
 

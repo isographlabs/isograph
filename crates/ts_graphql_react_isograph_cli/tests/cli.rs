@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use lsp_server::{Message, Request, RequestId};
 use lsp_types::notification::{DidOpenTextDocument, Initialized, Notification, ShowMessage};
-use lsp_types::request::{Initialize, Request as LspRequest, SemanticTokensFullRequest, Shutdown};
+use lsp_types::request::{
+    Initialize, Request as LspRequest, SemanticTokensFullRequest, SemanticTokensRefresh, Shutdown,
+};
 use prelude::Postfix;
 
 const DEADLINE: Duration = Duration::from_secs(10);
@@ -478,17 +480,32 @@ fn lsp_with_the_daemon_stopped_starts_it() {
 }
 
 #[test]
-fn lsp_with_no_config_exits_1() {
-    let dir = tempfile::tempdir().expect("a test can create a temp directory");
-    let output = Command::new(isograph_bin())
-        .args(["lsp"].reference())
-        .current_dir(dir.path())
-        .output()
-        .expect("the isograph binary runs");
-    assert!(!output.status.success());
-    assert!(stdout(output.reference()).is_empty());
-    let err = stderr(output.reference());
-    assert!(err.contains("no isograph.config"), "{err}");
+fn lsp_without_a_config_colors_a_document_and_writes_no_file() {
+    let folder = new_project();
+    let mut child = folder.spawn(["lsp"].reference());
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    let uri = file_uri(source_path(folder.reference(), "Home.ts").reference());
+    open_document(&mut stdin, &mut stdout, uri.as_str());
+    // The server sends this request after the time in which a compile would
+    // start. An error for the user would come before it.
+    let Message::Request(refresh) = read_message(&mut stdout) else {
+        panic!("the editor shows no message");
+    };
+    assert_eq!(refresh.method, SemanticTokensRefresh::METHOD);
+    let tokens = semantic_tokens(&mut stdin, &mut stdout, uri.as_str(), 2);
+    assert_eq!(tokens[0].token_type, KEYWORD);
+
+    drop(stdin);
+    assert!(child.wait().expect("the server exits").success());
+    let entries = |path: &Path| {
+        std::fs::read_dir(path)
+            .expect("the folder exists")
+            .map(|entry| entry.expect("the folder is readable").file_name())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(entries(folder.0.path()), ["home"]);
+    assert!(entries(folder.0.path().join("home").as_path()).is_empty());
 }
 
 #[test]

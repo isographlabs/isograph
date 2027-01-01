@@ -1572,16 +1572,16 @@ mod tests {
     }
 
     #[test]
-    fn hover_on_a_loadable_in_a_file_outside_the_globs_shows_no_generated_file() {
+    fn hover_on_a_loadable_in_a_file_outside_the_globs_shows_only_its_header() {
         let mut state = with_config();
-        save_file(&mut state, "/tmp/proj/src/x.ts", "iso(`field Root.a`)");
         let one = live_client(&mut state);
         let uri = "file:///tmp/proj/other/x.ts";
-        let text = "iso(`fn() => a`)";
+        let text = "iso(`fn() => HomePage`)";
         handle(&mut state, did_open(one.client, uri, text));
-        let hover = hover_text(&mut state, &one, uri, 0, column(text, "fn"))
-            .expect("the keyword has a hover");
-        assert!(!hover.contains("Generated file"), "{hover}");
+        assert_eq!(
+            hover_text(&mut state, &one, uri, 0, column(text, "fn")),
+            some("```iso\nfn()\n```")
+        );
     }
 
     #[test]

@@ -1,12 +1,18 @@
+use std::io;
+use std::net::{Ipv4Addr, TcpStream};
 use std::ops::ControlFlow;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 
+use common_lang_types::AbsolutePath;
 use freddie_timer::TimerEffect;
-use isograph_compiler::{CompilationProfile, Plugins};
+use isograph_compiler::{CompilationProfile, ConfigFile, ConfigText, Plugins};
+use pico::Database;
 use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
-use crate::discover::{ConfigPath, PortFilePath, ProjectFiles};
+use crate::discover::{CONFIG_FILE_NAMES, ConfigPath, PortFilePath, ProjectFiles};
 use crate::effect::{
     IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, WriteBuiltInsEffect,
 };
@@ -173,6 +179,44 @@ async fn serve<TProfile: CompilationProfile>(
     // client whose connection closed does not find this daemon holding the
     // lock.
     let _ = std::fs::remove_file(port_path.as_path());
+}
+
+/// Returns a connection to a server that runs in this process and has no
+/// project.
+pub(crate) fn connect_without_config<TProfile: CompilationProfile>(
+    directory: PathBuf,
+) -> io::Result<TcpStream> {
+    let config_path = AbsolutePath::try_from(directory.join(CONFIG_FILE_NAMES[0]))
+        .map_err(io::Error::other)
+        .and_then(|path| ConfigPath::try_from(path).map_err(io::Error::other))?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let listener = runtime.block_on(tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))?;
+    let stream = TcpStream::connect(listener.local_addr()?)?;
+    std::thread::spawn(move || {
+        let (event_tx, event_rx) = unbounded_channel::<IsographEvent>();
+        let (effect_tx, effect_rx) = unbounded_channel::<IsographEffect>();
+        let (disk_tx, _) = unbounded_channel::<DiskRequest>();
+        let (compiler_client, client_ids) = ClientIdSource::new();
+        let mut state = IsographState::<TProfile>::new(config_path, compiler_client, &[]);
+        // This is not a `ConfigChanged` event, because that event schedules a
+        // compile, which writes `built_ins.iso`.
+        state.db.set(ConfigFile::Readable(ConfigText::Json(
+            r#"{"source_files":[]}"#.to_owned(),
+        )));
+        let server = async {
+            tokio::select! {
+                () = run_event_loop(state, event_rx, effect_tx) => {}
+                () = run_effect_loop(effect_rx, event_tx.clone(), disk_tx) => {}
+                () = accept_loop(listener, event_tx, client_ids) => {}
+            }
+        };
+        let _ = catch_unwind(AssertUnwindSafe(|| runtime.block_on(server)));
+        // The editor starts the server again only if the process ends.
+        std::process::exit(1);
+    });
+    stream.wrap_ok()
 }
 
 async fn run_disk_reader<TProfile: CompilationProfile>(

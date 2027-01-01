@@ -13,10 +13,10 @@ use isograph_compiler::{
     entity_for_selection_set_path, entity_keyword, field_description, field_header,
     field_parameter_signature, field_parameter_signatures, field_parent, field_type,
     field_type_parameters, globals_of_steps, item_context, key_signature,
-    key_signature_of_declaration, keyword_of_declaration, literal_context, literal_has_errors,
-    loadable_has_errors, loadable_literals, loadable_text, parameter_for_argument,
-    parameter_signature, parameter_signatures, parent_type_parameters, reachable_globals,
-    selectable_kind, selection_hover, target_detail_of_declaration, type_of_variant_value,
+    key_signature_of_declaration, keyword_of_declaration, literal_context, loadable_has_errors,
+    loadable_literals, loadable_text, parameter_for_argument, parameter_signature,
+    parameter_signatures, parent_type_parameters, reachable_globals, selectable_kind,
+    selection_hover, source_file_paths, target_detail_of_declaration, type_of_variant_value,
     variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
     written_field_name, written_name,
 };
@@ -286,7 +286,9 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
 ) -> Option<String> {
     let LiteralId { client, path, .. } = literal_id;
     let header = loadable_header(loadable);
-    if let DocumentLanguage::Markdown = document_language(db, client, path) {
+    if document_language(db, client, path).dereference() == DocumentLanguage::Markdown
+        || !source_file_paths(db, client).contains(path.reference())
+    {
         return header.wrap_some();
     }
     let literal = document_iso_literal(db, literal_id)
@@ -299,10 +301,7 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
         )
         .wrap_some();
     }
-    // The literal can be in a file that is not a source file.
-    let has_errors =
-        literal_has_errors(db, literal_id) || loadable_has_errors(db, client, text).dereference();
-    let of_steps = if has_errors {
+    let of_steps = if loadable_has_errors(db, client, text).dereference() {
         BTreeSet::new()
     } else {
         globals_of_steps(db, client, text)

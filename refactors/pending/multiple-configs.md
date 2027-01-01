@@ -8,9 +8,9 @@ This doc replaces [lsp-nearest-config.md](../past/lsp-nearest-config.md), which 
 
 The user opens the root of this repository in Zed or VS Code. The only config is `demos/presidents/isograph.config.json`.
 
-Before:
+Today:
 
-- `isograph lsp` starts in the root, finds no config there or above, prints that it could not start its daemon because there is `no isograph.config.json, isograph.config.js, or isograph.config.ts at or above /Users/rbalicki/code/i2` to stderr, and answers `initialize` without capabilities. The editor shows the same message as an error. When the editor ends the session, the process exits with status 1. No file in the window gets anything.
+- `isograph lsp` starts in the root, finds no config there or above, and runs a server in its own process (step 1). Every file in the window has colors and folding, and Markdown files also show syntax errors. The files of `demos/presidents` do not get the answers of their project.
 - With `--config demos/presidents/isograph.config.json` in the Zed settings, the server runs, but it answers every file in the window from the presidents project. In a repository with two projects, hover in the second one shows the descriptions of the first.
 
 After, without any setting:
@@ -24,7 +24,7 @@ After, without any setting:
 What a file gets:
 
 - Under a config: everything, as today.
-- Under no config: colors, folding, highlights of the token under the cursor, formatting, and in Markdown the syntax errors. Hover, definition, references, completion and rename answer with nothing, because they need the declarations of a project.
+- Under no config: colors, folding, highlights of the token under the cursor, formatting, and in Markdown the syntax errors. Definition, references and rename answer with nothing. Hover and completion know only the built-in types, the directives and what the same literal declares.
 - Under a config whose daemon does not start: the same without formatting.
 
 ## Design
@@ -39,7 +39,7 @@ editor -- isograph lsp -+- a server in the same process, for files without a con
 
 ### The server without a config
 
-`isograph lsp` runs the daemon's event loop on a thread of its own process, with a config that has no source files. It has no watcher, no port file, no lock and no output directory, and it ends with the editor. It answers `initialize` and every message that names no document.
+`isograph lsp` runs the daemon's event loop on a thread of its own process, with a config that has no source files. It has no watcher, no port file and no lock, and it ends with the editor. It writes no file, also no `built_ins.iso`: the config is set before the loop starts and not sent as `ConfigChanged`, so nothing schedules a compile. `isograph lsp` answers definition and references with `null`, because a built-in such as `String` would lead to the `built_ins.iso` that does not exist. It answers `initialize` and every message that names no document.
 
 ```rust
 // from crates/isograph_cli/src/daemon.rs
@@ -49,8 +49,6 @@ pub(crate) fn connect_without_config<TProfile: CompilationProfile>(
     directory: PathBuf,
 ) -> io::Result<TcpStream>;
 ```
-
-A prototype of this function and its caller adds about 50 lines. In a folder without a config it colored a Markdown file, a `.ts` file and a `.iso` file, and it reported the syntax errors of the Markdown file. It answered for all 354 Markdown files of this repository in one second and found iso code in 79 of them. It uses 16 MB when idle.
 
 This works because of what each answer reads. Colors, folding, highlights and formatting read the text of the open file and its language. Hover, definition, references and completion also read the list of source files, which is empty here. Errors of a TypeScript or `.iso` file are published only if it is a source file. Errors of a Markdown file are always published, and they are only syntax errors.
 
@@ -185,7 +183,7 @@ This is what `--config` does today. It needs a project, and hover then describes
 
 Each step is one PR. Step 1 is the first one that colors Markdown files in the root of this repository.
 
-1. `isograph lsp` without a config above it runs the server in its own process instead of answering without capabilities. It answers formatting with `null` until step 5. Otherwise saving a file in the upstream repository would reformat its literals, although i2 rejects the configs there. In its demos, 30 of 48 files would change. The test `lsp_with_no_config_exits_1` changes.
+1. Built: `isograph lsp` without a config above it runs the server in its own process. It does the same if the daemon does not start or is of another build when `isograph lsp` starts, and then shows the error. It answers formatting with `null` until step 5. Otherwise saving a file in the upstream repository would reformat its literals, although i2 rejects the configs there. In its demos, 30 of 48 files would change.
 2. `ServerConnection` and `ConfigPath` are extracted. Behavior does not change.
 3. The proxy starts and connects a daemon on a thread. Behavior does not change for one config.
 4. The proxy compares capabilities and shows the message about different versions. This is useful today, because a daemon that restarts with a new binary can already differ from what the editor was told.
@@ -194,7 +192,7 @@ Each step is one PR. Step 1 is the first one that colors Markdown files in the r
 
 After step 5 the whole case of this repository works. Step 6 covers configs that change while the editor is open.
 
-Tests: steps 1 to 4 extend the tests in `cli.rs` and `lsp_proxy.rs`. Step 5 adds a test in `cli.rs` with two projects that both declare `User.name`, and a Markdown file above them. Step 6 adds one that creates and deletes a config while a file is open. A prototype of the routing in front of today's daemons passed both cases, and the first hover in these small projects took less than 50 ms, including the start of the daemon.
+Tests: steps 2 to 4 extend the tests in `cli.rs` and `lsp_proxy.rs`. Step 5 adds a test in `cli.rs` with two projects that both declare `User.name`, and a Markdown file above them. Step 6 adds one that creates and deletes a config while a file is open. A prototype of the routing in front of today's daemons passed both cases, and the first hover in these small projects took less than 50 ms, including the start of the daemon.
 
 ## Decisions
 

@@ -76,7 +76,7 @@ pub fn run<TProfile: CompilationProfile>(plugins: Plugins<TProfile>) -> ExitCode
         CliVerb::Format(args) => format::run::<TProfile>(args),
         CliVerb::Tokens(args) => tokens::run::<TProfile::HostLanguage>(args.reference()),
         CliVerb::ConfigPath(id) => config_path::run(id.reference()),
-        CliVerb::Lsp(args) => lsp_stdio::run(args.reference()),
+        CliVerb::Lsp(args) => lsp_stdio::run::<TProfile>(args.reference()),
     }
 }
 
@@ -125,7 +125,8 @@ enum CliVerb<TProfile: CompilationProfile> {
     /// Print the canonical isograph config path.
     ConfigPath(ConfigFlag),
 
-    /// Speak LSP on stdio with the daemon for this config.
+    /// Speak LSP on stdio with the daemon for this config. Without a config,
+    /// open files have colors, folding and, in Markdown, syntax errors.
     Lsp(LspArgs),
 }
 

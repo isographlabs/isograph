@@ -43,8 +43,8 @@ pub use common_lang_types::{
     RelatedInformation,
 };
 pub use compiler_errors::{
-    checked_files, compiler_errors_in_file, editable_literal_start, literal_has_errors,
-    loadable_has_errors, unreadable_source_files,
+    checked_files, compiler_errors_in_file, editable_literal_start, loadable_has_errors,
+    unreadable_source_files,
 };
 pub use declaration::{
     entity_host_shape, entity_name_error, type_parameter_name_error, variant_name_error,
