@@ -29,7 +29,7 @@ Both paths are relative to the folder of the config. Any other key is an error. 
 
 Only a part of a GraphQL schema exists in Isograph. These rules decide what a literal can select:
 
-- The fields of the query type are fields on `Root`. The query type is `Query`, unless the schema contains a definition such as `schema { query: query_root }`.
+- The fields of the query type are fields on `Root`. The query type is `Query`, unless the schema contains a definition such as `schema { query: query_root }` or an extension such as `extend schema { query: query_root }`.
 - An object type with the field `id: ID!` is a type in Isograph with the same name. Its ID is a member, and each other field is a field on the type.
 - An object type without `id: ID!` does not exist in Isograph. `Mutation` and `Subscription` are usually such types.
 - `extend type` adds fields and interfaces to an object type. If the schema defines a field twice, the last definition counts, and the plugin reports no error.
