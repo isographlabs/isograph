@@ -48,7 +48,7 @@ data: ReadonlyCell<Async<{ readonly microchip: Option<string> }>>;
    ```ts
    const microchipLayers = {
      kind: 'Unwrapped',
-     unwraps: ['Cell', 'Async.Ready'],
+     unwraps: [cellFunctions, enumFunctions('Async.Ready')],
      payload: {
        kind: 'Object',
        selections: [
