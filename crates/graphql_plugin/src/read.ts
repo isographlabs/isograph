@@ -10,7 +10,7 @@ import {
   wrapResolvedValue,
 } from '@isograph/runtime';
 import type { Option } from '../../types';
-import type { ConvertInput } from './input';
+import type { ConvertInput, Variant } from './input';
 import {
   type ArgumentName,
   type DataId,
@@ -42,6 +42,15 @@ export const some =
   <Some>(toLink: (value: Some) => StoreLink | null) =>
   (self: Option<Some>): StoreLink | null =>
     self.kind === 'Option.None' ? null : toLink(self.value);
+
+export const oneOf =
+  (
+    variants: ReadonlyArray<readonly [kind: string, toLink: ToLink<never>]>,
+  ): ToLink<Variant<unknown>> =>
+  ({ kind, value }) => {
+    const [, toLink] = variants.find(([variant]) => variant === kind)!;
+    return toLink(value as never);
+  };
 
 type Arguments = ReadonlyArray<
   readonly [name: ArgumentName, convert: ConvertInput]

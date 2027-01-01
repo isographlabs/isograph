@@ -5,6 +5,7 @@ import type {
   MatchesExactString,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
+import type { Activity__ActivityEntry__param } from './entities/Activity/fields/ActivityEntry/param_type';
 import type { NewsfeedEdge__NewsfeedEntry__param } from './entities/NewsfeedEdge/fields/NewsfeedEntry/param_type';
 import type { Pet__PetCard__param } from './entities/Pet/fields/PetCard/param_type';
 import type { Pet__PetDetails__param } from './entities/Pet/fields/PetDetails/param_type';
@@ -20,6 +21,9 @@ import type { Pet } from './types';
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'entity DateTime', T>,
 ): Entity;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Activity.ActivityEntry', T>,
+): IdentityWithInput<Activity__ActivityEntry__param>;
 export function iso<T>(
   literal:
     & T

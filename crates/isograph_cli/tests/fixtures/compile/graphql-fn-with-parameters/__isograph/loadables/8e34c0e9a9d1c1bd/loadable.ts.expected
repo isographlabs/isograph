@@ -14,7 +14,7 @@ import {
   Pet$name as Pet__name__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/Root$fields';
-import { request as $request } from '../../plugins/graphql/requests/Pet_99ca864818451c05';
+import { request as $request } from '../../plugins/graphql/requests/Pet_f1dbaa600738d022';
 import { request } from '../../plugins/graphql/requests/Query_38f326f520eef68b';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

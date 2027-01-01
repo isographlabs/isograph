@@ -254,11 +254,13 @@ pub(crate) fn possible_types<TProfile: CompilationProfile>(
         TypeKind::Union => union_members(db, client, config, name)
             .collect::<BTreeSet<_>>()
             .wrap_some(),
+        TypeKind::Interface => implementing_types(db, client, config, name)
+            .collect::<BTreeSet<_>>()
+            .wrap_some(),
         TypeKind::BuiltInScalar(_)
         | TypeKind::CustomScalar
         | TypeKind::Enum
         | TypeKind::Object
-        | TypeKind::Interface
         | TypeKind::InputObject => None,
     }
 }
@@ -282,6 +284,26 @@ fn union_members<'a, TProfile: CompilationProfile>(
         .filter(move |(union, _)| *union == name)
         .flat_map(|(_, types)| types)
         .map(|type_| type_.item.0)
+}
+
+fn implementing_types<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+    interface: EntityName,
+) -> impl Iterator<Item = EntityName> + use<'a, TProfile> {
+    definitions(db, client, config)
+        .filter_map(|definition| match definition {
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                TypeDefinition::Object(object),
+            )) => (object.name.item.0, object.interfaces.reference()).wrap_some(),
+            TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                TypeExtension::Object(extension),
+            )) => (extension.name.item.0, extension.interfaces.reference()).wrap_some(),
+            _ => None,
+        })
+        .filter(move |(_, interfaces)| interfaces.iter().any(|item| item.item.0 == interface))
+        .map(|(object, _)| object)
 }
 
 pub(crate) fn enum_values<'a, TProfile: CompilationProfile>(
@@ -374,6 +396,12 @@ fn field_definitions<'a, TProfile: CompilationProfile>(
             TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
                 TypeExtension::Object(extension),
             )) => (path, extension.name.item.0, extension.fields.reference()).wrap_some(),
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                TypeDefinition::Interface(interface),
+            )) => (path, interface.name.item.0, interface.fields.reference()).wrap_some(),
+            TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                TypeExtension::Interface(extension),
+            )) => (path, extension.name.item.0, extension.fields.reference()).wrap_some(),
             _ => None,
         })
         .filter(move |(_, name, _)| *name == object)
@@ -450,6 +478,7 @@ pub(crate) fn has_id<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> bool {
     name != *query_type(db, client, config)
+        && matches!(type_kind(db, client, config, name), Some(TypeKind::Object))
         && object_field(db, client, config, name, "id".intern().to())
             .as_ref()
             .is_some_and(|field| {
@@ -490,18 +519,9 @@ pub(crate) fn is_node<TProfile: CompilationProfile>(
                 })
         })
         && has_id(db, client, config, name).dereference()
-        && definitions(db, client, config).any(|definition| {
-            let (object, interfaces) = match definition {
-                TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
-                    TypeDefinition::Object(object),
-                )) => (object.name.item.0, object.interfaces.reference()),
-                TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
-                    TypeExtension::Object(extension),
-                )) => (extension.name.item.0, extension.interfaces.reference()),
-                _ => return false,
-            };
-            object == name && interfaces.iter().any(|interface| interface.item.0 == node)
-        })
+        && possible_types(db, client, config, node)
+            .as_ref()
+            .is_some_and(|types| types.contains(&name))
 }
 
 #[memo]

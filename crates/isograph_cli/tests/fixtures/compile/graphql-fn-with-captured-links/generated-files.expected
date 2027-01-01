@@ -12,8 +12,8 @@ __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/input.ts
 __isograph/plugins/graphql/normalize.ts
 __isograph/plugins/graphql/read.ts
-__isograph/plugins/graphql/requests/Pet_8dd5f05e3f9fe2df.ts
-__isograph/plugins/graphql/requests/Pet_afc9e5aa69fa850a.ts
+__isograph/plugins/graphql/requests/Pet_65b03ed9f53d9292.ts
+__isograph/plugins/graphql/requests/Pet_e9d9a2bf5f7c12e8.ts
 __isograph/plugins/graphql/requests/Query_d1e0a86735ade5a4.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso

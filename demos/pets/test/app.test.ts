@@ -75,7 +75,7 @@ test('a call of loadDetails requests the details of the pet', async ({
   onTestFinished(dispose);
   expect(globals.graphqlFetch.mock.calls).toEqual([
     [
-      'query ($id: ID!, $v0: Int, $v1: Int!) { node____id___v_id: node(id: $id) { ... on Pet { checkIns____limit___v_v0____skip___v_v1: checkIns(limit: $v0, skip: $v1) { id location time } favoritePhrase id nicknames potentialBestFriends { age id name species tagline } stats { cuteness intelligence } vetVisits { id reason } } } }',
+      'query ($id: ID!, $v0: Int, $v1: Int!) { node____id___v_id: node(id: $id) { ... on Pet { activities { __typename id time ... on CheckIn { CheckIn__location: location } ... on VetVisit { VetVisit__reason: reason } } checkIns____limit___v_v0____skip___v_v1: checkIns(limit: $v0, skip: $v1) { id location time } favoritePhrase id nicknames potentialBestFriends { age id name species tagline } stats { cuteness intelligence } vetVisits { id reason } } } }',
       { id: 'pet-1', v0: 3, v1: 0 },
     ],
   ]);

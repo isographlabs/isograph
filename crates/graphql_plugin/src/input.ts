@@ -1,6 +1,6 @@
 export type ConvertInput = (value: unknown) => unknown;
 
-type Variant<T> = { readonly kind: string; readonly value: T };
+export type Variant<T> = { readonly kind: string; readonly value: T };
 
 type Entries = ReadonlyArray<readonly [key: string, value: unknown]>;
 

@@ -1,0 +1,123 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  viewer {
+    __typename
+    followers {
+      __typename
+      login
+      ... on User {
+        User__id: id
+      }
+    }
+    login
+    ... on User {
+      User__id: id
+      User__name: name
+    }
+  }
+}
+Variables: {}
+Response: {
+  data: {
+    viewer: {
+      __typename: 'User',
+      followers: [ { __typename: 'Mannequin', login: 'b' } ],
+      login: 'a',
+      User__id: '1',
+      User__name: null
+    }
+  }
+}
+
+Store: {
+  data: {
+    Query: { __ROOT: { viewer: { __link: '1', __typename: 'User' } } },
+    User: {
+      '1': {
+        __typename: 'User',
+        followers: [ { __link: 'User:1.followers.0', __typename: 'Mannequin' } ],
+        login: 'a',
+        id: '1',
+        name: null
+      }
+    },
+    Mannequin: { 'User:1.followers.0': { __typename: 'Mannequin', login: 'b' } }
+  },
+  subscriptions: []
+}
+
+Page: {
+  viewer: {
+    Some: {
+      Greeting: { login: 'a' },
+      User: { name: { kind: 'Option.None', value: null } },
+      followers: [ { login: 'b' } ]
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => NodePage
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: ID!) {
+  node____id___v_v0: node(id: $v0) {
+    __typename
+    id
+    ... on User {
+      User__name: name
+    }
+  }
+}
+Variables: { v0: '1' }
+Response: {
+  data: {
+    node____id___v_v0: { __typename: 'User', id: '1', User__name: null }
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: { 'node____id___"1"': { __link: '1', __typename: 'User' } }
+    },
+    User: { '1': { __typename: 'User', id: '1', name: null } }
+  },
+  subscriptions: []
+}
+
+Page: {
+  node: {
+    Some: { User: { name: { kind: 'Option.None', value: null } }, id: '1' }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

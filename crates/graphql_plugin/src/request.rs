@@ -17,7 +17,7 @@ use typescript_artifacts::TypeScriptArtifact;
 use crate::schema::{GraphQLType, ObjectField, is_node, object_field, possible_types, query_type};
 use crate::{
     GraphQLConfig, branded, conversions_text, defined_field, input_conversion, linked_object,
-    location_in_file, scalar_type,
+    location_in_file, record_to_link, scalar_type,
 };
 
 #[derive(Debug)]
@@ -98,7 +98,7 @@ impl Request {
                 record: RecordType { options, entity },
                 query_without_node,
             }) => {
-                let to_link = format!("read.idOf(read.object({}))", branded(entity, "TypeName"));
+                let to_link = record_to_link(db, client, config, *entity, *entity);
                 let to_link =
                     (0..*options).fold(to_link, |to_link, _| format!("read.some({to_link})"));
                 let query_without_node = query_without_node.as_ref().map_or_default(
@@ -591,17 +591,21 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
     fn select_id(&self, object: EntityName, mutable_selections: &mut Selections) {
         let name = "id".intern().to();
         let field = object_field(self.db, self.client, self.config, object, name).as_ref();
-        if field.is_some_and(|field| {
+        let has_id = field.is_some_and(|field| {
             field.arguments.is_empty()
                 && scalar_type(self.db, self.client, self.config, field.type_.reference()).is_ok()
-        }) {
+        });
+        if has_id {
             mutable_selections.insert(name);
         }
         if let Some(types) = possible_types(self.db, self.client, self.config, object) {
             mutable_selections.insert("__typename".intern().to());
             let fragments = mutable_selections.fragments.get_or_insert_default();
             for type_ in types {
-                self.select_id(*type_, fragments.entry(*type_).or_default());
+                let fragment = fragments.entry(*type_).or_default();
+                if !has_id {
+                    self.select_id(*type_, fragment);
+                }
             }
         }
     }

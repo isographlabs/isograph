@@ -5,9 +5,6 @@ export const Page = iso(`
     time
     timeOrNull
     times
-    node
-    nodeOrNull
-    nodes
     unknown
   }
 `)(({ data }) => data);

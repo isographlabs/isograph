@@ -32,7 +32,7 @@ import {
   Root$pets as Root__pets__resolver,
   Root$viewer as Root__viewer__resolver,
 } from '../../plugins/graphql/Root$fields';
-import { request as $request } from '../../plugins/graphql/requests/Pet_d75bc436d91d768d';
+import { request as $request } from '../../plugins/graphql/requests/Pet_161364088a29c6b1';
 import { request } from '../../plugins/graphql/requests/Query_55b5192cf35f51ae';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
