@@ -8,11 +8,11 @@ The token `Star` (change 1) can land alone first. It changes only the error for 
 
 This PR adds three forms to the iso syntax. The compiler produces the same reader items, types and plans with them as without them.
 
-- A starred enum stands in front of a selection set, as in `Cell* { … }`.
-- An enum that introduces a name stands in front of a selection set, as in `Cell(*live) { … }`.
+- A starred type stands in front of a selection set, as in `Cell* { … }`.
+- A type that introduces a name stands in front of a selection set, as in `Cell(*live) { … }`.
 - An entry stands before a field. It is an introduced name, as in `*live name`, or `*_`.
 
-A block is a selection set with one or more enums in front of it. It stands in three places: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias in a selection set. The parser does not resolve the identifier of an enum, so `Foo* { name }` parses, and this file calls the identifier an enum whatever it is, as the types do. Every check that resolves a name or reads a type is in [pr-entry-validation.md](./pr-entry-validation.md). [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) is the design, with [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) for `Cell` and [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) for `*_`. A literal without `*` parses, validates and compiles as before. A `*` is an unsupported character today, so a literal with one gets another error or becomes valid.
+A block is a selection set with one or more enums in front of it. It stands in three places: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias in a selection set. The parser does not resolve the identifier of an enum, so `Foo* { name }` parses, and this file calls the identifier an enum whatever it is, as the types do. Every check that resolves a name or reads a type is in [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) or in [pr-entry-validation.md](./pr-entry-validation.md). [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) is the design, and [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) and [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) add to it. A literal without `*` parses, validates and compiles as before. A `*` is an unsupported character today, so a literal with one gets another error or becomes valid.
 
 ```text
 declaration = "field" … [ "=>" { enum } selection-set ]
@@ -28,7 +28,7 @@ entry = "*" identifier
 - What follows the `=>` of a `fn` is an item, so a block stands there with no code of its own. `parse_fn` calls `parse_selection_item` for a top-level `fn` and for a nested `fn` ([parse_iso_literal.rs](../../../crates/isograph_parser/src/parse_iso_literal.rs#L550-L551)). `loadFacts: fn() => Async* { name }` and the literal `fn() => Async* { name }` parse, and the block is stored as a `SelectionItem::Block`, as after an alias.
 - `match` before a `*` is the keyword, as in `match *await chart { … }`, and the parser never reads it as a starred enum. `when` keeps its rule of today.
 - The lexer reads `_` as an identifier, so the grammar has no rule for `*_`. The parser stores it as `LayerEntry::Stays`.
-- The parser reads every group of brackets as a list of chunks, and the validation checks the length where exactly one item is required, as for `WrappedType` ([types.rs](../../../crates/isograph_parser/src/types.rs#L48-L53), [declaration.rs](../../../crates/isograph_compiler/src/declaration.rs#L331-L348)). The parentheses of an enum are read in the same way, so `Async(*await, *now)` parses, and PR 2 reports it.
+- The parser reads every group of brackets as a list of chunks, and the validation checks the length where exactly one item is required, as for `WrappedType` ([types.rs](../../../crates/isograph_parser/src/types.rs#L48-L53), [declaration.rs](../../../crates/isograph_compiler/src/declaration.rs#L331-L348)). The parentheses of an enum are read in the same way, so `Async(*await, *now)` parses, and [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) reports it.
 - A line break ends a selection, so everything from an alias to the `{` of its block is on one line. At the top level of a literal, the parser consumes a line break only after the directives of a declaration and after a selection. A line break between the `=>`, the enums and the `{` of a field declaration is therefore an error, as it is between `=>` and `{` today.
 
 Each new struct and enum of the parser has `#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]` and `#[resolve_position(parent_type = P, resolved_node = IsographResolutionNode<'a>)]`, and a comment gives its `P`. `LayerNameWrapper` also derives `Copy`, as `SelectionNameWrapper` does. The derive rejects a variant of an enum that does not have exactly one unnamed field ([resolve_position_macro.rs](../../../crates/resolve_position_macros/src/resolve_position_macro.rs#L350-L367)). `Starred` and `Stays` are therefore unit structs, as `Wildcard` is for `ArmPattern::Wildcard` ([selections.rs](../../../crates/isograph_parser/src/selections.rs#L225-L234)).
@@ -94,7 +94,7 @@ fn consume_arrow_and_selection_set(cursor: &mut ItemCursor<'_>) -> (Vec<WithSpan
 impl ChunkedLevel { pub(crate) fn first_item(&self) -> Option<&ChunkContentItem>; }
 ```
 
-The formatter and the semantic tokens of the language server read the tokens that the parser records while it reads the three forms, and they read no field of the AST. `reader_item` reads `Block.selection_set`. `Block.enums`, `SelectableDeclaration.enums`, `Selection.entries` and the types in them have their first production reader in PR 2, which is `check_block_enums`, `enclosing_enums` and `entry_errors`. In this PR, the `ResolvePosition` derive visits them, and each handler of the language server returns `None` for their nodes. They can be added in PR 2 instead. The parser functions of this PR would then record the tokens and return only the selection set, and PR 2 would change the return type of each.
+The formatter and the semantic tokens of the language server read the tokens that the parser records while it reads the three forms, and they read no field of the AST. `reader_item` reads `Block.selection_set`. `Block.enums`, `SelectableDeclaration.enums`, `Selection.entries` and the types in them have their first production readers in the two validation PRs. `check_block_enums` of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) reads the enums, and `enclosing_enums` and `entry_errors` of [pr-entry-validation.md](./pr-entry-validation.md) read the enums and the entries. In this PR, the `ResolvePosition` derive visits them, and each handler of the language server returns `None` for their nodes. They can be added in those PRs instead. The parser functions of this PR would then record the tokens and return only the selection set, and those PRs would change the return type of each.
 
 The errors of the parser have the form `Expected …, found ….` of today, and no `Expectation` is new.
 
@@ -120,7 +120,7 @@ This is what happens to the `PetDetails` of "Tests and demo", which has `=> Asyn
 
 ## Why
 
-[enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) lets a reader say in its declaration which layers of a field it does not handle itself. This PR is the first of track B in [enum-block-prs.md](./enum-block-prs.md), and each later PR of the track reads its AST. PR 2 validates the enums and the entries, and PR 5 writes the type of a block and calls `removeLayers`. This PR changes no type and no plan, so the syntax, the formatter and the editor can be reviewed without the rest.
+[enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) lets a reader say in its declaration which layers of a field it does not handle itself. This PR is the first of [enum-block-prs.md](./enum-block-prs.md), and the later PRs read its AST. [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) validates the types in front of a selection set, [pr-entry-validation.md](./pr-entry-validation.md) validates the entries, and [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) writes the type of a block and calls `removeLayers`. This PR changes no type and no plan, so the syntax, the formatter and the editor can be reviewed without the rest.
 
 ## Changes
 
@@ -138,7 +138,7 @@ The line numbers are those of commit 5d038e111a on `i2`. The SWC plugin and the 
 10. The language server changes in these places. In [semantic_tokens.rs](../../../crates/isograph_lsp/src/semantic_tokens.rs#L322-L365), `Star` joins the arm of `Operator`, and `LayerName(role)` is `(LspTokenType::Parameter, declaration_modifiers(role))`. The test of line 996 gets `Star` and both roles of `LayerName`. In [definition.rs](../../../crates/isograph_lsp/src/definition.rs#L44-L49), `BlockEnum` is `None` in line 48, and `Block` joins `SelectionSet` in line 111, as in [hover.rs](../../../crates/isograph_lsp/src/hover.rs#L79) and [references.rs](../../../crates/isograph_lsp/src/references.rs#L92). The seven new nodes join the lists of `None` in [hover.rs](../../../crates/isograph_lsp/src/hover.rs#L204-L259) and [completion.rs](../../../crates/isograph_lsp/src/completion.rs#L125-L186). The arm of `EntityNameWrapper` that exists (lines 97 to 122 of `hover.rs`) shows the hover of an entity with the name of the enum, if the project has one.
 11. [PetCard.tsx](../../../demos/pets/src/PetCard.tsx#L4-L11), [PetDetails.tsx](../../../demos/pets/src/PetDetails.tsx#L4-L9) and [RevealFunFact.tsx](../../../demos/presidents/src/application/components/RevealFunFact.tsx#L11-L20) get the literals of "Tests and demo". No component and no generated file changes, because an overload of `iso` holds only the text up to the name of the field, such as `field Pet.PetCard` ([iso.ts](../../../demos/pets/src/__isograph/iso.ts#L14)).
 12. The fixtures change. [view.ts.input](../../../crates/isograph_cli/tests/fixtures/lsp/parse-errors-in-selections/view.ts.input) gets one literal for each error of the parser above. [main.ts.input](../../../crates/isograph_cli/tests/fixtures/lsp/format-selection-items/main.ts.input) gets one literal without spaces that has a starred enum and an enum with a name after `=>`, a block after an alias, a `match` with an entry, a `*_` and an enum with two names. `scripts/regenerate-lsp-fixtures.sh` then writes `responses.expected` and the `*.expected` files of both folders.
-13. [isograph-rules.md](../../../docs-website/docs/isograph-rules.md#L140-L147), the reference for the syntax, gets a section after "Enums" with the three forms, the two places of a block and one sentence that the compiler accepts them and that they change nothing yet. In [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md#L361-L371), the struct gets `enums: Vec<WithSpan<BlockEnum>>` before `selection_set`, and one sentence after line 384 says what it holds.
+13. [isograph-rules.md](../../../docs-website/docs/isograph-rules.md#L140-L147), the reference for the syntax, gets a section after "Enums" with the three forms, the three places of a block and one sentence that the compiler accepts them and that they change nothing yet. In [mental-model.md](../../../docs-website/docs/design-docs/mental-model.md#L361-L371), the struct gets `enums: Vec<WithSpan<BlockEnum>>` before `selection_set`, and one sentence after line 384 says what it holds.
 14. `~/code/pico/plan-iso/i2/known-bugs.md` gets one line under "Compiler and language server", after the line about a chain of `fn() =>`: "The enums in front of a selection set are formatted on one line, however many they are, and a `(*name)` that crosses column 80 is printed on three lines. `crates/isograph_parser/src/layout.rs:34`". The PR deletes no line.
 
 ## Tests and demo
@@ -220,8 +220,7 @@ export const RevealFunFact = iso(`
 ```
 
 - In `*catch *await nicknames`, `*await` is nearest to the field and is for the `Async`, and `*catch` is for the `Result`. Nothing is written for the `Option` of `favoritePhrase`.
-- `RevealFunFact` is the only declaration of `demos/presidents` that can get the syntax without a change of its component, and its block stands after the `=>` of a nested `fn`. Every other selection of a field with layers in that demo has a `match` for each layer, or passes the cell on as the value of its own field (`PresidentRef.fetch` and `TermRef.fetch`). `FunFact` and `Birthplace` show a `Loading…` of their own today, and PR 5 of track B gives them one `Pending` for both.
-- The fields of the three declarations have no `Cell` yet. PR 5 of track B gives the declared types their `Cell` and puts `Cell*` in front of the enums of each of these declarations.
+- `RevealFunFact` is the only declaration of `demos/presidents` that can get the syntax without a change of its component, and its block stands after the `=>` of a nested `fn`. Every other selection of a field with layers in that demo has a `match` for each layer, or passes the cell on as the value of its own field (`PresidentRef.fetch` and `TermRef.fetch`). `FunFact` and `Birthplace` show a `Loading…` of their own today, and [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) gives them one `Pending` for both.
 - No declaration of a demo has a use for a block after an alias or for `*_`. The fixtures of change 12 have both.
 
 ## Checks
@@ -242,7 +241,7 @@ pnpm run lint --deny-warnings && pnpm run format-prettier && ./scripts/check-fil
 
 ## Depends on
 
-It depends on no PR that is not on `i2`. PR 2 of track B reads its AST, so that PR lands after it.
+It depends on no PR that is not on `i2`. The two validation PRs read its AST, so they land after it.
 
 ## Approval
 
@@ -257,7 +256,7 @@ No decision of the owner blocks this PR.
 ### Built as written
 
 - `match` before a `*` is the keyword `match`, so an enum with the name `match` cannot be starred in front of a selection set.
-- This PR adds the AST types whose first production reader is PR 2. The other option adds them in PR 2, as "What" says.
+- This PR adds the AST types whose first production readers are the two validation PRs. The other option adds them there, as "What" says.
 - `PetCard` gets the starred form, and `PetDetails` and `RevealFunFact` get names and entries, so that the demos have each of the three forms. An app would write the starred form in all three.
 - The declarations of the demos that handle each layer with a `match` stay as they are. The other option gives them enums that introduce names that no entry uses, and [unused-enum-name-warning.md](./unused-enum-name-warning.md) later warns about each.
 - A line break between the enums of a field declaration is the error of today.
