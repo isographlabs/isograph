@@ -113,7 +113,7 @@ A block is a selection set with one or more types in front of it, as in `Cell* A
 
 A block can mix the two forms, and one type can stand in front of it starred and with a name. A name that a type introduces is an error if a type in front of the same selection set, or of a selection set around it, already introduces that name. Rule 4 of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) has the message. A name therefore refers to one type, and no rule says which of two types a name refers to.
 
-Which type can stand in front of a selection set is a fact of the entity definition, and one memo returns it for one entity name ([pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md)). No syntax declares the fact yet. It is set in one place for `Async`, `Result`, `Option` and `Cell`, and [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md) has the declaration for a project and a plugin.
+Which type can stand in front of a selection set is a fact of the entity definition, and one memo returns it for one entity name ([pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md)). An enum declares it with `@unwrappable`, as [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md) says, and the compiler knows it of `Cell`.
 
 The starred form and the form with a name follow the same rules for every type that can stand in front. `Cell` is one of these types, and the section "`Cell`" has the two facts in which it differs from an enum.
 
@@ -436,12 +436,7 @@ export const KennelNumber = iso(`
 
 ## Lists
 
-The owner has put lists aside and comes back to them later. Two things hold today and stay until then.
-
-- The braces on a member of a struct whose outermost type is `Array<X>` are on `X`, and the reader gets an array with the object for each item.
-- A field of the GraphQL plugin with a list of objects, such as `Root.pets`, declares the type `Pet` of one item, with no `Cell` and no `Array`, and its function handles its list and its cell itself.
-
-Nothing below is decided, and no other section of this doc states a rule for a list. The statements are for enum layers, and the rule for a type with a `Cell` and an `Array` under a block is not written.
+Three PRs build this section: [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md), [pr-types-in-front-go-through-lists.md](./pr-types-in-front-go-through-lists.md) and [pr-graphql-list-fields-declare-their-list.md](./pr-graphql-list-fields-declare-their-list.md).
 
 - `Array<T>` is a layer of a type, as an enum and `Cell` are.
 - A selection set after a field with a list applies to each item of the list, as today. The reader gets an array with the object for each item. No `match` and no other syntax is written for a list.
@@ -523,6 +518,4 @@ The language server offers two quick fixes.
 
 1. Can a field give its reader a cell with `set` through a declared `Cell`? With `to Cell<_>`, a cell with `set` reaches the reader as a `ReadonlyCell`, without `set`. A field whose reader calls `set` therefore declares no `to`, as `President.isFavorite` and `President.zoom` of `demos/presidents` do.
 2. When are two values of a cell the same, so that the selections below a field are not constructed again? [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md#decisions-needed-before-the-build) is written with a comparison by `Object.is` and has the other option.
-3. The syntax with which an enum of a project or of a plugin declares that it can stand in front of a selection set is not decided. [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md#decisions-needed-before-the-build) has the options.
-4. The rules of the section "Lists" are not decided. Until the owner comes back to them, a field of the GraphQL plugin with a list of objects, such as `Root.pets`, keeps the type `Pet` of one item, and the braces on a member with an `Array` stay on the item. It is also not decided what is kept when a cell holds a later list. `constructLatest` of the plugin keeps nothing today, so every item is constructed again.
-5. It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#decisions-needed-before-the-build) says what is built.
+3. It is not decided what is kept when a cell holds a later list. `constructLatest` of the GraphQL plugin keeps nothing today, so every item is constructed again.
