@@ -6,7 +6,15 @@ The first experience worth building is a second review. A reviewer returns after
 
 These are product ideas. The reports linked below describe problems developers encountered. GitHub has since changed parts of the interface. Each report gives us a task to try in the demo.
 
-[Screen layouts](./github-screen-layouts.md) show where controls stay as data arrives, how the phone diff uses its width and how one list spans repositories. [A review across three revisions](./github-review-rounds.md) follows two reviewers through a rebase. [Maintainer screens](./github-maintainer-screens.md) follow an issue through a release. [Three ways to count unresolved conversations](./github-pico-and-cells.md) explore the same interaction with Cells, Pico and a combination of the two. The choice remains open.
+## Screen designs and research
+
+- [The desktop and phone layouts](./github-screen-layouts.md) show where controls stay as data arrives, how the phone diff uses its width and how one list spans repositories.
+- [A review across three revisions](./github-review-rounds.md) follows two reviewers through a rebase.
+- [Code navigation](./github-code-navigation.md) follows a feature across packages, from the editor to the compiler.
+- [Actions](./github-actions-screens.md) covers the interval between starting a workflow and seeing its result, including the choices when a job fails.
+- [Maintainer screens](./github-maintainer-screens.md) follow an issue from triage through a release.
+- [The product comparison](./github-product-comparison.md) examines which interactions developers value in Linear, Origin and other tools.
+- [Three ways to count unresolved conversations](./github-pico-and-cells.md) explore the same interaction with Cells, Pico and a combination of the two. The choice remains open.
 
 ## What the reviewer sees
 
@@ -114,7 +122,18 @@ With explanations on, one short question sits beside the relevant feature. It ta
 
 The [upstream PR page](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/PullRequestDetail.tsx#L6-L16) selects `CommentList`. The [comment component](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/CommentList.tsx#L18-L34) selects `author { login }`. The [generated operation](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/__isograph/Query/PullRequest/query_text.ts#L4-L21) includes the login. The [page’s generated type](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/__isograph/Query/PullRequestDetail/param_type.ts#L4-L24) exposes the comment component. Only the [comment component’s type](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/__isograph/PullRequest/CommentList/param_type.ts#L17-L36) exposes the login there.
 
-The reader can select `Remove login` in a public example. The panel shows the corresponding change to the generated type and the TypeScript diagnostic at the line that reads the login. Restoring the selection restores the valid program. Isograph computes which fields the component selected. TypeScript checks how the component uses those fields. This explanation can use two checked examples from the build. Editing an example never changes a real review.
+The panel can start at [the expression that renders the comment](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/CommentList.tsx#L36-L51). The reader sees the selected property in context.
+
+```tsx
+<small>
+  {comment.author?.login} commented on{' '}
+  {comment.formattedCommentCreationDate}
+</small>
+```
+
+`Why the question mark?` highlights `author` in the generated type. GitHub can return a comment with a missing author. `Why is the date a string?` jumps to the [local field](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/CommentList.tsx#L5-L16) that selects `createdAt` and formats it. The [generated output type](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/__isograph/IssueComment/formattedCommentCreationDate/output_type.ts) uses TypeScript’s `ReturnType` to infer that result.
+
+The reader can select `Remove the author selection` in a public example. The panel shows the corresponding change to the generated type and the TypeScript diagnostic at the line that reads `comment.author`. Restoring the selection restores the valid program. Isograph computes which fields the component selected. TypeScript checks how the component uses those fields. This explanation can use two checked examples from the build. Editing an example never changes a real review.
 
 ### Why is this row still here without an author?
 
