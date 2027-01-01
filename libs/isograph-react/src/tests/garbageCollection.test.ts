@@ -1,12 +1,14 @@
 import { iso } from '@iso';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
   garbageCollectEnvironment,
   retainQuery,
   type RetainedQuery,
 } from '../core/garbageCollection';
+import { getOrCreateCacheForArtifact } from '../core/getOrCreateCacheForArtifact';
 import { ROOT_ID, type TypeName } from '../core/IsographEnvironment';
 import { wrapResolvedValue } from '../core/PromiseWrapper';
+import { readButDoNotEvaluate } from '../core/read';
 import { createIsographEnvironment } from '../react/createIsographEnvironment';
 import { meNameSuccessorRetainedQuery } from './meNameSuccessor';
 import { nodeFieldRetainedQuery } from './nodeQuery';
@@ -63,6 +65,29 @@ const meNameRetainedQuery: RetainedQuery = {
 };
 
 describe('garbage collection', () => {
+  test('a retained link to a null record still reads null after collection', () => {
+    const store = {
+      Query: { __ROOT: { me: { __link: '0', __typename: 'Economist' } } },
+      Economist: { 0: null },
+    };
+    const environment = createIsographEnvironment(store, vi.fn());
+    const [, fragment] = getOrCreateCacheForArtifact(
+      environment,
+      meNameEntrypoint,
+      {},
+      { shouldFetch: 'No' },
+    ).getOrPopulateAndTemporaryRetain();
+
+    garbageCollectEnvironment(environment);
+
+    expect(
+      readButDoNotEvaluate(environment, fragment, {
+        suspendIfInFlight: false,
+        throwOnNetworkError: false,
+      }).item,
+    ).toEqual({ me: null });
+  });
+
   test('Unreferenced records should be garbage collected', () => {
     const store = getDefaultStore();
     const environment = createIsographEnvironment(
