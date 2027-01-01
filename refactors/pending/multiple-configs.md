@@ -44,7 +44,7 @@ The first six PRs change the same proxy in sequence.
 3. [The proxy reports a failed initialization before it sends any queued requests.](./multiple-configs/pr-failed-initialize.md)
 4. [The proxy warns when a replacement daemon advertises different capabilities.](./multiple-configs/pr-compare-capabilities.md)
 5. [The proxy gives each daemon request to the editor a unique ID.](./multiple-configs/pr-proxy-refresh.md)
-6. [The proxy routes each document to its project.](./multiple-configs/pr-route-documents.md) The [decision about diagnostics for a shared file](./multiple-configs/pr-route-documents.md#decision-for-the-owner) is open.
+6. [The proxy routes each document to its project.](./multiple-configs/pr-route-documents.md) The editor shows [both projects’ diagnostics](./multiple-configs/pr-route-documents.md#diagnostics) for a shared closed file outside both projects.
 
 After routing, these changes can land independently.
 

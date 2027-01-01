@@ -234,7 +234,11 @@ The CLI sends `isograph/compile`, `isograph/errors`, `isograph/graph` and `isogr
 
 Each server keeps its last nonempty publication for each URI in `diagnosed`. An empty list removes that entry. For an open document, only its current server can replace or clear the editor's list. The proxy recomputes the visible list on a change of server, including the loss of a connection. A late empty list from another server cannot erase the new errors. The cache matters because [publish_to_client](../../../crates/isograph_cli/src/diagnostics.rs) sends only changes.
 
-Project diagnostics include closed source files, the config and plugin files. For a closed file, the proxy uses the nearest of the connected projects whose folder contains that file, in `CONFIG_FILE_NAMES` order within a folder. With `--config` the selected project supplies all its diagnostics. A plugin file outside every project folder still receives diagnostics from the project that reports it. Closing an editor buffer removes the in-process server's diagnostics for that buffer.
+The proxy compares file URIs by decoded path so that `file:///work/%61.md` and `file:///work/a.md` refer to the same open buffer. It publishes to the URI the editor opened. Closing the buffer removes the in-process server's diagnostics for that buffer.
+
+For a closed file, the proxy uses the nearest connected project whose folder contains that file, in `CONFIG_FILE_NAMES` order within a folder. With `--config` the selected project supplies all its diagnostics.
+
+For a closed file outside all project folders, the proxy combines the current diagnostics from every connected project that reports the file. It sends one list because [each publication replaces the previous list for that URI](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.17/language/publishDiagnostics.md). If Pets and Presidents report errors in the same plugin file and Pets clears its errors or disconnects, the editor still shows the Presidents errors.
 
 When a daemon closes without open documents, `disconnect` removes the daemon entry and its publications, drops the sender through `Disconnect` and updates the editor for every affected URI. Connecting a nearer project can change the visible diagnostics of a closed file even if the new project has no errors there.
 
@@ -255,7 +259,3 @@ cargo test -p ts_graphql_react_isograph_cli --test cli
 ## Dependencies and review
 
 This PR follows [the proxy request IDs](./pr-proxy-refresh.md). An independent subagent reviews the PR and the owner approves it before landing.
-
-## Decision for the owner
-
-Two projects can report errors for the same closed plugin file outside both project folders. [Each publication replaces all earlier diagnostics for that URI](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.17/language/publishDiagnostics.md). What should the editor show when both projects report errors for that file?
