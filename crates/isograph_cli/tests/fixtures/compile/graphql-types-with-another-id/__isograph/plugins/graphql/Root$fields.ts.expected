@@ -1,0 +1,8 @@
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
+
+export const Root$withNull = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'withNull' as FieldName, [], read.dataId, read.item);
+export const Root$withNullableId = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'withNullableId' as FieldName, [], read.dataId, read.item);
+export const Root$withNumberId = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'withNumberId' as FieldName, [], read.dataId, read.item);
+export const Root$withStringId = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'withStringId' as FieldName, [], read.dataId, read.item);
+export const Root$withoutId = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'withoutId' as FieldName, [], read.dataId, read.item);

@@ -31,13 +31,8 @@ Store: {
     Query: {
       __ROOT: {
         id: 'query',
-        query: { __link: 'query', __typename: 'Query' },
-        version: 1
-      },
-      query: {
-        id: 'query',
         version: 1,
-        query: { __link: 'query', __typename: 'Query' }
+        query: { __link: '__ROOT', __typename: 'Query' }
       }
     }
   },

@@ -1,3 +1,4 @@
+__isograph/entities/Query/fields/id/output_type.ts
 __isograph/entities/Query/fields/query/output_type.ts
 __isograph/entities/Query/fields/version/output_type.ts
 __isograph/entities/Root/fields/Page/output_type.ts

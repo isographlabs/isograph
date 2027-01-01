@@ -9,6 +9,8 @@ interface Node {
 type query_root {
   node(id: ID!): Node
   pet: Pet!
+  root: query_root!
+  queries: [Query!]!
 }
 
 type Pet implements Node {
@@ -18,5 +20,5 @@ type Pet implements Node {
 }
 
 type Query {
-  notTheQueryType: Int
+  text: String!
 }

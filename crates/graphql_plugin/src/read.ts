@@ -88,6 +88,8 @@ function read<Self, V>(
 
 export const value = <T>(value: T) => value;
 
+export const dataId = (link: StoreLink) => link.__link;
+
 export const record = <R extends { readonly id: string }>(link: StoreLink) =>
   ({ id: link.__link as string }) as R;
 

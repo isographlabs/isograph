@@ -2,3 +2,5 @@ import * as read from './read';
 import type { FieldName, TypeName } from './store';
 
 export const Root$pet = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('query_root' as TypeName), 'pet' as FieldName, [], read.record<import('../../types').Pet>, read.item);
+export const Root$queries = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('query_root' as TypeName), 'queries' as FieldName, [], read.dataId, /* @__PURE__ */ read.listOf(read.item));
+export const Root$root = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('query_root' as TypeName), 'root' as FieldName, [], read.dataId, read.item);

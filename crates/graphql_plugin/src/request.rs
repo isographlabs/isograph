@@ -12,8 +12,8 @@ use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
 use typescript_artifacts::TypeScriptArtifact;
 
-use crate::schema::{GraphQLType, is_node, query_type};
-use crate::{GraphQLConfig, branded, defined_field, input_conversion, linked_object};
+use crate::schema::{GraphQLType, is_node, object_field, query_type};
+use crate::{GraphQLConfig, branded, defined_field, input_conversion, linked_object, scalar_type};
 
 #[derive(Debug)]
 pub(crate) struct Request {
@@ -140,15 +140,11 @@ export const request = sendRequest({text}, {query_type}, {normalization_ast}, [{
 }
 
 impl Selections {
-    fn insert_id(&mut self) {
-        let id = SelectedField {
-            name: "id".intern().to(),
-            arguments: Vec::new(),
-        };
-        self.0.insert(id, None);
-    }
-
+    /// GraphQL does not allow an empty selection set.
     fn text(&self) -> String {
+        if self.0.is_empty() {
+            return "{ __typename }".to_owned();
+        }
         let selections = self
             .0
             .iter()
@@ -267,7 +263,7 @@ pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHost
     }
     match request_root {
         RequestRoot::Query => {}
-        RequestRoot::Node => selections.insert_id(),
+        RequestRoot::Node => builder.select_id(entity, &mut selections),
     }
     Request {
         root: request_root,
@@ -374,12 +370,24 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             .entry(SelectedField { name, arguments })
             .or_insert(link);
         if let (Some(object), Some(link)) = (linked, selected) {
-            link.selections.insert_id();
+            self.select_id(object, &mut link.selections);
             if let Some(nested) = nested {
                 self.select(object, nested, &mut link.selections)?;
             }
         }
         ().wrap_ok()
+    }
+
+    fn select_id(&self, object: EntityName, mutable_selections: &mut Selections) {
+        let name = "id".intern().to();
+        let field = object_field(self.db, self.client, self.config, object, name).as_ref();
+        if field.is_some_and(|field| {
+            field.arguments.is_empty() && scalar_type(field.type_.reference()).is_some()
+        }) {
+            let arguments = Vec::new();
+            let id = SelectedField { name, arguments };
+            mutable_selections.0.insert(id, None);
+        }
     }
 
     fn variable(
@@ -416,7 +424,8 @@ mod tests {
             "schema.graphql",
             "interface Node { id: ID! } \
              type Query { pet(id: ID!): Pet! node(id: ID!): Node } \
-             type Pet implements Node { id: ID! name: String! friend: Pet! }",
+             type Pet implements Node { id: ID! name: String! friend: Pet! food: Food! } \
+             type Food { id: ID brand: String! }",
         );
         write(&mut db, "src/a.ts", source);
         let mut texts = TypeScriptHostLanguage::generate_artifacts(db.reference(), CLIENT)
@@ -475,6 +484,18 @@ iso(`fn() => Page`);
         assert_eq!(
             texts(source),
             ["query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { id name } }"]
+        );
+    }
+
+    #[test]
+    fn a_request_has_the_nullable_id_of_an_object() {
+        let source = r#"
+export const Page = iso(`field Root.Page { pet("1") { food { brand } } }`)(() => null);
+iso(`fn() => Page`);
+"#;
+        assert_eq!(
+            texts(source),
+            ["query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { food { brand id } id } }"]
         );
     }
 }

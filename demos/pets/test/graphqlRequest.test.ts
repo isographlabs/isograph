@@ -6,6 +6,10 @@ import {
   sendRequest,
 } from '../src/__isograph/plugins/graphql/fetch';
 import * as input from '../src/__isograph/plugins/graphql/input';
+import type {
+  NormalizationAstNodes,
+  VariableName,
+} from '../src/__isograph/plugins/graphql/normalize';
 import {
   item,
   object,
@@ -16,6 +20,7 @@ import {
   value,
 } from '../src/__isograph/plugins/graphql/read';
 import {
+  type ArgumentName,
   createGraphQLStore,
   type DataId,
   type FieldName,
@@ -99,6 +104,46 @@ test('a field that the GraphQL response lacks is null', async () => {
   const stepInput = inputOf(async () => ({ data: {} }));
   sendName(stepInput);
   expect(await readName(stepInput).promise).toBeNull();
+});
+
+test('the ID of an object without the field `id` is made of the link to it', async () => {
+  const linked = {
+    kind: 'Linked',
+    arguments: [],
+    listDepth: 0,
+    selections: [],
+  } as const;
+  const walks = {
+    ...linked,
+    fieldName: 'walks' as FieldName,
+    arguments: [['year' as ArgumentName, 'v0' as VariableName]],
+    listDepth: 2,
+    concreteType: 'Walk' as TypeName,
+  } as const;
+  const query = { ...linked, fieldName: 'query' as FieldName };
+  const ast: NormalizationAstNodes = [
+    {
+      ...linked,
+      fieldName: petField,
+      concreteType: petType,
+      selections: [walks, { ...query, concreteType: queryType }],
+    },
+  ];
+  const pet = { id: '3', walks____year___v_v0: [null, [null, {}]], query: {} };
+  const { parameters } = inputOf(async () => ({ data: { pet } }));
+  sendRequest(
+    '',
+    queryType,
+    ast,
+    [input.value],
+    null,
+  )({ self: null, parameters: { ...parameters, variables: [2020] } });
+  await responses();
+  const id = 'Pet:3.walks.1.1____year___2020';
+  expect(parameters.graphqlStore.data[petType]!['3' as DataId]).toEqual({
+    walks____year___2020: [null, [null, { __link: id, __typename: 'Walk' }]],
+    query: { __link: '__ROOT', __typename: 'Query' },
+  });
 });
 
 test('a GraphQL response with errors is the cause of an error that nothing handles', async () => {

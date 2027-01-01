@@ -10,9 +10,24 @@ Request 1:
     id
     name
   }
+  queries {
+    text
+  }
+  root {
+    pet {
+      id
+      name
+    }
+  }
 }
 Variables: {}
-Response: { data: { pet: { id: '1', name: 'Makayla' } } }
+Response: {
+  data: {
+    pet: { id: '1', name: 'Makayla' },
+    queries: [ { text: 'Makayla' }, { text: 'Mimi' } ],
+    root: { pet: { id: '1', name: 'Makayla' } }
+  }
+}
 
 Request 2:
 query ($id: ID!) {
@@ -31,10 +46,25 @@ Store: {
     query_root: {
       __ROOT: {
         pet: { __link: '1', __typename: 'Pet' },
+        queries: [
+          {
+            __link: 'query_root:__ROOT.queries.0',
+            __typename: 'Query'
+          },
+          {
+            __link: 'query_root:__ROOT.queries.1',
+            __typename: 'Query'
+          }
+        ],
+        root: { __link: '__ROOT', __typename: 'query_root' },
         'node____id___"1"': { __link: '1', __typename: 'Pet' }
       }
     },
-    Pet: { '1': { id: '1', name: 'Makayla', age: 11 } }
+    Pet: { '1': { id: '1', name: 'Makayla', age: 11 } },
+    Query: {
+      'query_root:__ROOT.queries.0': { text: 'Makayla' },
+      'query_root:__ROOT.queries.1': { text: 'Mimi' }
+    }
   },
   subscriptions: []
 }
@@ -43,7 +73,9 @@ Page: {
   pet: {
     load: { requests: [ 2 ], value: { kind: 'Option.Some', value: 11 } },
     name: 'Makayla'
-  }
+  },
+  queries: [ { text: 'Makayla' }, { text: 'Mimi' } ],
+  root: { pet: { name: 'Makayla' } }
 }
 
 ## The second call

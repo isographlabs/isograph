@@ -1,0 +1,74 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  withNull {
+    id
+  }
+  withNullableId {
+    id
+  }
+  withNumberId {
+    id
+  }
+  withStringId {
+    id
+  }
+  withoutId {
+    __typename
+  }
+}
+Variables: {}
+Response: {
+  data: {
+    withNull: { id: null },
+    withNullableId: { id: '1' },
+    withNumberId: { id: 3 },
+    withStringId: { id: '2' },
+    withoutId: { __typename: 'WithoutId' }
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        withNull: {
+          __link: 'Query:__ROOT.withNull',
+          __typename: 'WithNullableId'
+        },
+        withNullableId: { __link: '1', __typename: 'WithNullableId' },
+        withNumberId: { __link: 3, __typename: 'WithNumberId' },
+        withStringId: { __link: '2', __typename: 'WithStringId' },
+        withoutId: { __link: 'Query:__ROOT.withoutId', __typename: 'WithoutId' }
+      }
+    },
+    WithNullableId: { '1': { id: '1' }, 'Query:__ROOT.withNull': { id: null } },
+    WithNumberId: { '3': { id: 3 } },
+    WithStringId: { '2': { id: '2' } },
+    WithoutId: { 'Query:__ROOT.withoutId': {} }
+  },
+  subscriptions: []
+}
+
+Page: {
+  withNull: 'Query:__ROOT.withNull',
+  withNullableId: '1',
+  withNumberId: { id: 3 },
+  withStringId: '2',
+  withoutId: 'Query:__ROOT.withoutId'
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
