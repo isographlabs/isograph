@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { mood as resolver } from '../../../../../data-layer/fields.ts';
+import type { mood as resolver } from '../../../../../sillyFields.ts';
 
 export declare function SillyPet__mood__constructed_field(
   constructedField: ReturnType<typeof resolver>,

@@ -21,7 +21,7 @@ From the repository root, these commands install the workspace packages, build t
 
 ```sh
 pnpm install --frozen-lockfile
-cargo build --locked --bin isograph-test-plugin
+cargo build --locked --bin isograph
 zed demos/presidents
 ```
 
@@ -43,7 +43,7 @@ After installing the extension, open `zed: open settings file` and merge these e
   "lsp": {
     "isograph": {
       "binary": {
-        "path": "/absolute/path/to/i2/target/debug/isograph-test-plugin",
+        "path": "/absolute/path/to/i2/target/debug/isograph",
         "arguments": ["lsp"]
       }
     }
@@ -161,7 +161,7 @@ The same setting works under the language name `Isograph` for standalone files. 
 The daemon already writes debug events to a project-specific file. On macOS the files live in `~/Library/Logs/isograph`. From the repository root, this command follows the Presidents log, including request IDs, method names and responses.
 
 ```sh
-target/debug/isograph-test-plugin logs --config demos/presidents/isograph.config.json --level debug --json
+target/debug/isograph logs --config demos/presidents/isograph.config.json --level debug --json
 ```
 
 A save should produce a `textDocument/formatting` request. If no request arrives, check the active language’s formatter list. If the response has no edits, check the literal for parse errors. For missing colors, look for `textDocument/semanticTokens/full`. The matching response has the same request ID. Debug logs include source text from open files.
@@ -173,6 +173,6 @@ A save should produce a `textDocument/formatting` request. If no request arrives
 From the repository root, these commands update the daemon for the Presidents project.
 
 ```sh
-cargo build --locked --bin isograph-test-plugin
-target/debug/isograph-test-plugin restart --config demos/presidents/isograph.config.json
+cargo build --locked --bin isograph
+target/debug/isograph restart --config demos/presidents/isograph.config.json
 ```

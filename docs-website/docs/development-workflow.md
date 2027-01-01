@@ -9,6 +9,7 @@ The version that these docs describe is on the branch [`i2`](https://github.com/
 - `vscode-extension` and `zed-extension` have the editor extensions.
 - `demos/presidents` has the [presidents demo](./presidents-demo.md).
 - `demos/pets` has [the pets demo](https://github.com/isographlabs/isograph/blob/i2/demos/pets/README.md), a React app that uses the plugin `graphql`, and its GraphQL server.
+- `demos/silly-pets` has [the silly pets demo](https://github.com/isographlabs/isograph/blob/i2/demos/silly-pets/README.md), a page that selects the fields of a small plugin.
 - `docs-website` has this website.
 
 ## Setup
@@ -33,15 +34,16 @@ pnpm watch
 
 This command builds the compiler, the Babel plugin, the libraries and the VS Code extension, and builds them again after each change. If one of them fails to build, the others are still built. It uses [bacon](https://dystroy.org/bacon/). Press `b` to build, `x` to run `cargo check`, `z` to check only the CLI, or `c` to run Clippy.
 
-At its start, `pnpm watch` installs missing npm packages. After each successful build of the compiler, it restarts the daemons of both demos and writes their generated files. The daemons write these files again after each change of an `iso` literal, and they keep running after `pnpm watch` ends. For another project, run `isograph restart` yourself. A command of the new build reports an error when it finds a daemon of the old build.
+At its start, `pnpm watch` installs missing npm packages. After each successful build of the compiler, it restarts the daemons of the demos and writes their generated files. The daemons write these files again after each change of an `iso` literal, and they keep running after `pnpm watch` ends. For another project, run `isograph restart` yourself. A command of the new build reports an error when it finds a daemon of the old build.
 
-The build of the [Babel plugin](#the-babel-plugin) needs the Rust target `wasm32-unknown-unknown`. A new build of the Babel plugin restarts the Vite servers of both demos.
+The build of the [Babel plugin](#the-babel-plugin) needs the Rust target `wasm32-unknown-unknown`. A new build of the Babel plugin restarts the Vite servers of the demos.
 
-`pnpm watch` also runs the servers of both demos until you quit it:
+`pnpm watch` also runs the servers of the demos until you quit it:
 
 - The presidents demo is at `http://localhost:5173/`, or at the next free port. The server writes the address to `target/watch/presidents.log`.
 - The pets demo is at `http://localhost:5200/`. The output of its Vite server is in `target/watch/pets.log`.
 - The GraphQL server of the pets demo is at `http://localhost:4100/graphql`. In a browser, this is a page for queries. Its output is in `target/watch/pets-server.log`.
+- The silly pets demo is at `http://localhost:5201/`. The output of its Vite server is in `target/watch/silly-pets.log`.
 
 ## The compiler
 
@@ -69,7 +71,7 @@ This command builds the libraries into their `dist` folders:
 pnpm compile-libs
 ```
 
-The libraries import each other from `dist`, and so does the build of the presidents demo. The development servers and the type checks of both demos use the source files of the libraries, so they need no build.
+The libraries import each other from `dist`, and so does the build of the presidents demo. The development servers and the type checks of the demos use the source files of the libraries, so they need no build.
 
 This command runs the tests of one library:
 
@@ -86,7 +88,7 @@ rustup target add wasm32-unknown-unknown
 pnpm --filter @isograph/babel-plugin build
 ```
 
-The tests of the plugin need the file. The development servers and the tests of both demos and the build of the presidents demo need it too. Build it again after a change of the crates `babel_isograph_plugin`, `iso_calls` or `isograph_config`.
+The tests of the plugin need the file. The development servers of the demos, the tests of the presidents demo and the pets demo, and the build of the presidents demo need it too. Build it again after a change of the crates `babel_isograph_plugin`, `iso_calls` or `isograph_config`.
 
 ### The SWC plugin
 
@@ -94,7 +96,7 @@ The tests of the plugin need the file. The development servers and the tests of 
 
 ## The presidents demo
 
-The generated files of the demo are in the repository. If a change of the compiler changes them, commit them with the change. The demo has the scripts `dev`, `typecheck`, `test` and `build`. `pnpm --filter presidents-demo iso` runs `target/debug/isograph-test-plugin` in the folder of the demo, for example `pnpm --filter presidents-demo iso compile`.
+The generated files of the demo are in the repository. If a change of the compiler changes them, commit them with the change. The demo has the scripts `dev`, `typecheck`, `test` and `build`. `pnpm --filter presidents-demo iso` runs `target/debug/isograph` in the folder of the demo, for example `pnpm --filter presidents-demo iso compile`.
 
 `scripts/regenerate-demo-graphs.sh` writes the two diagrams of the demo, `graph.mmd` and `graph.dot`.
 
@@ -138,6 +140,6 @@ This command formats the TypeScript code with Prettier and the Rust code with `c
 
 ## CI
 
-CI runs the formatters, the lints, the Rust tests, the tests of the libraries, the type checks and the tests of both demos, and the build of the presidents demo. It also builds the compiler for each platform, the Zed extension and the website. For the VS Code extension, it runs the type check, the lint and Prettier, and it does not build the extension.
+CI runs the formatters, the lints, the Rust tests, the tests of the libraries, the type checks of the demos, the tests of the presidents demo and the pets demo, and the build of the presidents demo. It also builds the compiler for each platform, the Zed extension and the website. For the VS Code extension, it runs the type check, the lint and Prettier, and it does not build the extension.
 
 `pnpm sanity-check` runs a part of this on your machine. It formats the code, runs Clippy and checks that no file changed.

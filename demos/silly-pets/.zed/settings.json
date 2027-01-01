@@ -1,0 +1,18 @@
+{
+  "lsp": {
+    "isograph": {
+      "binary": {
+        "path": "../../target/debug/isograph-test-plugin",
+        "arguments": ["lsp"]
+      }
+    },
+    "vtsls": {
+      "settings": {
+        "typescript": { "tsserver": { "pluginPaths": ["."] } },
+        "vtsls": {
+          "tsserver": { "globalPlugins": [{ "name": "@isograph/ts-plugin" }] }
+        }
+      }
+    }
+  }
+}

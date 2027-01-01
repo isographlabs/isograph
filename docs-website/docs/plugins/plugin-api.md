@@ -14,7 +14,7 @@ These are the files to read when this page doesn't answer a question. The commen
 - `crates/isograph_compiler/src/execution_plan.rs` and `loadable_step.rs` have the plans.
 - `crates/isograph_compiler/src/schema.rs`, `entity_definition.rs` and `selectable_definition.rs` have the functions that look up types and fields.
 - `crates/typescript_artifacts/src` writes the generated files.
-- `crates/isograph_test_plugin/src/lib.rs` is a small plugin that uses most of the API. `crates/isograph_test_plugin_cli/src/main.rs` is its program, and `demos/presidents` is a project that uses it.
+- `crates/isograph_test_plugin/src/lib.rs` is a small plugin that uses most of the API. `crates/isograph_test_plugin_cli/src/main.rs` is its program, and `demos/silly-pets` is a project that uses it.
 - `crates/graphql_plugin/src/lib.rs` is the plugin `graphql`. It reads a large file, divides the work into memos and adds a step that sends requests.
 
 ## A complete plugin
@@ -522,7 +522,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p flags_plugin
 ```
 
-If you change the plugin of the tests, the generated files of the presidents demo and the fixtures of the language server change too. `pnpm --filter presidents-demo iso compile` writes the first ones with `target/debug/isograph-test-plugin`. `scripts/regenerate-lsp-fixtures.sh` writes the fixtures, and `cargo test -p isograph_cli --lib fixtures` compares them.
+If you change the plugin of the tests, the generated files of the silly pets demo and the fixtures of the language server change too. `pnpm --filter silly-pets-demo iso compile` writes the first ones with `target/debug/isograph-test-plugin`. `scripts/regenerate-lsp-fixtures.sh` writes the fixtures, and `cargo test -p isograph_cli --lib fixtures` compares them.
 
 The lints of the workspace apply to a crate with `[lints] workspace = true`. They forbid `println!`, `eprintln!`, `bool::then`, `bool::then_some` and `#[allow]`. The code of the repository uses the methods of `prelude::Postfix`, so write `value.wrap_ok()` in place of `Ok(value)`.
 

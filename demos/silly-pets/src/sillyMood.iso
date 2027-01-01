@@ -1,0 +1,8 @@
+enum SillyMood<T> @unwrappable @description("How a pet feels.") {
+  Happy @description("The pet needs nothing.")
+  Hungry(T) @description("The pet wants something.")
+}
+
+struct SillyFood @description("What a hungry pet wants.") {
+  wants: String @description("What the pet wants.")
+}

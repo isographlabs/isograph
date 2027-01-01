@@ -74,10 +74,10 @@ The [presidents demo](./docs-website/docs/presidents-demo.md) is a React app in 
 
 ```sh
 pnpm install
-cargo build --bin isograph-test-plugin
+cargo build --bin isograph
 rustup target add wasm32-unknown-unknown
 pnpm --filter @isograph/babel-plugin build
-target/debug/isograph-test-plugin start --config demos/presidents/isograph.config.json
+target/debug/isograph start --config demos/presidents/isograph.config.json
 pnpm --filter presidents-demo dev
 ```
 

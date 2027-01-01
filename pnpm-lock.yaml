@@ -137,6 +137,43 @@ importers:
         specifier: ^2.1.2
         version: 2.1.9(@types/node@22.17.2)(happy-dom@20.4.0)(terser@5.43.1)
 
+  demos/silly-pets:
+    dependencies:
+      '@isograph/disposable-types':
+        specifier: workspace:*
+        version: link:../../libs/isograph-disposable-types
+      '@isograph/runtime':
+        specifier: workspace:*
+        version: link:../../libs/isograph-runtime
+      react:
+        specifier: 18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: 18.3.1
+        version: 18.3.1(react@18.3.1)
+    devDependencies:
+      '@isograph/babel-plugin':
+        specifier: workspace:*
+        version: link:../../libs/isograph-babel-plugin
+      '@isograph/ts-plugin':
+        specifier: workspace:*
+        version: link:../../libs/isograph-ts-plugin
+      '@types/react':
+        specifier: 18.3.12
+        version: 18.3.12
+      '@types/react-dom':
+        specifier: 18.3.1
+        version: 18.3.1
+      '@vitejs/plugin-react':
+        specifier: 4.3.4
+        version: 4.3.4(vite@5.4.21(@types/node@22.17.2)(terser@5.43.1))
+      typescript:
+        specifier: 5.6.3
+        version: 5.6.3
+      vite:
+        specifier: 5.4.21
+        version: 5.4.21(@types/node@22.17.2)(terser@5.43.1)
+
   docs-website:
     dependencies:
       '@docusaurus/core':

@@ -60,7 +60,7 @@ This is about the design. What gets built is still only what the owner asked for
 - A PR always shows its new and changed structs, enums and function signatures as code. It also shows the important ways in which information is conveyed: who returns a value, who asks for it, and what comes out, with one example from start to end. The same holds for an explanation in chat.
 - The text of a PR says what changes for an author, not how the code does it. A PR that adds validation lists each rule, with one literal that breaks it and the message.
 - A bug fix has a test that fails without it, and says whether a better architecture would have made the bug impossible. That architecture is the next PR.
-- Everything new that the demo and the tests can exercise, they do, in the first PR where that is possible, also a new ability of plugins. `demos/pets` is the demo of the GraphQL plugin. Everything else goes into `demos/presidents`, which uses no GraphQL and whose plugin is `isograph_test_plugin`. The demo change is part of that PR.
+- Everything new that the demo and the tests can exercise, they do, in the first PR where that is possible, also a new ability of plugins. `demos/pets` is the demo of the GraphQL plugin. Every other ability of plugins goes into `demos/silly-pets`, whose plugin is `isograph_test_plugin`. Everything else goes into `demos/presidents`, which has no plugin. The demo change is part of that PR.
 - Before a push that reorders stacked PRs, retarget them to a base that contains none of their heads. Otherwise GitHub closes them as merged.
 
 ## Reviews

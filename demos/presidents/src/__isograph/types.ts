@@ -1,6 +1,5 @@
 import type { nominal } from '@isograph/runtime';
 import type { ResponseCache as ResponseCache__entity } from '../data-layer/fetchCache.ts';
-import type { Voice as Voice__entity } from './plugins/test/voice';
 
 export type Assassination = {
   /** The person who shot the president. */
@@ -148,42 +147,6 @@ export type Result<$4$T> =
   & {
     readonly [nominal]: readonly ['Result', (value: $4$T) => $4$T];
   };
-export type SillyFood = {
-  /** What the pet wants. */
-  readonly wants: string;
-} & {
-  readonly [nominal]: readonly ['SillyFood'];
-};
-export type SillyMood<$5$T> =
-  & ({
-    readonly kind: 'SillyMood.Happy';
-    readonly value: null;
-  } | {
-    readonly kind: 'SillyMood.Hungry';
-    readonly value: $5$T;
-  })
-  & {
-    readonly [nominal]: readonly ['SillyMood', (value: $5$T) => $5$T];
-  };
-export type SillyName = string & {
-  readonly [nominal]: readonly ['SillyName'];
-};
-export type SillyPair<$6$T> = {
-  /** One of them. */
-  readonly first: $6$T;
-  /** The other one. */
-  readonly second: $6$T;
-} & {
-  readonly [nominal]: readonly ['SillyPair', (value: $6$T) => $6$T];
-};
-export type SillyPet = {
-  /** What the pet is called. */
-  readonly name: SillyName;
-  /** What the pet hides. */
-  readonly toys: SillyPair<string>;
-} & {
-  readonly [nominal]: readonly ['SillyPet'];
-};
 export type SourcePosition = {
   readonly column: number;
   readonly line: number;
@@ -222,7 +185,6 @@ export type TermRef = {
   readonly kind: 'TermRef.Record';
   readonly value: Term;
 };
-export type Voice = Voice__entity;
 export type Year = number & {
   readonly [nominal]: readonly ['Year'];
 };

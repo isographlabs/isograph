@@ -27,32 +27,11 @@ export const MountRushmorePage = iso(`
         Card
       }
     }
-    silly {
-      uppercase
-    }
-    sillyPet {
-      name
-      shout
-      birthday
-      bring<String>("a ball")
-      greeting
-      hunger: SillyMood* {
-        mood {
-          wants
-        }
-      }
-      toys {
-        first
-        second
-      }
-    }
-    log("Mount Rushmore")
   }
 `)(({ data }) => {
   log('constructing', 'Root.MountRushmorePage');
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
-    const { washington, jefferson, roosevelt, lincoln, silly, sillyPet } =
-      useCell(data);
+    const { washington, jefferson, roosevelt, lincoln } = useCell(data);
     const faces = [washington, jefferson, roosevelt, lincoln];
     const face = (term: (typeof faces)[number]) => {
       if (term.kind === 'Async.Pending') {
@@ -84,24 +63,10 @@ export const MountRushmorePage = iso(`
             ))}
           </ol>
         </div>
-        <p>{silly.uppercase}</p>
-        <p>
-          {sillyPet.greeting} {sillyPet.shout} {sillyPet.name} wants{' '}
-          {sillyPet.hunger.kind === 'SillyMood.Hungry'
-            ? sillyPet.hunger.value.mood.wants
-            : null}
-          , brings {sillyPet.bring} and hides {sillyPet.toys.first} and{' '}
-          {sillyPet.toys.second}. {sillyPet.name} was born in{' '}
-          {sillyPet.birthday.value?.getFullYear()}.
-        </p>
       </main>
     );
   };
 });
-
-export const greeting = iso(`
-  field SillyPet.greeting
-`)(({ self }) => `Hello, ${self.name}.`);
 
 function Mountain() {
   return (

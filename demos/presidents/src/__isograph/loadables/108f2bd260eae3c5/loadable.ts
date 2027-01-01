@@ -52,27 +52,11 @@ import {
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../../data-layer/fields.ts';
 import type { Root__GalleryPage__output_type } from '../../entities/Root/fields/GalleryPage/output_type';
-import { log } from '../../plugins/test/functions/log_6a13bf395934c728';
 import type { ResponseCache, TermId } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'fn',
-          },
-        },
-      ],
-      data: null,
-    },
     {
       kind: 'ConstructDisposableField',
       field: constructOnCellValueDisposable(Root__neighbor__resolver),
@@ -161,7 +145,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
-      nested: getRecordPlan2,
+      nested: getRecordPlan1,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -171,7 +155,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'neighbor' as SelectionName,
-          valueIndex: 2 as ValueIndex,
+          valueIndex: 1 as ValueIndex,
         },
       ],
     },
@@ -183,7 +167,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'neighbor' as SelectionName,
-          valueIndex: 4 as ValueIndex,
+          valueIndex: 3 as ValueIndex,
         },
       ],
     },
@@ -287,11 +271,11 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'next' as SelectionName,
-          valueIndex: 5 as ValueIndex,
+          valueIndex: 4 as ValueIndex,
         },
         {
           alias: 'previous' as SelectionName,
-          valueIndex: 6 as ValueIndex,
+          valueIndex: 5 as ValueIndex,
         },
       ],
     },
@@ -316,7 +300,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
-      nested: getRecordPlan3,
+      nested: getRecordPlan2,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -326,7 +310,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'term' as SelectionName,
-          valueIndex: 8 as ValueIndex,
+          valueIndex: 7 as ValueIndex,
         },
       ],
     },
@@ -338,7 +322,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'neighbor' as SelectionName,
-          valueIndex: 3 as ValueIndex,
+          valueIndex: 2 as ValueIndex,
         },
       ],
     },
@@ -350,7 +334,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'neighbor' as SelectionName,
-          valueIndex: 1 as ValueIndex,
+          valueIndex: 0 as ValueIndex,
         },
       ],
     },
@@ -532,43 +516,28 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'Stepper' as SelectionName,
-          valueIndex: 7 as ValueIndex,
+          valueIndex: 6 as ValueIndex,
         },
         {
           alias: 'hero' as SelectionName,
-          valueIndex: 9 as ValueIndex,
+          valueIndex: 8 as ValueIndex,
         },
         {
           alias: 'predecessor' as SelectionName,
-          valueIndex: 10 as ValueIndex,
+          valueIndex: 9 as ValueIndex,
         },
         {
           alias: 'successor' as SelectionName,
-          valueIndex: 11 as ValueIndex,
+          valueIndex: 10 as ValueIndex,
         },
       ],
-    },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of fn',
-          },
-        },
-      ],
-      data: null,
     },
   ],
   selectionSets: [
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 12 as ValueIndex,
+        valueIndex: 11 as ValueIndex,
       },
     ]),
   ],
@@ -590,7 +559,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan4,
+      nested: getRecordPlan3,
     },
   ],
   selectionSets: [
@@ -647,16 +616,6 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
         valueIndex: 1 as ValueIndex,
       },
     ]),
-    readMatch([
-      {
-        kind: 'Async.Pending',
-        valueIndex: 0 as ValueIndex,
-      },
-      {
-        kind: 'Async.Ready',
-        valueIndex: 2 as ValueIndex,
-      },
-    ]),
   ],
 });
 let recordPlan3: NestedPlan | null = null;
@@ -664,7 +623,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: selectVariant('Async.Pending'),
+      field: selectVariant('Result.Err'),
       selfKey: null,
       args: [],
       data: null,
@@ -672,7 +631,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
     },
     {
       kind: 'ConstructField',
-      field: selectVariant('Async.Ready'),
+      field: selectVariant('Result.Ok'),
       selfKey: null,
       args: [],
       data: null,
@@ -682,12 +641,22 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   selectionSets: [
     readMatch([
       {
-        kind: 'Async.Pending',
+        kind: 'Result.Err',
         valueIndex: 0 as ValueIndex,
       },
       {
-        kind: 'Async.Ready',
+        kind: 'Result.Ok',
         valueIndex: 1 as ValueIndex,
+      },
+    ]),
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],
@@ -723,16 +692,6 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
         valueIndex: 1 as ValueIndex,
       },
     ]),
-    readMatch([
-      {
-        kind: 'Result.Err',
-        valueIndex: 0 as ValueIndex,
-      },
-      {
-        kind: 'Result.Ok',
-        valueIndex: 2 as ValueIndex,
-      },
-    ]),
   ],
 });
 let recordPlan5: NestedPlan | null = null;
@@ -740,7 +699,7 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: selectVariant('Result.Err'),
+      field: selectVariant('Option.None'),
       selfKey: null,
       args: [],
       data: null,
@@ -748,7 +707,7 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     },
     {
       kind: 'ConstructField',
-      field: selectVariant('Result.Ok'),
+      field: selectVariant('Option.Some'),
       selfKey: null,
       args: [],
       data: null,
@@ -758,12 +717,22 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   selectionSets: [
     readMatch([
       {
-        kind: 'Result.Err',
+        kind: 'Option.None',
         valueIndex: 0 as ValueIndex,
       },
       {
-        kind: 'Result.Ok',
+        kind: 'Option.Some',
         valueIndex: 1 as ValueIndex,
+      },
+    ]),
+    readMatch([
+      {
+        kind: 'Option.None',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Option.Some',
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],
@@ -799,53 +768,10 @@ const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
         valueIndex: 1 as ValueIndex,
       },
     ]),
-    readMatch([
-      {
-        kind: 'Option.None',
-        valueIndex: 0 as ValueIndex,
-      },
-      {
-        kind: 'Option.Some',
-        valueIndex: 2 as ValueIndex,
-      },
-    ]),
   ],
 });
 let recordPlan7: NestedPlan | null = null;
 const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
-      field: selectVariant('Option.None'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectVariant('Option.Some'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan9,
-    },
-  ],
-  selectionSets: [
-    readMatch([
-      {
-        kind: 'Option.None',
-        valueIndex: 0 as ValueIndex,
-      },
-      {
-        kind: 'Option.Some',
-        valueIndex: 1 as ValueIndex,
-      },
-    ]),
-  ],
-});
-let recordPlan8: NestedPlan | null = null;
-const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -868,7 +794,7 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan10,
+      nested: getRecordPlan9,
     },
     {
       kind: 'ConstructField',
@@ -990,8 +916,8 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
     ]),
   ],
 });
-let recordPlan9: NestedPlan | null = null;
-const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
+let recordPlan8: NestedPlan | null = null;
+const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1007,7 +933,7 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan11,
+      nested: getRecordPlan10,
     },
     {
       kind: 'ConstructField',
@@ -1015,7 +941,7 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan12,
+      nested: getRecordPlan11,
     },
     {
       kind: 'ConstructField',
@@ -1135,6 +1061,40 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
     ]),
   ],
 });
+let recordPlan9: NestedPlan | null = null;
+const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('PresidentRef.Id'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan12,
+    },
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue(PresidentRef__fetch__resolver),
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'Id' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+      nested: getRecordPlan13,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'fetch' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
 let recordPlan10: NestedPlan | null = null;
 const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
   steps: [
@@ -1144,7 +1104,7 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan13,
+      nested: getRecordPlan12,
     },
     {
       kind: 'ConstructField',
@@ -1167,40 +1127,6 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
         valueIndex: 1 as ValueIndex,
       },
     ]),
-  ],
-});
-let recordPlan11: NestedPlan | null = null;
-const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
-      field: selectVariant('PresidentRef.Id'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan13,
-    },
-    {
-      kind: 'ConstructField',
-      field: constructOnCellValue(PresidentRef__fetch__resolver),
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'Id' as SelectionName,
-          valueIndex: 0 as ValueIndex,
-        },
-      ],
-      nested: getRecordPlan15,
-    },
-  ],
-  selectionSets: [
-    readFields([
-      {
-        alias: 'fetch' as SelectionName,
-        valueIndex: 1 as ValueIndex,
-      },
-    ]),
     readFields([
       {
         alias: 'fetch' as SelectionName,
@@ -1209,8 +1135,8 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
     ]),
   ],
 });
-let recordPlan12: NestedPlan | null = null;
-const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
+let recordPlan11: NestedPlan | null = null;
+const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1218,7 +1144,7 @@ const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan16,
+      nested: getRecordPlan15,
     },
     {
       kind: 'ConstructField',
@@ -1226,7 +1152,7 @@ const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan17,
+      nested: getRecordPlan16,
     },
     {
       kind: 'ConstructField',
@@ -1234,7 +1160,7 @@ const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan18,
+      nested: getRecordPlan17,
     },
   ],
   selectionSets: [
@@ -1254,8 +1180,8 @@ const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
     ]),
   ],
 });
-let recordPlan13: NestedPlan | null = null;
-const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
+let recordPlan12: NestedPlan | null = null;
+const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
@@ -1283,24 +1209,42 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
     ]),
   ],
 });
+let recordPlan13: NestedPlan | null = null;
+const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan18,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
 let recordPlan14: NestedPlan | null = null;
 const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
   steps: [
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
     {
       kind: 'ConstructField',
       field: selectVariant('Async.Pending'),
@@ -1317,27 +1261,22 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
       data: null,
       nested: getRecordPlan19,
     },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
   ],
   selectionSets: [
     readMatch([
       {
         kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
         valueIndex: 1 as ValueIndex,
+      },
+    ]),
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
       },
       {
         kind: 'Async.Ready',
@@ -1348,86 +1287,13 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
 });
 let recordPlan15: NestedPlan | null = null;
 const getRecordPlan15 = (): NestedPlan => (recordPlan15 ??= {
-  steps: [
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectVariant('Async.Pending'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectVariant('Async.Ready'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan20,
-    },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
-  ],
-  selectionSets: [
-    readMatch([
-      {
-        kind: 'Async.Pending',
-        valueIndex: 1 as ValueIndex,
-      },
-      {
-        kind: 'Async.Ready',
-        valueIndex: 2 as ValueIndex,
-      },
-    ]),
-    readMatch([
-      {
-        kind: 'Async.Pending',
-        valueIndex: 1 as ValueIndex,
-      },
-      {
-        kind: 'Async.Ready',
-        valueIndex: 3 as ValueIndex,
-      },
-    ]),
-  ],
-});
-let recordPlan16: NestedPlan | null = null;
-const getRecordPlan16 = (): NestedPlan => (recordPlan16 ??= {
   steps: [],
   selectionSets: [
     readFields([]),
   ],
 });
-let recordPlan17: NestedPlan | null = null;
-const getRecordPlan17 = (): NestedPlan => (recordPlan17 ??= {
+let recordPlan16: NestedPlan | null = null;
+const getRecordPlan16 = (): NestedPlan => (recordPlan16 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1443,7 +1309,7 @@ const getRecordPlan17 = (): NestedPlan => (recordPlan17 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan21,
+      nested: getRecordPlan20,
     },
     {
       kind: 'ConstructField',
@@ -1471,8 +1337,8 @@ const getRecordPlan17 = (): NestedPlan => (recordPlan17 ??= {
     ]),
   ],
 });
-let recordPlan18: NestedPlan | null = null;
-const getRecordPlan18 = (): NestedPlan => (recordPlan18 ??= {
+let recordPlan17: NestedPlan | null = null;
+const getRecordPlan17 = (): NestedPlan => (recordPlan17 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1499,6 +1365,39 @@ const getRecordPlan18 = (): NestedPlan => (recordPlan18 ??= {
       },
       {
         alias: 'letterUrl' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan18: NestedPlan | null = null;
+const getRecordPlan18 = (): NestedPlan => (recordPlan18 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan21,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
         valueIndex: 1 as ValueIndex,
       },
     ]),
@@ -1535,39 +1434,6 @@ const getRecordPlan19 = (): NestedPlan => (recordPlan19 ??= {
         valueIndex: 1 as ValueIndex,
       },
     ]),
-  ],
-});
-let recordPlan20: NestedPlan | null = null;
-const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
-      field: selectVariant('Result.Err'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectVariant('Result.Ok'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan23,
-    },
-  ],
-  selectionSets: [
-    readMatch([
-      {
-        kind: 'Result.Err',
-        valueIndex: 0 as ValueIndex,
-      },
-      {
-        kind: 'Result.Ok',
-        valueIndex: 1 as ValueIndex,
-      },
-    ]),
     readMatch([
       {
         kind: 'Result.Err',
@@ -1580,8 +1446,8 @@ const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
     ]),
   ],
 });
-let recordPlan21: NestedPlan | null = null;
-const getRecordPlan21 = (): NestedPlan => (recordPlan21 ??= {
+let recordPlan20: NestedPlan | null = null;
+const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1589,7 +1455,7 @@ const getRecordPlan21 = (): NestedPlan => (recordPlan21 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan24,
+      nested: getRecordPlan23,
     },
     {
       kind: 'ConstructField',
@@ -1597,7 +1463,7 @@ const getRecordPlan21 = (): NestedPlan => (recordPlan21 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan25,
+      nested: getRecordPlan24,
     },
   ],
   selectionSets: [
@@ -1613,8 +1479,8 @@ const getRecordPlan21 = (): NestedPlan => (recordPlan21 ??= {
     ]),
   ],
 });
-let recordPlan22: NestedPlan | null = null;
-const getRecordPlan22 = (): NestedPlan => (recordPlan22 ??= {
+let recordPlan21: NestedPlan | null = null;
+const getRecordPlan21 = (): NestedPlan => (recordPlan21 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1709,8 +1575,8 @@ const getRecordPlan22 = (): NestedPlan => (recordPlan22 ??= {
     ]),
   ],
 });
-let recordPlan23: NestedPlan | null = null;
-const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
+let recordPlan22: NestedPlan | null = null;
+const getRecordPlan22 = (): NestedPlan => (recordPlan22 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1746,7 +1612,7 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan26,
+      nested: getRecordPlan25,
     },
     {
       kind: 'ConstructField',
@@ -1876,7 +1742,7 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
     },
     {
       kind: 'Loadable',
-      plan: getRecordPlan27,
+      plan: getRecordPlan26,
       capturedVariables: [],
       capturedValues: [
         3 as ValueIndex,
@@ -1930,8 +1796,8 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
     ]),
   ],
 });
-let recordPlan24: NestedPlan | null = null;
-const getRecordPlan24 = (): NestedPlan => (recordPlan24 ??= {
+let recordPlan23: NestedPlan | null = null;
+const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1951,8 +1817,8 @@ const getRecordPlan24 = (): NestedPlan => (recordPlan24 ??= {
     ]),
   ],
 });
-let recordPlan25: NestedPlan | null = null;
-const getRecordPlan25 = (): NestedPlan => (recordPlan25 ??= {
+let recordPlan24: NestedPlan | null = null;
+const getRecordPlan24 = (): NestedPlan => (recordPlan24 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1972,8 +1838,8 @@ const getRecordPlan25 = (): NestedPlan => (recordPlan25 ??= {
     ]),
   ],
 });
-let recordPlan26: NestedPlan | null = null;
-const getRecordPlan26 = (): NestedPlan => (recordPlan26 ??= {
+let recordPlan25: NestedPlan | null = null;
+const getRecordPlan25 = (): NestedPlan => (recordPlan25 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1981,7 +1847,7 @@ const getRecordPlan26 = (): NestedPlan => (recordPlan26 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan28,
+      nested: getRecordPlan27,
     },
   ],
   selectionSets: [
@@ -1994,24 +1860,9 @@ const getRecordPlan26 = (): NestedPlan => (recordPlan26 ??= {
     ]),
   ],
 });
-let recordPlan27: NestedPlan | null = null;
-const getRecordPlan27 = (): NestedPlan => (recordPlan27 ??= {
+let recordPlan26: NestedPlan | null = null;
+const getRecordPlan26 = (): NestedPlan => (recordPlan26 ??= {
   steps: [
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'fn',
-          },
-        },
-      ],
-      data: null,
-    },
     {
       kind: 'ConstructDisposableField',
       field: constructOnCellValueDisposable(President__birthplace__resolver),
@@ -2052,32 +1903,17 @@ const getRecordPlan27 = (): NestedPlan => (recordPlan27 ??= {
       data: [
         {
           alias: 'birthplace' as SelectionName,
-          valueIndex: 2 as ValueIndex,
+          valueIndex: 1 as ValueIndex,
         },
         {
           alias: 'funFact' as SelectionName,
-          valueIndex: 3 as ValueIndex,
+          valueIndex: 2 as ValueIndex,
         },
         {
           alias: 'name' as SelectionName,
           valueIndex: 0 as ValueIndex,
         },
       ],
-    },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of fn',
-          },
-        },
-      ],
-      data: null,
     },
   ],
   selectionSets: [
@@ -2147,14 +1983,14 @@ const getRecordPlan27 = (): NestedPlan => (recordPlan27 ??= {
       readFields([
         {
           alias: 'value' as SelectionName,
-          valueIndex: 4 as ValueIndex,
+          valueIndex: 3 as ValueIndex,
         },
       ]),
     ),
   ],
 });
-let recordPlan28: NestedPlan | null = null;
-const getRecordPlan28 = (): NestedPlan => (recordPlan28 ??= {
+let recordPlan27: NestedPlan | null = null;
+const getRecordPlan27 = (): NestedPlan => (recordPlan27 ??= {
   steps: [
     {
       kind: 'ConstructField',

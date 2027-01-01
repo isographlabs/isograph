@@ -14,8 +14,6 @@ import type {
   Option,
   President,
   PresidentList,
-  SillyFood,
-  SillyMood,
   Term,
 } from '../__isograph/types';
 import { log, logLifetime } from '../log';
@@ -297,15 +295,3 @@ export const predecessor = iso(`
     return [applyDirectly(loaded(wrapper)), cancel];
   }),
 );
-
-export const mood = iso(`
-  field SillyPet.mood to SillyMood<SillyFood> @description("How the pet feels.")
-`)(({ self }) => {
-  log('constructing', `SillyPet(${JSON.stringify(self.name)}).mood`);
-  return applyDirectly(
-    brand<SillyMood<SillyFood>>({
-      kind: 'SillyMood.Hungry',
-      value: brand<SillyFood>({ wants: 'a bone' }),
-    }),
-  );
-});

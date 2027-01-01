@@ -2,7 +2,7 @@
   "lsp": {
     "isograph": {
       "binary": {
-        "path": "../../target/debug/isograph-test-plugin",
+        "path": "../../target/debug/isograph",
         "arguments": ["lsp"]
       }
     },

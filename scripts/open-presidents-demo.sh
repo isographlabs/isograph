@@ -20,7 +20,7 @@ if [[ ! -x "$extension_dir/node_modules/.bin/esbuild" ]]; then
   exit 1
 fi
 
-(cd "$repo_root" && cargo build -p isograph_test_plugin_cli)
+(cd "$repo_root" && cargo build -p ts_graphql_react_isograph_cli)
 "$repo_root/scripts/restart-daemon-if-running.sh" "$demo_dir/isograph.config.json"
 
 npm --prefix "$extension_dir" run esbuild

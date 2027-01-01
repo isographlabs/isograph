@@ -5,7 +5,6 @@ import { useEffect } from 'react';
 import { useCell } from '@isograph/react';
 import { brand, createCell } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import { voice } from '../__isograph/plugins/test/voice';
 import type { TermId } from '../__isograph/types';
 import { noCache, type ResponseCache } from '../data-layer/fetchCache';
 import { log } from '../log';
@@ -54,7 +53,7 @@ function load(route: Route, cache: ResponseCache) {
         route.termId,
       );
     case 'MountRushmore':
-      return iso(`fn() => MountRushmorePage`)({ cache, voice });
+      return iso(`fn() => MountRushmorePage`)({ cache });
     case 'Favorites':
       return loadFavoritesPage(cache, favoriteIds());
     case 'Timeline':

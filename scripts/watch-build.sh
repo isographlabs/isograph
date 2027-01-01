@@ -25,8 +25,9 @@ compile_demo() {
 
 cd "$repo_root"
 if cargo build --color always; then
-  compile_demo presidents isograph-test-plugin
+  compile_demo presidents isograph
   compile_demo pets isograph
+  compile_demo silly-pets isograph-test-plugin
 else
   failed=1
 fi

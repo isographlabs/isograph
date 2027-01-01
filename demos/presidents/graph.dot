@@ -96,34 +96,19 @@ digraph {
   }
   subgraph "cluster Root.MountRushmorePage" {
     graph [label=<field <B>Root.MountRushmorePage</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
-    "Root.MountRushmorePage$0" [label=<<B>Root.silly</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$0$0" [label=<<B>String.uppercase</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1" [label=<<B>Root.sillyPet</B> to <B>SillyPet</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$0" [label=<<B>SillyPet.birthday</B> to <B>Option&lt;_&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$1" [label=<<B>SillyPet.bring</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$2" [label=<<B>SillyPet.greeting</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$3" [label=<<B>SillyPet.name</B> to <B>SillyName</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$4" [label=<<B>SillyPet.shout</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$5" [label=<<B>SillyPet.toys</B> to <B>SillyPair&lt;String&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$5$0" [label=<<B>SillyPair&lt;T&gt;.first</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$5$1" [label=<<B>SillyPair&lt;T&gt;.second</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$6" [label=<hunger> color="#c9b3ec" fillcolor="#f1eafc"]
-    "Root.MountRushmorePage$1$6$0" [label=<<B>SillyPet.mood</B> to <B>SillyMood&lt;SillyFood&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$6$0$0" [label=<<B>SillyFood.wants</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$2" [label=<<B>T.log</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$3" [label=<jefferson> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.MountRushmorePage$0" [label=<jefferson> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.MountRushmorePage$0$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$0$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.MountRushmorePage$1" [label=<lincoln> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.MountRushmorePage$1$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$1$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.MountRushmorePage$2" [label=<roosevelt> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.MountRushmorePage$2$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$2$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.MountRushmorePage$3" [label=<washington> color="#c9b3ec" fillcolor="#f1eafc"]
     "Root.MountRushmorePage$3$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.MountRushmorePage$3$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.MountRushmorePage$4" [label=<lincoln> color="#c9b3ec" fillcolor="#f1eafc"]
-    "Root.MountRushmorePage$4$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$4$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.MountRushmorePage$5" [label=<roosevelt> color="#c9b3ec" fillcolor="#f1eafc"]
-    "Root.MountRushmorePage$5$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$5$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.MountRushmorePage$6" [label=<washington> color="#c9b3ec" fillcolor="#f1eafc"]
-    "Root.MountRushmorePage$6$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$6$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    {rank=same; "Root.MountRushmorePage$0"; "Root.MountRushmorePage$1"; "Root.MountRushmorePage$2"; "Root.MountRushmorePage$3"; "Root.MountRushmorePage$4"; "Root.MountRushmorePage$5"; "Root.MountRushmorePage$6"}
+    {rank=same; "Root.MountRushmorePage$0"; "Root.MountRushmorePage$1"; "Root.MountRushmorePage$2"; "Root.MountRushmorePage$3"}
   }
   subgraph "cluster Root.Stepper" {
     graph [label=<field <B>Root.Stepper</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
@@ -261,25 +246,13 @@ digraph {
   "Root.LineagePage$0$1" -> "Root.LineagePage$0$1$0"
   "Root.LineagePage$0$1$0" -> "Root.LineagePage$0$1$0$0"
   "Root.MountRushmorePage$0" -> "Root.MountRushmorePage$0$0"
+  "Root.MountRushmorePage$0$0" -> "Root.MountRushmorePage$0$0$0"
   "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$0"
-  "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$1"
-  "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$2"
-  "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$3"
-  "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$4"
-  "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$5"
-  "Root.MountRushmorePage$1$5" -> "Root.MountRushmorePage$1$5$0"
-  "Root.MountRushmorePage$1$5" -> "Root.MountRushmorePage$1$5$1"
-  "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$6"
-  "Root.MountRushmorePage$1$6" -> "Root.MountRushmorePage$1$6$0"
-  "Root.MountRushmorePage$1$6$0" -> "Root.MountRushmorePage$1$6$0$0"
+  "Root.MountRushmorePage$1$0" -> "Root.MountRushmorePage$1$0$0"
+  "Root.MountRushmorePage$2" -> "Root.MountRushmorePage$2$0"
+  "Root.MountRushmorePage$2$0" -> "Root.MountRushmorePage$2$0$0"
   "Root.MountRushmorePage$3" -> "Root.MountRushmorePage$3$0"
   "Root.MountRushmorePage$3$0" -> "Root.MountRushmorePage$3$0$0"
-  "Root.MountRushmorePage$4" -> "Root.MountRushmorePage$4$0"
-  "Root.MountRushmorePage$4$0" -> "Root.MountRushmorePage$4$0$0"
-  "Root.MountRushmorePage$5" -> "Root.MountRushmorePage$5$0"
-  "Root.MountRushmorePage$5$0" -> "Root.MountRushmorePage$5$0$0"
-  "Root.MountRushmorePage$6" -> "Root.MountRushmorePage$6$0"
-  "Root.MountRushmorePage$6$0" -> "Root.MountRushmorePage$6$0$0"
   "Root.Stepper$0" -> "Root.Stepper$0$0"
   "Root.Stepper$0$0" -> "Root.Stepper$0$0$0"
   "Root.Stepper$1" -> "Root.Stepper$1$0"
@@ -353,10 +326,10 @@ digraph {
   "Root.LineagePage$0$0" -> "Term.Lineage$0" [lhead="cluster Term.Lineage" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.LineagePage$0$1$0$0" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.LineagePage$0$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$0$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$1$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$2$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.MountRushmorePage$3$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.MountRushmorePage$4$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.MountRushmorePage$5$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.MountRushmorePage$6$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.TimelinePage$0$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.TimelinePage$1$0$1$1$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Card$1$0$0" -> "President.Portrait$0" [lhead="cluster President.Portrait" color="#4f6fc4" penwidth=1.8 minlen=3]

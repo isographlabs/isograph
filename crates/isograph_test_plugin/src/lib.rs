@@ -280,19 +280,19 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             };
             Addition { plan, index, step }
         };
-        let fetch = SelectableKey::bare("PresidentRef".intern().to(), "fetch".intern().to());
+        let silly_pet = SelectableKey::bare("Root".intern().to(), "sillyPet".intern().to());
         let plans = reached_plans(db, client, root.clone()).clone_err()?;
-        let mut fetched = BTreeSet::new();
+        let mut pets = BTreeSet::new();
         for plan in plans {
             for (step, nested) in plan.steps(db, client)? {
-                if matches!(step, PlanStep::Field(step) if step.field == fetch) {
-                    fetched.extend(nested);
+                if matches!(step, PlanStep::Field(step) if step.field == silly_pet) {
+                    pets.extend(nested);
                 }
             }
         }
-        let fetched = fetched.into_iter().map(|plan| (plan, "PresidentRef.fetch"));
+        let pets = pets.into_iter().map(|plan| (plan, "Root.sillyPet"));
         let steps = std::iter::once((PlanIndex(0), "fn"))
-            .chain(fetched)
+            .chain(pets)
             .flat_map(|(plan, name)| {
                 let end = StepIndex(plans[plan.0].nested.len());
                 [

@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": ["vite/client"],
+    "noEmit": true,
+    "paths": {
+      "@isograph/disposable-types": [
+        "../../libs/isograph-disposable-types/src/index.ts"
+      ],
+      "@isograph/runtime": ["../../libs/isograph-runtime/src/index.ts"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

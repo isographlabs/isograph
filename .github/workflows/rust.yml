@@ -131,8 +131,9 @@ jobs:
             "$isograph" compile --config "$config"
             git diff --no-index -- "$artifacts" "$project/$artifacts"
           )
-          check_artifacts demos/presidents target/debug/isograph-test-plugin
+          check_artifacts demos/presidents target/debug/isograph
           check_artifacts demos/pets target/debug/isograph
+          check_artifacts demos/silly-pets target/debug/isograph-test-plugin
       - name: Check the graphs of the Presidents demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: ./scripts/regenerate-demo-graphs.sh && ./scripts/check-git-status.sh

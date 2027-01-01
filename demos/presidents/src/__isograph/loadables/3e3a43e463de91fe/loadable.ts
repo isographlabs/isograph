@@ -34,27 +34,11 @@ import {
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../../data-layer/fields.ts';
 import type { Root__TimelinePage__output_type } from '../../entities/Root/fields/TimelinePage/output_type';
-import { log } from '../../plugins/test/functions/log_6a13bf395934c728';
 import type { ResponseCache } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'fn',
-          },
-        },
-      ],
-      data: null,
-    },
     {
       kind: 'Loadable',
       plan: getRecordPlan1,
@@ -157,35 +141,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'loadMoreTerms' as SelectionName,
-          valueIndex: 1 as ValueIndex,
+          valueIndex: 0 as ValueIndex,
         },
         {
           alias: 'presidentsConnection' as SelectionName,
-          valueIndex: 2 as ValueIndex,
+          valueIndex: 1 as ValueIndex,
         },
       ],
-    },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of fn',
-          },
-        },
-      ],
-      data: null,
     },
   ],
   selectionSets: [
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 3 as ValueIndex,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],
@@ -193,21 +162,6 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
 let recordPlan1: NestedPlan | null = null;
 const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'fn',
-          },
-        },
-      ],
-      data: null,
-    },
     {
       kind: 'ConstructDisposableField',
       field: constructOnCellValueDisposable(
@@ -248,24 +202,9 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       data: [
         {
           alias: 'presidentsConnection' as SelectionName,
-          valueIndex: 1 as ValueIndex,
+          valueIndex: 0 as ValueIndex,
         },
       ],
-    },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of fn',
-          },
-        },
-      ],
-      data: null,
     },
   ],
   selectionSets: [
@@ -300,7 +239,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       readFields([
         {
           alias: 'value' as SelectionName,
-          valueIndex: 2 as ValueIndex,
+          valueIndex: 1 as ValueIndex,
         },
       ]),
     ),
@@ -429,7 +368,7 @@ const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan8,
+      nested: getRecordPlan7,
     },
   ],
   selectionSets: [
@@ -454,7 +393,7 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan9,
+      nested: getRecordPlan8,
     },
     {
       kind: 'ConstructField',
@@ -462,7 +401,7 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan10,
+      nested: getRecordPlan9,
     },
   ],
   selectionSets: [
@@ -483,44 +422,11 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: selectListMember('edges'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan11,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectMember('pageInfo'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan10,
-    },
-  ],
-  selectionSets: [
-    readFields([
-      {
-        alias: 'edges' as SelectionName,
-        valueIndex: 0 as ValueIndex,
-      },
-      {
-        alias: 'pageInfo' as SelectionName,
-        valueIndex: 1 as ValueIndex,
-      },
-    ]),
-  ],
-});
-let recordPlan9: NestedPlan | null = null;
-const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
       field: selectMember('node'),
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan12,
+      nested: getRecordPlan10,
     },
   ],
   selectionSets: [
@@ -532,8 +438,8 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
     ]),
   ],
 });
-let recordPlan10: NestedPlan | null = null;
-const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
+let recordPlan9: NestedPlan | null = null;
+const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -565,599 +471,293 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
     ]),
   ],
 });
+let recordPlan10: NestedPlan | null = null;
+const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('id'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: every_type__luckyNumber__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('president'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan11,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('end'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('start'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: Term__yearsInOffice__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'end' as SelectionName,
+          valueIndex: 4 as ValueIndex,
+        },
+        {
+          alias: 'start' as SelectionName,
+          valueIndex: 5 as ValueIndex,
+        },
+      ],
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+          'Async.Ready',
+          'Result.Ok',
+        ],
+        selections: [
+          {
+            alias: 'id' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'luckyNumber' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'president' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'fetch' as SelectionName,
+                  layers: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 0,
+                    payload: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 1,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 2,
+                        payload: null,
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          {
+            alias: 'yearsInOffice' as SelectionName,
+            layers: null,
+          },
+        ],
+      }, Term__Card__resolver),
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'id' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+        {
+          alias: 'luckyNumber' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'president' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'yearsInOffice' as SelectionName,
+          valueIndex: 6 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'president' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: removeLayers({
+        typesInFront: [],
+        selections: [
+          {
+            alias: 'Card' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'facts' as SelectionName,
+            layers: {
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                  'Async.Ready',
+                  'Result.Ok',
+                ],
+                selections: [
+                  {
+                    alias: 'president' as SelectionName,
+                    layers: {
+                      kind: 'Object',
+                      selections: [
+                        {
+                          alias: 'fetch' as SelectionName,
+                          layers: {
+                            kind: 'Removed',
+                            block: 0,
+                            index: 0,
+                            payload: {
+                              kind: 'Removed',
+                              block: 0,
+                              index: 1,
+                              payload: {
+                                kind: 'Removed',
+                                block: 0,
+                                index: 2,
+                                payload: {
+                                  kind: 'Object',
+                                  selections: [
+                                    {
+                                      alias: 'facts' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        block: 0,
+                                        index: 0,
+                                        payload: {
+                                          kind: 'Removed',
+                                          block: 0,
+                                          index: 1,
+                                          payload: {
+                                            kind: 'Removed',
+                                            block: 0,
+                                            index: 2,
+                                            payload: null,
+                                          },
+                                        },
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      }, Term__TimelineRow__resolver),
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'Card' as SelectionName,
+          valueIndex: 7 as ValueIndex,
+        },
+        {
+          alias: 'facts' as SelectionName,
+          valueIndex: 8 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'TimelineRow' as SelectionName,
+        valueIndex: 9 as ValueIndex,
+      },
+      {
+        alias: 'id' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
 let recordPlan11: NestedPlan | null = null;
 const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: selectMember('node'),
+      field: selectVariant('PresidentRef.Id'),
       selfKey: null,
       args: [],
       data: null,
+      nested: getRecordPlan12,
+    },
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue(PresidentRef__fetch__resolver),
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'Id' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
       nested: getRecordPlan13,
     },
   ],
   selectionSets: [
     readFields([
       {
-        alias: 'node' as SelectionName,
-        valueIndex: 0 as ValueIndex,
+        alias: 'fetch' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+    readFields([
+      {
+        alias: 'fetch' as SelectionName,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],
 });
 let recordPlan12: NestedPlan | null = null;
 const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
-      field: selectMember('id'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: every_type__luckyNumber__resolver,
-      selfKey: null,
-      args: [],
-      data: null,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectMember('president'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan14,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectMember('end'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectMember('start'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructField',
-      field: Term__yearsInOffice__resolver,
-      selfKey: 'id',
-      args: [],
-      data: [
-        {
-          alias: 'end' as SelectionName,
-          valueIndex: 4 as ValueIndex,
-        },
-        {
-          alias: 'start' as SelectionName,
-          valueIndex: 5 as ValueIndex,
-        },
-      ],
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: removeLayers({
-        typesInFront: [
-          'Cell',
-          'Async.Ready',
-          'Result.Ok',
-        ],
-        selections: [
-          {
-            alias: 'id' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'luckyNumber' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'president' as SelectionName,
-            layers: {
-              kind: 'Object',
-              selections: [
-                {
-                  alias: 'fetch' as SelectionName,
-                  layers: {
-                    kind: 'Removed',
-                    block: 0,
-                    index: 0,
-                    payload: {
-                      kind: 'Removed',
-                      block: 0,
-                      index: 1,
-                      payload: {
-                        kind: 'Removed',
-                        block: 0,
-                        index: 2,
-                        payload: null,
-                      },
-                    },
-                  },
-                },
-              ],
-            },
-          },
-          {
-            alias: 'yearsInOffice' as SelectionName,
-            layers: null,
-          },
-        ],
-      }, Term__Card__resolver),
-      selfKey: 'id',
-      args: [],
-      data: [
-        {
-          alias: 'id' as SelectionName,
-          valueIndex: 0 as ValueIndex,
-        },
-        {
-          alias: 'luckyNumber' as SelectionName,
-          valueIndex: 1 as ValueIndex,
-        },
-        {
-          alias: 'president' as SelectionName,
-          valueIndex: 2 as ValueIndex,
-        },
-        {
-          alias: 'yearsInOffice' as SelectionName,
-          valueIndex: 6 as ValueIndex,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: returnData,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'president' as SelectionName,
-          valueIndex: 3 as ValueIndex,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: removeLayers({
-        typesInFront: [],
-        selections: [
-          {
-            alias: 'Card' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'facts' as SelectionName,
-            layers: {
-              kind: 'Block',
-              block: {
-                typesInFront: [
-                  'Cell',
-                  'Async.Ready',
-                  'Result.Ok',
-                ],
-                selections: [
-                  {
-                    alias: 'president' as SelectionName,
-                    layers: {
-                      kind: 'Object',
-                      selections: [
-                        {
-                          alias: 'fetch' as SelectionName,
-                          layers: {
-                            kind: 'Removed',
-                            block: 0,
-                            index: 0,
-                            payload: {
-                              kind: 'Removed',
-                              block: 0,
-                              index: 1,
-                              payload: {
-                                kind: 'Removed',
-                                block: 0,
-                                index: 2,
-                                payload: {
-                                  kind: 'Object',
-                                  selections: [
-                                    {
-                                      alias: 'facts' as SelectionName,
-                                      layers: {
-                                        kind: 'Removed',
-                                        block: 0,
-                                        index: 0,
-                                        payload: {
-                                          kind: 'Removed',
-                                          block: 0,
-                                          index: 1,
-                                          payload: {
-                                            kind: 'Removed',
-                                            block: 0,
-                                            index: 2,
-                                            payload: null,
-                                          },
-                                        },
-                                      },
-                                    },
-                                  ],
-                                },
-                              },
-                            },
-                          },
-                        },
-                      ],
-                    },
-                  },
-                ],
-              },
-            },
-          },
-        ],
-      }, Term__TimelineRow__resolver),
-      selfKey: 'id',
-      args: [],
-      data: [
-        {
-          alias: 'Card' as SelectionName,
-          valueIndex: 7 as ValueIndex,
-        },
-        {
-          alias: 'facts' as SelectionName,
-          valueIndex: 8 as ValueIndex,
-        },
-      ],
-    },
-  ],
-  selectionSets: [
-    readFields([
-      {
-        alias: 'TimelineRow' as SelectionName,
-        valueIndex: 9 as ValueIndex,
-      },
-      {
-        alias: 'id' as SelectionName,
-        valueIndex: 0 as ValueIndex,
-      },
-    ]),
-  ],
-});
-let recordPlan13: NestedPlan | null = null;
-const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
-      field: selectMember('id'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: every_type__luckyNumber__resolver,
-      selfKey: null,
-      args: [],
-      data: null,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectMember('president'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan15,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectMember('end'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectMember('start'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructField',
-      field: Term__yearsInOffice__resolver,
-      selfKey: 'id',
-      args: [],
-      data: [
-        {
-          alias: 'end' as SelectionName,
-          valueIndex: 4 as ValueIndex,
-        },
-        {
-          alias: 'start' as SelectionName,
-          valueIndex: 5 as ValueIndex,
-        },
-      ],
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: removeLayers({
-        typesInFront: [
-          'Cell',
-          'Async.Ready',
-          'Result.Ok',
-        ],
-        selections: [
-          {
-            alias: 'id' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'luckyNumber' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'president' as SelectionName,
-            layers: {
-              kind: 'Object',
-              selections: [
-                {
-                  alias: 'fetch' as SelectionName,
-                  layers: {
-                    kind: 'Removed',
-                    block: 0,
-                    index: 0,
-                    payload: {
-                      kind: 'Removed',
-                      block: 0,
-                      index: 1,
-                      payload: {
-                        kind: 'Removed',
-                        block: 0,
-                        index: 2,
-                        payload: null,
-                      },
-                    },
-                  },
-                },
-              ],
-            },
-          },
-          {
-            alias: 'yearsInOffice' as SelectionName,
-            layers: null,
-          },
-        ],
-      }, Term__Card__resolver),
-      selfKey: 'id',
-      args: [],
-      data: [
-        {
-          alias: 'id' as SelectionName,
-          valueIndex: 0 as ValueIndex,
-        },
-        {
-          alias: 'luckyNumber' as SelectionName,
-          valueIndex: 1 as ValueIndex,
-        },
-        {
-          alias: 'president' as SelectionName,
-          valueIndex: 2 as ValueIndex,
-        },
-        {
-          alias: 'yearsInOffice' as SelectionName,
-          valueIndex: 6 as ValueIndex,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: returnData,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'president' as SelectionName,
-          valueIndex: 3 as ValueIndex,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: removeLayers({
-        typesInFront: [],
-        selections: [
-          {
-            alias: 'Card' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'facts' as SelectionName,
-            layers: {
-              kind: 'Block',
-              block: {
-                typesInFront: [
-                  'Cell',
-                  'Async.Ready',
-                  'Result.Ok',
-                ],
-                selections: [
-                  {
-                    alias: 'president' as SelectionName,
-                    layers: {
-                      kind: 'Object',
-                      selections: [
-                        {
-                          alias: 'fetch' as SelectionName,
-                          layers: {
-                            kind: 'Removed',
-                            block: 0,
-                            index: 0,
-                            payload: {
-                              kind: 'Removed',
-                              block: 0,
-                              index: 1,
-                              payload: {
-                                kind: 'Removed',
-                                block: 0,
-                                index: 2,
-                                payload: {
-                                  kind: 'Object',
-                                  selections: [
-                                    {
-                                      alias: 'facts' as SelectionName,
-                                      layers: {
-                                        kind: 'Removed',
-                                        block: 0,
-                                        index: 0,
-                                        payload: {
-                                          kind: 'Removed',
-                                          block: 0,
-                                          index: 1,
-                                          payload: {
-                                            kind: 'Removed',
-                                            block: 0,
-                                            index: 2,
-                                            payload: null,
-                                          },
-                                        },
-                                      },
-                                    },
-                                  ],
-                                },
-                              },
-                            },
-                          },
-                        },
-                      ],
-                    },
-                  },
-                ],
-              },
-            },
-          },
-        ],
-      }, Term__TimelineRow__resolver),
-      selfKey: 'id',
-      args: [],
-      data: [
-        {
-          alias: 'Card' as SelectionName,
-          valueIndex: 7 as ValueIndex,
-        },
-        {
-          alias: 'facts' as SelectionName,
-          valueIndex: 8 as ValueIndex,
-        },
-      ],
-    },
-  ],
-  selectionSets: [
-    readFields([
-      {
-        alias: 'TimelineRow' as SelectionName,
-        valueIndex: 9 as ValueIndex,
-      },
-      {
-        alias: 'id' as SelectionName,
-        valueIndex: 0 as ValueIndex,
-      },
-    ]),
-  ],
-});
-let recordPlan14: NestedPlan | null = null;
-const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
-      field: selectVariant('PresidentRef.Id'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan16,
-    },
-    {
-      kind: 'ConstructField',
-      field: constructOnCellValue(PresidentRef__fetch__resolver),
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'Id' as SelectionName,
-          valueIndex: 0 as ValueIndex,
-        },
-      ],
-      nested: getRecordPlan17,
-    },
-  ],
-  selectionSets: [
-    readFields([
-      {
-        alias: 'fetch' as SelectionName,
-        valueIndex: 1 as ValueIndex,
-      },
-    ]),
-    readFields([
-      {
-        alias: 'fetch' as SelectionName,
-        valueIndex: 2 as ValueIndex,
-      },
-    ]),
-  ],
-});
-let recordPlan15: NestedPlan | null = null;
-const getRecordPlan15 = (): NestedPlan => (recordPlan15 ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
-      field: selectVariant('PresidentRef.Id'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan16,
-    },
-    {
-      kind: 'ConstructField',
-      field: constructOnCellValue(PresidentRef__fetch__resolver),
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'Id' as SelectionName,
-          valueIndex: 0 as ValueIndex,
-        },
-      ],
-      nested: getRecordPlan18,
-    },
-  ],
-  selectionSets: [
-    readFields([
-      {
-        alias: 'fetch' as SelectionName,
-        valueIndex: 1 as ValueIndex,
-      },
-    ]),
-    readFields([
-      {
-        alias: 'fetch' as SelectionName,
-        valueIndex: 2 as ValueIndex,
-      },
-    ]),
-  ],
-});
-let recordPlan16: NestedPlan | null = null;
-const getRecordPlan16 = (): NestedPlan => (recordPlan16 ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
@@ -1185,24 +785,9 @@ const getRecordPlan16 = (): NestedPlan => (recordPlan16 ??= {
     ]),
   ],
 });
-let recordPlan17: NestedPlan | null = null;
-const getRecordPlan17 = (): NestedPlan => (recordPlan17 ??= {
+let recordPlan13: NestedPlan | null = null;
+const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
   steps: [
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
     {
       kind: 'ConstructField',
       field: selectVariant('Async.Pending'),
@@ -1217,122 +802,34 @@ const getRecordPlan17 = (): NestedPlan => (recordPlan17 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan19,
-    },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
+      nested: getRecordPlan14,
     },
   ],
   selectionSets: [
     readMatch([
       {
         kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
         valueIndex: 1 as ValueIndex,
+      },
+    ]),
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
       },
       {
         kind: 'Async.Ready',
         valueIndex: 2 as ValueIndex,
       },
     ]),
-    readMatch([
-      {
-        kind: 'Async.Pending',
-        valueIndex: 1 as ValueIndex,
-      },
-      {
-        kind: 'Async.Ready',
-        valueIndex: 3 as ValueIndex,
-      },
-    ]),
   ],
 });
-let recordPlan18: NestedPlan | null = null;
-const getRecordPlan18 = (): NestedPlan => (recordPlan18 ??= {
-  steps: [
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectVariant('Async.Pending'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectVariant('Async.Ready'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: getRecordPlan19,
-    },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
-  ],
-  selectionSets: [
-    readMatch([
-      {
-        kind: 'Async.Pending',
-        valueIndex: 1 as ValueIndex,
-      },
-      {
-        kind: 'Async.Ready',
-        valueIndex: 2 as ValueIndex,
-      },
-    ]),
-    readMatch([
-      {
-        kind: 'Async.Pending',
-        valueIndex: 1 as ValueIndex,
-      },
-      {
-        kind: 'Async.Ready',
-        valueIndex: 3 as ValueIndex,
-      },
-    ]),
-  ],
-});
-let recordPlan19: NestedPlan | null = null;
-const getRecordPlan19 = (): NestedPlan => (recordPlan19 ??= {
+let recordPlan14: NestedPlan | null = null;
+const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1348,7 +845,7 @@ const getRecordPlan19 = (): NestedPlan => (recordPlan19 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan20,
+      nested: getRecordPlan15,
     },
   ],
   selectionSets: [
@@ -1374,8 +871,8 @@ const getRecordPlan19 = (): NestedPlan => (recordPlan19 ??= {
     ]),
   ],
 });
-let recordPlan20: NestedPlan | null = null;
-const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
+let recordPlan15: NestedPlan | null = null;
+const getRecordPlan15 = (): NestedPlan => (recordPlan15 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1466,7 +963,7 @@ const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
         },
       ],
       data: null,
-      nested: getRecordPlan21,
+      nested: getRecordPlan16,
     },
   ],
   selectionSets: [
@@ -1492,8 +989,8 @@ const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
     ]),
   ],
 });
-let recordPlan21: NestedPlan | null = null;
-const getRecordPlan21 = (): NestedPlan => (recordPlan21 ??= {
+let recordPlan16: NestedPlan | null = null;
+const getRecordPlan16 = (): NestedPlan => (recordPlan16 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1509,7 +1006,7 @@ const getRecordPlan21 = (): NestedPlan => (recordPlan21 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan22,
+      nested: getRecordPlan17,
     },
   ],
   selectionSets: [
@@ -1525,8 +1022,8 @@ const getRecordPlan21 = (): NestedPlan => (recordPlan21 ??= {
     ]),
   ],
 });
-let recordPlan22: NestedPlan | null = null;
-const getRecordPlan22 = (): NestedPlan => (recordPlan22 ??= {
+let recordPlan17: NestedPlan | null = null;
+const getRecordPlan17 = (): NestedPlan => (recordPlan17 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -1542,7 +1039,7 @@ const getRecordPlan22 = (): NestedPlan => (recordPlan22 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan23,
+      nested: getRecordPlan18,
     },
   ],
   selectionSets: [
@@ -1558,8 +1055,8 @@ const getRecordPlan22 = (): NestedPlan => (recordPlan22 ??= {
     ]),
   ],
 });
-let recordPlan23: NestedPlan | null = null;
-const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
+let recordPlan18: NestedPlan | null = null;
+const getRecordPlan18 = (): NestedPlan => (recordPlan18 ??= {
   steps: [
     {
       kind: 'ConstructField',

@@ -33,27 +33,11 @@ import {
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../../data-layer/fields.ts';
 import type { Root__LineagePage__output_type } from '../../entities/Root/fields/LineagePage/output_type';
-import { log } from '../../plugins/test/functions/log_6a13bf395934c728';
 import type { ResponseCache, TermId } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'fn',
-          },
-        },
-      ],
-      data: null,
-    },
     {
       kind: 'ConstructDisposableField',
       field: constructOnCellValueDisposable(Root__term__resolver),
@@ -161,31 +145,16 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'term' as SelectionName,
-          valueIndex: 1 as ValueIndex,
+          valueIndex: 0 as ValueIndex,
         },
       ],
-    },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of fn',
-          },
-        },
-      ],
-      data: null,
     },
   ],
   selectionSets: [
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 2 as ValueIndex,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],
@@ -631,21 +600,6 @@ let recordPlan8: NestedPlan | null = null;
 const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
   steps: [
     {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
-    {
       kind: 'ConstructField',
       field: selectVariant('Async.Pending'),
       selfKey: null,
@@ -661,41 +615,26 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
       data: null,
       nested: getRecordPlan10,
     },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
   ],
   selectionSets: [
     readMatch([
       {
         kind: 'Async.Pending',
-        valueIndex: 1 as ValueIndex,
+        valueIndex: 0 as ValueIndex,
       },
       {
         kind: 'Async.Ready',
-        valueIndex: 2 as ValueIndex,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
     readMatch([
       {
         kind: 'Async.Pending',
-        valueIndex: 1 as ValueIndex,
+        valueIndex: 0 as ValueIndex,
       },
       {
         kind: 'Async.Ready',
-        valueIndex: 3 as ValueIndex,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],
@@ -1193,21 +1132,6 @@ let recordPlan15: NestedPlan | null = null;
 const getRecordPlan15 = (): NestedPlan => (recordPlan15 ??= {
   steps: [
     {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
-    {
       kind: 'ConstructField',
       field: selectVariant('Async.Pending'),
       selfKey: null,
@@ -1223,31 +1147,16 @@ const getRecordPlan15 = (): NestedPlan => (recordPlan15 ??= {
       data: null,
       nested: getRecordPlan16,
     },
-    {
-      kind: 'ConstructDisposableOpaqueField',
-      field: log,
-      selfKey: null,
-      args: [
-        {
-          name: 'text' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'the last step of PresidentRef.fetch',
-          },
-        },
-      ],
-      data: null,
-    },
   ],
   selectionSets: [
     readMatch([
       {
         kind: 'Async.Pending',
-        valueIndex: 1 as ValueIndex,
+        valueIndex: 0 as ValueIndex,
       },
       {
         kind: 'Async.Ready',
-        valueIndex: 2 as ValueIndex,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

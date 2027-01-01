@@ -108,6 +108,9 @@ jobs:
       - name: Test the pets demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter pets-demo test
+      - name: Typecheck the silly pets demo
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter silly-pets-demo typecheck
       - name: Test
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/babel-plugin test
