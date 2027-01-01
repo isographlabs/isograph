@@ -505,7 +505,7 @@ This is `PetDetails` of the section "Entries" on the record of Makayla.
 
 ## Hover
 
-[pr-hover-explains-unwraps-and-entries.md](./pr-hover-explains-unwraps-and-entries.md) has the hover on an unwrap, on the name that it introduces and on an entry, and [pr-hover-shows-type-without-and-with.md](./pr-hover-shows-type-without-and-with.md) adds the type without and with the item under the cursor.
+[pr-hover-explains-unwraps-and-entries.md](../../past/async-enum/pr-hover-explains-unwraps-and-entries.md) has the hover on an unwrap, on the name that it introduces and on an entry, and [pr-hover-shows-type-without-and-with.md](../../past/async-enum/pr-hover-shows-type-without-and-with.md) adds the type without and with the item under the cursor.
 
 ## Quick fixes
 
