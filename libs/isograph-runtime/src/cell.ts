@@ -1,7 +1,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 
 export type ReadonlyCell<T> = {
-  /** `onChange` receives each later value. */
+  /** `onChange` receives the value of the cell after each `set`. */
   readonly subscribe: (onChange: (value: T) => void) => ItemCleanupPair<T>;
   /** The caller does not learn that the value changed later. */
   readonly getUnsafe: () => T;
@@ -20,7 +20,7 @@ export function createCell<T>(initial: T): Cell<T> {
       current = next;
       for (const onChange of [...listeners]) {
         if (listeners.has(onChange)) {
-          onChange(next);
+          onChange(current);
         }
       }
     },
