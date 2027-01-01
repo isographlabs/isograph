@@ -70,17 +70,21 @@ pub(crate) fn introducing_type(
         .find(|type_| type_.introduced.map(|introduced| introduced.item) == name.wrap_some())
 }
 
-pub fn introduced_name_location(path: &LayerNameWrapperPath<'_>) -> Option<LiteralSpan> {
-    let location = match path.parent.reference() {
-        LayerNameWrapperParent::IntroducedNameSlot(slot) => slot.inner.item.location,
+pub fn introducing_type_and_name_location(
+    path: &LayerNameWrapperPath<'_>,
+) -> Option<(EntityName, LiteralSpan)> {
+    let (type_name, location) = match path.parent.reference() {
+        LayerNameWrapperParent::IntroducedNameSlot(slot) => {
+            let type_in_front = slot.parent.parent.inner;
+            (type_in_front.name.item.0, slot.inner.item.location)
+        }
         LayerNameWrapperParent::Selection(selection) => {
             let enclosing = enclosing_types_of_item(selection.parent.reference());
-            introducing_type(enclosing.as_slice(), path.inner.0)?
-                .introduced?
-                .location
+            let type_ = introducing_type(enclosing.as_slice(), path.inner.0)?;
+            (type_.type_name, type_.introduced?.location)
         }
     };
-    LiteralSpan(location).wrap_some()
+    (type_name, LiteralSpan(location)).wrap_some()
 }
 
 /// The nearest field is first.

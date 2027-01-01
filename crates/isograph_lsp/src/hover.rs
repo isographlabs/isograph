@@ -12,13 +12,13 @@ use isograph_compiler::{
     WrittenFieldName, anonymous_field, document_language, entity_description,
     entity_for_match_arms_path, entity_for_selection_set_path, entity_keyword, field_description,
     field_header, field_of_target_type, field_parameter_signature, field_parameter_signatures,
-    field_parent, field_type, field_type_parameters, globals_of_steps, item_context, key_signature,
-    key_signature_of_declaration, keyword_of_declaration, literal_context, loadable_has_errors,
-    loadable_literals, loadable_text, parameter_for_argument, parameter_signature,
-    parameter_signatures, parent_type_parameters, reachable_globals, selectable_kind,
-    selection_hover, source_file_paths, target_detail_of_declaration, type_of_variant_value,
-    variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
-    written_field_name, written_name,
+    field_parent, field_type, field_type_parameters, globals_of_steps,
+    introducing_type_and_name_location, item_context, key_signature, key_signature_of_declaration,
+    keyword_of_declaration, literal_context, loadable_has_errors, loadable_literals, loadable_text,
+    parameter_for_argument, parameter_signature, parameter_signatures, parent_type_parameters,
+    reachable_globals, selectable_kind, selection_hover, source_file_paths,
+    target_detail_of_declaration, type_of_variant_value, variable_for_path, variant_signature,
+    variant_signature_of_declaration, written_description, written_field_name, written_name,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -180,6 +180,12 @@ fn hover_markdown<TProfile: CompilationProfile>(
         IsographResolutionNode::TypeParameterNameWrapper(name) => {
             type_parameter_hover_markdown(name.inner.0).wrap_some()
         }
+        IsographResolutionNode::LayerNameWrapper(name) => {
+            let (type_name, _) = introducing_type_and_name_location(name)?;
+            let description =
+                description_paragraph(entity_description(db, client, type_name).dereference());
+            format!("`{type_name}(*{})`{description}", name.inner.0).wrap_some()
+        }
         IsographResolutionNode::StringLiteralValueWrapper(value) => {
             value_hover_markdown(db, client, format!("`{STRING}`"), value.parent.reference())
                 .wrap_some()
@@ -242,7 +248,6 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::Starred(_)
         | IsographResolutionNode::IntroducedNames(_)
         | IsographResolutionNode::IntroducedNameSlot(_)
-        | IsographResolutionNode::LayerNameWrapper(_)
         | IsographResolutionNode::Stays(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
         | IsographResolutionNode::IsographFieldDirective(_)

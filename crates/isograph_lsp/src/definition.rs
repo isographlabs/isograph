@@ -1,7 +1,7 @@
 use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
-    SourceDirective, entity_definition_locations, introduced_name_location,
+    SourceDirective, entity_definition_locations, introducing_type_and_name_location,
     selectable_definition_locations, selectable_for_selectable_name_path, type_parameter_for_path,
     variable_for_path, variant_definitions, written_source,
 };
@@ -93,7 +93,7 @@ fn definitions_of_name<TProfile: CompilationProfile>(
         Node::VariableNameWrapper(name) => {
             in_literal(LiteralSpan(variable_for_path(name)?.name.location))
         }
-        Node::LayerNameWrapper(name) => in_literal(introduced_name_location(name)?),
+        Node::LayerNameWrapper(name) => in_literal(introducing_type_and_name_location(name)?.1),
         Node::SelectableNameWrapper(name) => {
             match selectable_for_selectable_name_path(db, client, name) {
                 Ok(field) => of_field(field).wrap_some(),
