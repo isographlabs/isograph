@@ -10,7 +10,7 @@ import { AgePage as Root__AgePage__resolver } from '../../../src/page.ts';
 import type { Root__AgePage__output_type } from '../../entities/Root/fields/AgePage/output_type';
 import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/Pet$fields';
 import { Root$pets as Root__pets__resolver } from '../../plugins/graphql/Root$fields';
-import { request } from '../../plugins/graphql/requests/Query_2e444573cd9f3589';
+import { request } from '../../plugins/graphql/requests/Query_95fe8eebbfe94753';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

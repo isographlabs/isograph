@@ -14,8 +14,8 @@ import {
   Root$root as Root__root__resolver,
 } from '../../plugins/graphql/Root$fields';
 import { query_root$pet as query_root__pet__resolver } from '../../plugins/graphql/query_root$fields';
-import { request as $request } from '../../plugins/graphql/requests/Pet_6794167e2261e82d';
-import { request } from '../../plugins/graphql/requests/query_root_8ed1c37d7c9ea7f6';
+import { request as $request } from '../../plugins/graphql/requests/Pet_c2ec03479d0791e1';
+import { request } from '../../plugins/graphql/requests/query_root_f2e1d9b9462f654d';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

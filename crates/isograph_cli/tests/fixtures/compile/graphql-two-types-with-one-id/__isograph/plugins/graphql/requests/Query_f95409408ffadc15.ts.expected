@@ -1,0 +1,13 @@
+import { sendRequest } from '../fetch';
+import type { FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query { clinic { id name } pet { id name } }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'clinic' as FieldName, arguments: [], listDepth: 0, concreteType: 'Clinic' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'pet' as FieldName, arguments: [], listDepth: 0, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+], conversions: [] }, 'Query' as TypeName, null);

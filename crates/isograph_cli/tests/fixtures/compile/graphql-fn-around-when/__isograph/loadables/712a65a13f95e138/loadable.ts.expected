@@ -10,7 +10,8 @@ import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/Pet$fields';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/Root$fields';
-import { request } from '../../plugins/graphql/requests/Query_e772101fa87d4f52';
+import { request as $request } from '../../plugins/graphql/requests/Pet_9055f11bd948d5cc';
+import { request } from '../../plugins/graphql/requests/Query_38f326f520eef68b';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -126,6 +127,35 @@ let recordPlan2: NestedPlan | null = null;
 const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
   steps: [
     {
+      kind: 'ConstructDisposableOpaqueField',
+      field: $request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
       kind: 'ConstructField',
       field: selectVariant('Option.Some'),
       selfKey: null,
@@ -138,7 +168,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 0 as ValueIndex,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

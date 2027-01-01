@@ -23,7 +23,7 @@ function createGlobals() {
   return { graphqlStore: createGraphQLStore(), graphqlFetch };
 }
 
-test('the home page shows the pets of the viewer', async ({
+test('the home page shows the pets of the viewer and the favorite pet', async ({
   onTestFinished,
 }) => {
   const [HomePage, dispose] = iso(`fn() => HomePage`)(createGlobals());
@@ -35,10 +35,11 @@ test('the home page shows the pets of the viewer', async ({
   expect(html.match(/<strong>\w+/g)).toEqual([
     '<strong>Makayla',
     '<strong>Mimi',
+    '<strong>Tiberius',
   ]);
 });
 
-test('a second call of the same fn has its values at once and sends its request again', async ({
+test('a second call of the same fn has its values at once and sends its requests again', async ({
   onTestFinished,
 }) => {
   const globals = createGlobals();
@@ -49,7 +50,7 @@ test('a second call of the same fn has its values at once and sends its request 
   };
   const html = await vi.waitFor(load());
   expect(load()()).toBe(html);
-  expect(globals.graphqlFetch).toHaveBeenCalledTimes(2);
+  expect(globals.graphqlFetch).toHaveBeenCalledTimes(4);
 });
 
 test('a call of loadDetails requests the details of the pet', async ({

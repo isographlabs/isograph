@@ -1,0 +1,171 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: ID!, $v1: ID!) {
+  pet____id___v_v0: pet(id: $v0) {
+    id
+  }
+  pet____id___v_v1: pet(id: $v1) {
+    id
+  }
+}
+Variables: { v0: '9', v1: '1' }
+Response: { data: { pet____id___v_v0: null, pet____id___v_v1: { id: '1' } } }
+
+Request 2:
+{
+  count
+}
+Variables: {}
+Response: { data: { count: 2 } }
+
+Request 3:
+{
+  count
+}
+Variables: {}
+Response: { data: { count: 2 } }
+
+Request 4:
+query ($v0: ID!) {
+  pet____id___v_v0: pet(id: $v0) {
+    age
+    id
+  }
+}
+Variables: { v0: '2' }
+Response: { data: { pet____id___v_v0: { age: 7, id: '2' } } }
+
+Request 5:
+query ($id: ID!) {
+  count
+  node____id___v_id: node(id: $id) {
+    ... on Pet {
+      age
+      id
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { count: 2, node____id___v_id: { age: 11, id: '1' } } }
+
+Request 6:
+query ($id: ID!) {
+  count
+  node____id___v_id: node(id: $id) {
+    ... on Pet {
+      age
+      id
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { count: 2, node____id___v_id: { age: 11, id: '1' } } }
+
+Request 7:
+query ($id: ID!, $v0: ID!, $v1: Int!, $v2: Int!) {
+  node____id___v_id: node(id: $id) {
+    ... on Pet {
+      friends____first___v_v1____skip___v_v2: friends(first: $v1, skip: $v2) {
+        age
+        id
+      }
+      id
+    }
+  }
+  pet____id___v_v0: pet(id: $v0) {
+    age
+    id
+  }
+}
+Variables: { id: '1', v0: '2', v1: 1, v2: 0 }
+Response: {
+  data: {
+    node____id___v_id: {
+      friends____first___v_v1____skip___v_v2: [ { age: 7, id: '2' } ],
+      id: '1'
+    },
+    pet____id___v_v0: { age: 7, id: '2' }
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        'pet____id___"9"': null,
+        'pet____id___"1"': { __link: '1', __typename: 'Pet' },
+        count: 2,
+        'pet____id___"2"': { __link: '2', __typename: 'Pet' },
+        'node____id___"1"': { __link: '1', __typename: 'Pet' }
+      }
+    },
+    Pet: {
+      '1': {
+        id: '1',
+        age: 11,
+        friends____first___1____skip___0: [ { __link: '2', __typename: 'Pet' } ]
+      },
+      '2': { age: 7, id: '2' }
+    }
+  },
+  subscriptions: []
+}
+
+Page: {
+  none: {
+    Loaders: {
+      loadRootBesideSome: { requests: [ 2 ], value: { Some: null, root: { count: 2 } } },
+      loadRootInSome: { requests: [ 3 ], value: null },
+      loadWithArguments: {
+        requests: [ 4 ],
+        value: {
+          Some: null,
+          root: {
+            pet: { Some: { age: { kind: 'Option.Some', value: 7 } } }
+          }
+        }
+      }
+    }
+  },
+  some: {
+    Loaders: {
+      loadRootBesideSome: {
+        requests: [ 5 ],
+        value: {
+          Some: { age: { kind: 'Option.Some', value: 11 } },
+          root: { count: 2 }
+        }
+      },
+      loadRootInSome: {
+        requests: [ 6 ],
+        value: { age: { kind: 'Option.Some', value: 11 }, root: { count: 2 } }
+      },
+      loadWithArguments: {
+        requests: [ 7 ],
+        value: {
+          Some: {
+            friends: [ { age: { kind: 'Option.Some', value: 7 } } ]
+          },
+          root: {
+            pet: { Some: { age: { kind: 'Option.Some', value: 7 } } }
+          }
+        }
+      }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

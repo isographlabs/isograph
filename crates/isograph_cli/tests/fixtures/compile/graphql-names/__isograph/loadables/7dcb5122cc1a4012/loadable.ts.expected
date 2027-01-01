@@ -22,7 +22,7 @@ import {
   Root$variables as Root__variables__resolver,
   Root$when as Root__when__resolver,
 } from '../../plugins/graphql/Root$fields';
-import { request } from '../../plugins/graphql/requests/Query_66c0ad347b25d1bf';
+import { request } from '../../plugins/graphql/requests/Query_9ea50fa1465ab377';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

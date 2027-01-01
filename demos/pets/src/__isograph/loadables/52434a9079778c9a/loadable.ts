@@ -8,6 +8,7 @@ import {
 } from '@isograph/runtime';
 import { HomePage as Root__HomePage__resolver } from '../../../HomePage.tsx';
 import { PetCard as Pet__PetCard__resolver } from '../../../PetCard.tsx';
+import { favoritePet as Root__favoritePet__resolver } from '../../../favoritePet.ts';
 import type { Root__HomePage__output_type } from '../../entities/Root/fields/HomePage/output_type';
 import { Person$pets as Person__pets__resolver } from '../../plugins/graphql/Person$fields';
 import {
@@ -16,7 +17,8 @@ import {
   Pet$tagline as Pet__tagline__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import { Root$viewer as Root__viewer__resolver } from '../../plugins/graphql/Root$fields';
-import { request } from '../../plugins/graphql/requests/Query_6017d69fa30237b5';
+import { request as $request } from '../../plugins/graphql/requests/Pet_7fb9998827c72f0a';
+import { request } from '../../plugins/graphql/requests/Query_6f005bfbfc24301c';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -53,6 +55,14 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
+      field: Root__favoritePet__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan1,
+    },
+    {
+      kind: 'ConstructField',
       field: Root__viewer__resolver,
       selfKey: null,
       args: [
@@ -65,7 +75,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         ],
       ],
       data: null,
-      nested: getRecordPlan1,
+      nested: getRecordPlan2,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -74,8 +84,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       args: [],
       data: [
         {
-          alias: 'viewer' as SelectionName,
+          alias: 'favoritePet' as SelectionName,
           valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'viewer' as SelectionName,
+          valueIndex: 2 as ValueIndex,
         },
       ],
     },
@@ -84,13 +98,132 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 2 as ValueIndex,
+        valueIndex: 3 as ValueIndex,
       },
     ]),
   ],
 });
 let recordPlan1: NestedPlan | null = null;
 const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
+  steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: $request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Pet__age__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('id'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Pet__name__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Pet__tagline__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Pet__PetCard__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'age' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'id' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+        {
+          alias: 'tagline' as SelectionName,
+          valueIndex: 4 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'PetCard' as SelectionName,
+        valueIndex: 5 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -106,7 +239,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
         ],
       ],
       data: null,
-      nested: getRecordPlan2,
+      nested: getRecordPlan3,
     },
   ],
   selectionSets: [
@@ -118,8 +251,8 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
     ]),
   ],
 });
-let recordPlan2: NestedPlan | null = null;
-const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
       kind: 'ConstructOpaqueField',

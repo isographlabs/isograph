@@ -33,8 +33,8 @@ import {
 } from '../../plugins/graphql/PetStats$fields';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/Root$fields';
 import { VetVisit$reason as VetVisit__reason__resolver } from '../../plugins/graphql/VetVisit$fields';
-import { request as $request } from '../../plugins/graphql/requests/Pet_04df2fc2a43c3f54';
-import { request } from '../../plugins/graphql/requests/Query_eaf719a304afd75f';
+import { request as $request } from '../../plugins/graphql/requests/Pet_66413807d7e13a51';
+import { request } from '../../plugins/graphql/requests/Query_847509aa68e61565';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

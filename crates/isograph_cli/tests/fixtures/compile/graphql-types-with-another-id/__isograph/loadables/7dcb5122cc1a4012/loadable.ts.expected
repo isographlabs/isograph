@@ -11,7 +11,7 @@ import {
   Root$withoutId as Root__withoutId__resolver,
 } from '../../plugins/graphql/Root$fields';
 import { WithNumberId$id as WithNumberId__id__resolver } from '../../plugins/graphql/WithNumberId$fields';
-import { request } from '../../plugins/graphql/requests/Query_34a617a57937d312';
+import { request } from '../../plugins/graphql/requests/Query_b4da7e11254fd875';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

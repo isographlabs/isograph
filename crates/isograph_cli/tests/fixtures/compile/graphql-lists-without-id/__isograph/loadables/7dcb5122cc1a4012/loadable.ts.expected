@@ -15,7 +15,7 @@ import {
   Walk$minutes as Walk__minutes__resolver,
   Walk$stops as Walk__stops__resolver,
 } from '../../plugins/graphql/Walk$fields';
-import { request } from '../../plugins/graphql/requests/Query_68dddd2afcaa4523';
+import { request } from '../../plugins/graphql/requests/Query_70351827433c6221';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

@@ -13,19 +13,19 @@ use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, PlanIndex, Plugin, PluginExport, PluginFile, PluginStep,
-    SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, string_type,
+    LoadablePlanKey, ParameterSource, Plugin, PluginExport, PluginFile, PluginStep,
+    SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use serde::Deserialize;
 use typescript_artifacts::TypeScriptArtifact;
 
 mod request;
 mod schema;
 
-use crate::request::{Request, RequestRoot, request};
+use crate::request::{Request, requests};
 use crate::schema::{
     GraphQLType, NonNullType, ObjectField, ObjectFieldArgument, has_id, is_object_type,
     object_field, object_field_description, object_field_location, object_fields, object_location,
@@ -221,15 +221,16 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         config: &GraphQLConfig,
         root: &LoadablePlanKey,
     ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
-        let requests = [RequestRoot::Query, RequestRoot::Node]
+        let plans = reached_plans(db, client, root.clone()).clone_err()?;
+        let (additions, files) = requests(db, client, config, plans)?
             .into_iter()
-            .filter_map(|request_root| request(db, client, config, root, request_root).transpose())
-            .collect::<DiagnosticResult<Vec<_>>>()?;
-        let (additions, files) = requests
-            .into_iter()
-            .map(|request| {
+            .map(|(plan, request)| {
                 let file = request.file();
-                let addition = addition(request, file.export("request"));
+                let addition = Addition {
+                    plan,
+                    index: StepIndex(0),
+                    step: request_step(request, file.export("request")),
+                };
                 let mut files = fetch_files();
                 files.push(file);
                 (addition, files)
@@ -243,10 +244,10 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
     }
 }
 
-fn addition(request: Request, function: PluginExport) -> Addition {
+fn request_step(request: Request, function: PluginExport) -> PluginStep {
     let variables = request.variables.into_iter();
     let variables = variables.map(|variable| variable.value).collect();
-    let step = PluginStep {
+    PluginStep {
         function,
         directive_set: SelectableDeclarationDirectiveSet::Disposable(
             DisposableDirectiveSet::default(),
@@ -259,11 +260,6 @@ fn addition(request: Request, function: PluginExport) -> Addition {
                 (name.intern().to(), type_)
             })
             .collect(),
-    };
-    Addition {
-        plan: PlanIndex(0),
-        index: StepIndex(0),
-        step,
     }
 }
 

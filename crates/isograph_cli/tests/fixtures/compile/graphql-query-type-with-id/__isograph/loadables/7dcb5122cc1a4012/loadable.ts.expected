@@ -13,7 +13,7 @@ import {
   Root$query as Root__query__resolver,
   Root$version as Root__version__resolver,
 } from '../../plugins/graphql/Root$fields';
-import { request } from '../../plugins/graphql/requests/Query_a67cab968f471709';
+import { request } from '../../plugins/graphql/requests/Query_8eb29b4060168cca';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

@@ -11,12 +11,15 @@ import type {
   VariableName,
 } from '../src/__isograph/plugins/graphql/normalize';
 import {
+  idOf,
   item,
   object,
+  option,
   readLinks,
   readScalar,
   record,
   root,
+  some,
   value,
 } from '../src/__isograph/plugins/graphql/read';
 import {
@@ -36,22 +39,28 @@ const petField = 'pet' as FieldName;
 const nameField = 'name' as FieldName;
 
 const name = { kind: 'Scalar', fieldName: nameField, arguments: [] } as const;
-const sendName = sendRequest('query { name }', queryType, [name], [], null);
+const sendName = sendRequest(
+  { text: 'query { name }', normalizationAst: [name], conversions: [] },
+  queryType,
+  null,
+);
 const readName = readScalar(root(queryType), nameField, [], value<string>);
 const sendPet = sendRequest(
-  '',
+  {
+    text: '',
+    normalizationAst: [
+      {
+        kind: 'Linked',
+        fieldName: petField,
+        arguments: [],
+        listDepth: 0,
+        concreteType: petType,
+        selections: [name],
+      },
+    ],
+    conversions: [],
+  },
   queryType,
-  [
-    {
-      kind: 'Linked',
-      fieldName: petField,
-      arguments: [],
-      listDepth: 0,
-      concreteType: petType,
-      selections: [name],
-    },
-  ],
-  [],
   null,
 );
 
@@ -74,13 +83,15 @@ test('an Option in a variable of a GraphQL request is its value or is left out',
     { kind: 'Option.Some', value: [{ kind: 'Option.Some', value: 'a' }, none] },
   ];
   sendRequest(
-    '',
+    {
+      text: '',
+      normalizationAst: [],
+      conversions: [
+        input.option(input.value),
+        input.option(input.list(input.option(input.value))),
+      ],
+    },
     queryType,
-    [],
-    [
-      input.option(input.value),
-      input.option(input.list(input.option(input.value))),
-    ],
     null,
   )({
     self: null,
@@ -104,6 +115,32 @@ test('a field that the GraphQL response lacks is null', async () => {
   const stepInput = inputOf(async () => ({ data: {} }));
   sendName(stepInput);
   expect(await readName(stepInput).promise).toBeNull();
+});
+
+test('a record that is None sends no GraphQL request', () => {
+  const graphqlFetch = vi.fn(async () => ({ data: {} }));
+  sendRequest(
+    { text: '', normalizationAst: [], conversions: [] },
+    queryType,
+    some(idOf(object(petType))),
+  )({
+    ...inputOf(graphqlFetch),
+    self: option(value<{ readonly id: string }>)(null),
+  });
+  expect(graphqlFetch).not.toHaveBeenCalled();
+});
+
+test('the ID of a record that is Some is a variable of its GraphQL request', () => {
+  const graphqlFetch = vi.fn(async () => ({ data: {} }));
+  sendRequest(
+    { text: '', normalizationAst: [], conversions: [] },
+    queryType,
+    some(idOf(object(petType))),
+  )({
+    ...inputOf(graphqlFetch),
+    self: option(value<{ readonly id: string }>)({ id: '3' }),
+  });
+  expect(graphqlFetch).toHaveBeenCalledWith('', { id: '3' });
 });
 
 test('the ID of an object without the field `id` is made of the link to it', async () => {
@@ -132,10 +169,8 @@ test('the ID of an object without the field `id` is made of the link to it', asy
   const pet = { id: '3', walks____year___v_v0: [null, [null, {}]], query: {} };
   const { parameters } = inputOf(async () => ({ data: { pet } }));
   sendRequest(
-    '',
+    { text: '', normalizationAst: ast, conversions: [input.value] },
     queryType,
-    ast,
-    [input.value],
     null,
   )({ self: null, parameters: { ...parameters, variables: [2020] } });
   await responses();

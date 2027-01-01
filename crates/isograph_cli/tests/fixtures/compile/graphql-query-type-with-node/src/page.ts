@@ -1,5 +1,6 @@
-// The query type implements `Node`, but the store has it with the ID `__ROOT`.
-// `node(id)` cannot find it, so a call of `load` sends no query.
+// The query type implements `Node`. A call of `load` still sends a query for the
+// field of the query type and not one with `node(id)`, because the store has the
+// query type with the ID `__ROOT`.
 export const Page = iso(`
   field Root.Page {
     query {

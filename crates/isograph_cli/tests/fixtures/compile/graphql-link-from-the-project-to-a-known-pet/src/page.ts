@@ -1,5 +1,5 @@
-// `favoritePet` is a linked client field. Its pet is also in `pets`, whose
-// query has the `name`, so the page has the `name` of the favorite pet too.
+// `favoritePet` is a linked client field. It sends a query for its pet, also if
+// the query of `pets` has the same pet.
 import { applyDirectly } from '@isograph/runtime';
 
 export const favoritePet = iso(`

@@ -6,13 +6,13 @@ import {
   normalizeDataIntoRecord,
   type Variables,
 } from './normalize';
-import type { ToLink } from './read';
 import {
   callSubscriptions,
   type EncounteredIds,
   getOrInsertRecord,
   type GraphQLStore,
   ROOT_ID,
+  type StoreLink,
   type TypeName,
 } from './store';
 
@@ -36,20 +36,32 @@ type Input<Self> = {
   };
 };
 
+type Query = {
+  readonly text: string;
+  readonly normalizationAst: NormalizationAstNodes;
+  readonly conversions: ReadonlyArray<ConvertInput>;
+};
+
 export const sendRequest =
   <Self>(
-    text: string,
+    query: Query,
     queryType: TypeName,
-    normalizationAst: NormalizationAstNodes,
-    conversions: ReadonlyArray<ConvertInput>,
-    toLink: ToLink<Self> | null,
+    toLink: ((self: Self) => StoreLink | null) | null,
+    queryWithoutNode: Query | null = null,
   ) =>
   ({
     self,
     parameters: { graphqlStore: mutableStore, graphqlFetch, variables: values },
   }: Input<Self>): ItemCleanupPair<null> => {
+    const link = toLink?.(self);
+    const queryToSend =
+      toLink == null || link != null ? query : queryWithoutNode;
+    if (queryToSend == null) {
+      return [null, () => {}];
+    }
+    const { text, normalizationAst, conversions } = queryToSend;
     const variables: Variables = objectOf([
-      ['id', toLink?.(self).__link],
+      ['id', link?.__link],
       ...conversions.map(
         (convert, index) => [`v${index}`, convert(values[index])] as const,
       ),

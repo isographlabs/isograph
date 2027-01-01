@@ -16,6 +16,18 @@ Response: {
   data: { pets: [ { id: '1', name: 'Makayla' }, { id: '2', name: 'Mimi' } ] }
 }
 
+Request 2:
+query ($id: ID!) {
+  node____id___v_id: node(id: $id) {
+    ... on Pet {
+      id
+      name
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { node____id___v_id: { id: '1', name: 'Makayla' } } }
+
 Store: {
   data: {
     Query: {
@@ -23,7 +35,8 @@ Store: {
         pets: [
           { __link: '1', __typename: 'Pet' },
           { __link: '2', __typename: 'Pet' }
-        ]
+        ],
+        'node____id___"1"': { __link: '1', __typename: 'Pet' }
       }
     },
     Pet: {

@@ -23,7 +23,7 @@ import {
   Root$string as Root__string__resolver,
   Root$strings as Root__strings__resolver,
 } from '../../plugins/graphql/Root$fields';
-import { request } from '../../plugins/graphql/requests/Query_59d9385e14352bef';
+import { request } from '../../plugins/graphql/requests/Query_2f1a25dfd1698fea';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

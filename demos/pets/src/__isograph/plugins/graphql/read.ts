@@ -38,6 +38,11 @@ export const idOf =
   ({ id }) =>
     toLink(id);
 
+export const some =
+  <Some>(toLink: (value: Some) => StoreLink | null) =>
+  (self: Option<Some>): StoreLink | null =>
+    self.kind === 'Option.None' ? null : toLink(self.value);
+
 type Arguments = ReadonlyArray<
   readonly [name: ArgumentName, convert: ConvertInput]
 >;

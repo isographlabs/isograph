@@ -1,0 +1,24 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+import type { VariableName } from '../normalize';
+import type { ArgumentName, FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query ($v0: ID!, $v1: ID!, $v2: ID!, $v3: ID!) { pet____id___v_v0: pet(id: $v0) { id name } pet____id___v_v1: pet(id: $v1) { age id name } pet____id___v_v2: pet(id: $v2) { id name } pet____id___v_v3: pet(id: $v3) { age id } }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'pet' as FieldName, arguments: [['id' as ArgumentName, 'v0' as VariableName]], listDepth: 0, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'pet' as FieldName, arguments: [['id' as ArgumentName, 'v1' as VariableName]], listDepth: 0, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'age' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'pet' as FieldName, arguments: [['id' as ArgumentName, 'v2' as VariableName]], listDepth: 0, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'pet' as FieldName, arguments: [['id' as ArgumentName, 'v3' as VariableName]], listDepth: 0, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'age' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+  ] },
+], conversions: [input.value, input.value, input.value, input.value] }, 'Query' as TypeName, null);

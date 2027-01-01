@@ -21,7 +21,8 @@ import {
 import { PetStats$weight as PetStats__weight__resolver } from '../../plugins/graphql/PetStats$fields';
 import { Query$id as Query__id__resolver } from '../../plugins/graphql/Query$fields';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/Root$fields';
-import { request } from '../../plugins/graphql/requests/Query_be95de9f6bc7df59';
+import { request } from '../../plugins/graphql/requests/Query_4b90626dd4e4349e';
+import { request as $request } from '../../plugins/graphql/requests/Query_50ab6fb2a8b4b61e';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -234,6 +235,35 @@ let recordPlan4: NestedPlan | null = null;
 const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
+      kind: 'ConstructDisposableOpaqueField',
+      field: $request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
       kind: 'ConstructOpaqueField',
       field: Query__id__resolver,
       selfKey: null,
@@ -256,7 +286,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
       data: [
         {
           alias: 'id' as SelectionName,
-          valueIndex: 0 as ValueIndex,
+          valueIndex: 1 as ValueIndex,
         },
       ],
     },
@@ -265,7 +295,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 1 as ValueIndex,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],
