@@ -2,7 +2,7 @@ use common_lang_types::DiagnosticResult;
 use iso_types::{FieldType, OpaqueType};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
-    SelectableDeclarationDirectiveSet, SelectableKey, field_directive_set, field_target,
+    SelectableDeclarationDirectiveSet, SelectableKey, field_directive_set, field_type,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -42,8 +42,10 @@ where
     TProfile::HostLanguage:
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
-    let target = field_target(db, client, field).as_ref();
-    let target = target.map(ErrClone::clone_err).transpose()?;
+    let target = match field_type(db, client, field).clone_err()? {
+        FieldType::Opaque(_) => None,
+        target => target.wrap_some(),
+    };
     let opaque_types = target.map_or_else(Vec::new, FieldType::opaque_types);
     let directives = field_directive_set(db, client, field).clone_err()?;
     let mut imports = ModuleImports::default();
@@ -91,10 +93,16 @@ where
                     .wrap_ok()
                 })
                 .collect::<Result<Vec<_>, IdentifierError>>()?;
-            constructed_functions(field, type_params, returned, &mut imports)?
-                .into_iter()
-                .chain(aliases.into_iter().map(TypeScriptItem::ExportedTypeAlias))
-                .collect()
+            constructed_functions(
+                field,
+                target.cells_at_outside(),
+                type_params,
+                returned,
+                &mut imports,
+            )?
+            .into_iter()
+            .chain(aliases.into_iter().map(TypeScriptItem::ExportedTypeAlias))
+            .collect()
         }
     };
     if let Some(declaration) = declaration {
@@ -166,6 +174,7 @@ fn first_parameter(
 
 fn constructed_functions(
     field: SelectableKey,
+    cells: usize,
     type_params: Vec<TypeParam>,
     returned: TypeScriptType,
     imports: &mut ModuleImports,
@@ -181,12 +190,15 @@ fn constructed_functions(
             .wrap_ok::<IdentifierError>()
     };
     let checked = checked_constructed_field(imports)?;
+    let value_in_cells = (0..cells).try_fold(TypeScriptType::reference(read), |value, _| {
+        imports.generic_runtime_type(RuntimeTypeName::ReadonlyCell, value.wrap_vec())
+    })?;
     let nested = crate::param_type::return_type(
         method(
             READER_SELECTION_SET,
             vec![
                 TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
-                TypeScriptType::reference(read),
+                value_in_cells,
             ],
         )?,
         imports,

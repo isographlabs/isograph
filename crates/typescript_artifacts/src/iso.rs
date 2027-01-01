@@ -8,7 +8,7 @@ use iso_types::{EntityType, FieldType};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
     SelectableDeclarationDirectiveSet, SelectableKey, declared_field_keys, embedded_entity_names,
-    field_directive_set, field_header, field_target, loadable_literals,
+    field_directive_set, field_header, field_type, loadable_literals,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -60,8 +60,10 @@ where
         .map(|key| {
             let key = key.dereference();
             let header = field_header(db, client, key).clone_err()?.clone();
-            let target = field_target(db, client, key).as_ref();
-            let target = target.map(ErrClone::clone_err).transpose()?;
+            let target = match field_type(db, client, key).clone_err()? {
+                FieldType::Opaque(_) => None,
+                target => target.wrap_some(),
+            };
             let directives = field_directive_set(db, client, key).clone_err()?;
             let type_params = imports.field_parameters(db, client, key)?;
             let args = TypeParam::arguments(type_params.as_slice());

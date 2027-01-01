@@ -6,6 +6,7 @@ import type {
   ValueIndex,
 } from '@isograph/runtime';
 import {
+  constructOnCellValue,
   execute,
   readFields,
   readMatch,
@@ -57,7 +58,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__id__resolver,
+      field: constructOnCellValue(Root__id__resolver),
       selfKey: null,
       args: [
         {
@@ -73,7 +74,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__query__resolver,
+      field: constructOnCellValue(Root__query__resolver),
       selfKey: null,
       args: [
         {
@@ -89,7 +90,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__version__resolver,
+      field: constructOnCellValue(Root__version__resolver),
       selfKey: null,
       args: [
         {
@@ -219,7 +220,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Query__query__resolver,
+      field: constructOnCellValue(Query__query__resolver),
       selfKey: 'id',
       args: [
         {
@@ -235,7 +236,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Query__version__resolver,
+      field: constructOnCellValue(Query__version__resolver),
       selfKey: 'id',
       args: [
         {
@@ -338,7 +339,7 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Query__version__resolver,
+      field: constructOnCellValue(Query__version__resolver),
       selfKey: 'id',
       args: [
         {

@@ -8,8 +8,8 @@ use isograph_compiler::{
     IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanIndex,
     PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader,
     SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex, ValueIndex,
-    VariantStep, additions, field_function, global_value, nested_record_plan, reached_plans,
-    received_values,
+    VariantStep, additions, field_cells_at_outside, field_function, global_value,
+    nested_record_plan, reached_plans, received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -387,11 +387,32 @@ fn function_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
+    directive_set: SelectableDeclarationDirectiveSet,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let name = match field_function(db, client, field).clone_err()? {
         SelectableFunction::Attached | SelectableFunction::Plugin(_) => {
-            return imports.resolver(field)?.wrap_ok();
+            let on_cell_value = match directive_set {
+                SelectableDeclarationDirectiveSet::None => {
+                    RuntimeFunctionName::ConstructOnCellValue
+                }
+                SelectableDeclarationDirectiveSet::Disposable => {
+                    RuntimeFunctionName::ConstructOnCellValueDisposable
+                }
+            };
+            let cells = *field_cells_at_outside(db, client, field).clone_err()?;
+            return (0..cells)
+                .try_fold(imports.resolver(field)?, |function, _| {
+                    Expression::Call(
+                        CallExpression {
+                            callee: imports.runtime_function(on_cell_value)?,
+                            args: function.wrap_vec(),
+                        }
+                        .boxed(),
+                    )
+                    .wrap_ok::<IdentifierError>()
+                })?
+                .wrap_ok();
         }
         SelectableFunction::SelectMember => RuntimeFunctionName::SelectMember,
         SelectableFunction::SelectListMember => RuntimeFunctionName::SelectListMember,
@@ -414,7 +435,7 @@ fn field_step_expression<TProfile: CompilationProfile>(
     positions: &[ValueIndex],
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
-    let field = function_expression(db, client, step.field, imports)?;
+    let field = function_expression(db, client, step.field, step.directive_set, imports)?;
     let arguments = received_values(db, client, step.field, step.arguments.as_slice())?;
     let args = argument_entries(arguments.into_iter(), imports)?;
     let data = match step.data.as_ref() {

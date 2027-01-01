@@ -679,6 +679,18 @@ pub fn field_type<TProfile: CompilationProfile>(
         .map(|target| target.of_field(field, scope.as_slice()))
 }
 
+#[memo]
+pub fn field_cells_at_outside<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<usize> {
+    field_type(db, client, field)
+        .clone_err()?
+        .cells_at_outside()
+        .wrap_ok()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TargetClause {
     Omitted,

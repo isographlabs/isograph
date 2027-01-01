@@ -57,8 +57,10 @@ pub enum TypeScriptLiteralContext {
 ///
 /// TypeScript reports a file without the export, and a function that returns no
 /// pair for a `@disposable` field. If the field has a target, it also reports a
-/// function that returns no constructed field. It does not check that the
-/// function accepts the object or that the value has the type of the target.
+/// function that returns no constructed field. If the target starts with `Cell`
+/// and a `fn` reaches the field, it also reports a function that returns no
+/// cell. It does not check that the function accepts the object, or any other
+/// part of the type of the value.
 #[derive(Clone, PartialEq)]
 pub struct TypeScriptArtifact(pub Arc<str>);
 

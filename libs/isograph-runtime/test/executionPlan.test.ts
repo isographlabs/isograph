@@ -2,6 +2,9 @@ import { joinCleanups, type ItemCleanupPair } from '@isograph/disposable-types';
 import { beforeEach, describe, expect, expectTypeOf, test } from 'vitest';
 import {
   applyDirectly,
+  constructOnCellValue,
+  constructOnCellValueDisposable,
+  createCell,
   execute as executeWithGlobals,
   getPromiseState,
   readFields,
@@ -17,6 +20,7 @@ import {
   type ArgumentName,
   type NestedPlan,
   type PromiseWrapper,
+  type ReadonlyCell,
   type SelectionName,
   type ValueIndex,
   type VariableIndex,
@@ -691,6 +695,94 @@ describe('execute', () => {
       expect(log).toEqual(['construct child']);
       dispose();
       expect(log).toEqual(['construct child', 'dispose child']);
+    });
+  });
+
+  describe('the value of a cell', () => {
+    const planOfCard = (): NestedPlan => ({
+      steps: [
+        {
+          kind: 'ConstructDisposableOpaqueField',
+          field: (input: Input) =>
+            disposableOpaque(
+              `card of ${String(input.self)}`,
+              ({ self }) => self,
+            )(input),
+          selfKey: null,
+          args: [],
+          data: null,
+        },
+      ],
+      selectionSets: [readFields([select('card', 0)])],
+    });
+
+    const onValueOf = (cell: ReadonlyCell<unknown>): ExecutionPlan => [
+      {
+        kind: 'ConstructField',
+        field: constructOnCellValue(() => applyDirectly(cell)),
+        selfKey: null,
+        args: [],
+        data: null,
+        nested: planOfCard,
+      },
+    ];
+
+    test('a set of the cell constructs the fields on the new value and then disposes the ones on the previous value', () => {
+      const name = createCell('Makayla');
+      const value = execute(
+        onValueOf(name),
+        [],
+        null,
+      )[0] as ReadonlyCell<unknown>;
+      expect(value.getUnsafe()).toEqual({ card: 'Makayla' });
+      name.set('Mimi');
+      expect(value.getUnsafe()).toEqual({ card: 'Mimi' });
+      expect(log).toEqual([
+        'construct card of Makayla',
+        'construct card of Mimi',
+        'dispose card of Makayla',
+      ]);
+    });
+
+    test('a set of the cell with the identical object constructs nothing, and one with a new object around the same record constructs again', () => {
+      const record = { name: 'Makayla' };
+      const ready = { kind: 'Async.Ready', value: record };
+      const pet = createCell(ready);
+      execute(onValueOf(pet), [], null);
+      pet.set(ready);
+      expect(log).toHaveLength(1);
+      pet.set({ kind: 'Async.Ready', value: record });
+      expect(log).toHaveLength(3);
+    });
+
+    test('the cleanup of a disposable field whose value is a cell runs after the one of the fields on its value', () => {
+      const name = createCell('Makayla');
+      const [, dispose] = execute(
+        [
+          {
+            kind: 'ConstructDisposableField',
+            field: constructOnCellValueDisposable(() => [
+              applyDirectly(name),
+              () => log.push('dispose the field'),
+            ]),
+            selfKey: null,
+            args: [],
+            data: null,
+            nested: planOfCard,
+          },
+        ],
+        [],
+        null,
+      );
+      name.set('Mimi');
+      dispose();
+      expect(log).toEqual([
+        'construct card of Makayla',
+        'construct card of Mimi',
+        'dispose card of Makayla',
+        'dispose card of Mimi',
+        'dispose the field',
+      ]);
     });
   });
 

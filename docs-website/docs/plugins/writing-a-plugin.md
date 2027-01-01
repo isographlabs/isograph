@@ -443,7 +443,7 @@ export const flags = () => applyDirectly(values);
 ";
 ```
 
-The `target` is what you'd write after `to` in a literal. When a field has one, its function has to tell Isograph how to construct what's selected under it. We already have the flags, so [`applyDirectly`](../fields.md#fields-with-to) is enough. For a plugin that fetches its data, [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record) shows what to return.
+The `target` is what you'd write after `to` in a literal. When a field has one, its function gives Isograph a value of this type and tells it how to construct what's selected under it. We already have the flags, so [`applyDirectly`](../fields.md#fields-with-to) is enough. For a plugin that fetches its data, [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record) shows what to return.
 
 The values are in a file of their own, which `PluginFile::named` creates. We can't use `PluginFile::hashed` for it, because that adds a hash of the content to the file name. The name would change with every edit of `flags.json`, and the import of `./values` would break.
 

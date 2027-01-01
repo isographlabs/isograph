@@ -1,6 +1,7 @@
 import type {
   CheckedConstructedField,
   ConstructedOnRecord,
+  ReadonlyCell,
 } from '@isograph/runtime';
 import type { fetchTerm as resolver } from '../../../../../data-layer/fields.ts';
 
@@ -13,4 +14,6 @@ export declare function TermRef__fetch__constructed_field(
 >;
 export declare function TermRef__fetch__read<TRead>(
   constructedField: ReturnType<typeof resolver>,
-): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;
+): ReturnType<
+  typeof constructedField.readerSelectionSet<unknown, ReadonlyCell<TRead>>
+>;

@@ -17,7 +17,7 @@ import type {
 } from '../__isograph/types';
 import { log, logLifetime } from '../log';
 import { favorite } from '../favorites';
-import { latestRecord, loaded } from './latestRecord';
+import { loaded } from './latestRecord';
 
 export const isFavorite = iso(`
   field President.isFavorite @description(
@@ -62,7 +62,7 @@ export const funFact = iso(`
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`President(${self}).funFact`, () => {
     const [wrapper, cancel] = cache.fetch<string>(`/fun-fact?id=${self}`);
-    return [latestRecord(loaded(wrapper)), cancel];
+    return [applyDirectly(loaded(wrapper)), cancel];
   }),
 );
 
@@ -75,7 +75,7 @@ export const birthplace = iso(`
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`President(${self}).birthplace`, () => {
     const [wrapper, cancel] = cache.fetch<string>(`/birthplace?id=${self}`);
-    return [latestRecord(loaded(wrapper)), cancel];
+    return [applyDirectly(loaded(wrapper)), cancel];
   }),
 );
 
@@ -88,7 +88,7 @@ export const facts = iso(`
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`President(${self}).facts`, () => {
     const [wrapper, cancel] = cache.fetch<Facts>(`/facts?id=${self}`);
-    return [latestRecord(loaded(wrapper)), cancel];
+    return [applyDirectly(loaded(wrapper)), cancel];
   }),
 );
 
@@ -129,7 +129,7 @@ export const fetchPresidentWithId = iso(`
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`PresidentId(${self}).fetch`, () => {
     const [wrapper, cancel] = cache.fetch<President>(`/presidents/${self}`);
-    return [latestRecord(loaded(wrapper)), cancel];
+    return [applyDirectly(loaded(wrapper)), cancel];
   }),
 );
 
@@ -143,7 +143,7 @@ export const fetchPresident = iso(`
   }
 `)(({ data, self }) => {
   log('constructing', `${self.kind}.fetch`);
-  return latestRecord(
+  return applyDirectly(
     self.kind === 'PresidentRef.Record'
       ? loaded(wrapResolvedValue(self.value))
       : // `Id` is not null when `self.kind` is `PresidentRef.Id`.
@@ -161,7 +161,7 @@ export const fetchTermWithId = iso(`
   logLifetime(`TermId(${self}).fetch`, () => {
     const [wrapper, cancel] = cache.fetch<Option<Term>>(`/terms/${self}`);
     return [
-      latestRecord(
+      applyDirectly(
         loaded(
           wrapPromise(
             wrapper.promise.then(({ value }) => {
@@ -186,7 +186,7 @@ export const fetchTerm = iso(`
   }
 `)(({ data, self }) => {
   log('constructing', `${self.kind}.fetch`);
-  return latestRecord(
+  return applyDirectly(
     self.kind === 'TermRef.Record'
       ? loaded(wrapResolvedValue(self.value))
       : // `Id` is not null when `self.kind` is `TermRef.Id`.
@@ -206,7 +206,7 @@ export const presidents = iso(`
     const [wrapper, cancel] =
       cache.fetch<ReadonlyArray<President>>('/presidents');
     return [
-      latestRecord(
+      applyDirectly(
         loaded(
           mapPromiseWrapper(wrapper, (everyone) =>
             brand<PresidentList>({
@@ -235,7 +235,7 @@ export const presidentsConnection = iso(`
       first: String(first),
     });
     const [wrapper, cancel] = cache.fetch<Connection<Term>>(`/terms?${query}`);
-    return [latestRecord(loaded(wrapper)), cancel];
+    return [applyDirectly(loaded(wrapper)), cancel];
   }),
 );
 
@@ -249,7 +249,7 @@ export const term = iso(`
 `)(({ parameters: { termId, cache } }) =>
   logLifetime(`Root.term(${termId})`, () => {
     const [wrapper, cancel] = cache.fetch<Option<Term>>(`/terms/${termId}`);
-    return [latestRecord(loaded(wrapper)), cancel];
+    return [applyDirectly(loaded(wrapper)), cancel];
   }),
 );
 
@@ -268,7 +268,7 @@ export const neighbor = iso(`
     const [wrapper, cancel] = cache.fetch<Option<Term>>(
       `/terms/${termId}/${path}`,
     );
-    return [latestRecord(loaded(wrapper)), cancel];
+    return [applyDirectly(loaded(wrapper)), cancel];
   }),
 );
 
@@ -283,6 +283,6 @@ export const predecessor = iso(`
     const [wrapper, cancel] = cache.fetch<Option<Term>>(
       `/terms/${self}/predecessor`,
     );
-    return [latestRecord(loaded(wrapper)), cancel];
+    return [applyDirectly(loaded(wrapper)), cancel];
   }),
 );

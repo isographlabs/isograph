@@ -37,9 +37,10 @@ struct PageInfo {
 ### The field
 
 ```ts title="src/data/petsConnection.ts"
+import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { Connection, Pet } from '../__isograph/types';
-import { latestRecord, loaded } from './latestRecord';
+import { loaded } from './latestRecord';
 import { request } from './request';
 
 export const petsConnection = iso(`
@@ -55,16 +56,15 @@ export const petsConnection = iso(`
   const [wrapper, cancel] = request<Connection<Pet>>(
     `/api/pets/connection?${query}`,
   );
-  return [latestRecord(loaded(wrapper)), cancel];
+  return [applyDirectly(loaded(wrapper)), cancel];
 });
 ```
 
 The type after `to` says that the value is a cell, that a page can still be loading and that its request can fail. `Cell`, `Async` and `Result` are [built-in types](./fields.md). [Fetching data](./external-data-sources.md) contains `request`.
 
-The value of this field is a cell, which holds `Async.Pending` until the request has succeeded or failed. Two functions create it. They are not part of the Isograph packages, so copy them:
+The value of this field is a cell, which holds `Async.Pending` until the request has succeeded or failed. The function `loaded` creates it from a `PromiseWrapper`. It is not part of the Isograph packages, so copy it:
 
 ```ts title="src/data/latestRecord.ts"
-import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   brand,
   createCell,
@@ -97,42 +97,9 @@ function asyncResult<R>({ result }: PromiseWrapper<R>): Async<Result<R>> {
     ),
   });
 }
-
-export function latestRecord<R>(cell: ReadonlyCell<R>) {
-  return {
-    mergedSelectionSet<C>(
-      construct: (record: R) => ItemCleanupPair<C>,
-    ): ItemCleanupPair<ReadonlyCell<C>> {
-      const [record, unsubscribe] = cell.subscribe((next) => {
-        const disposePrevious = dispose;
-        [value, dispose] = construct(next);
-        constructed.set(value);
-        disposePrevious();
-      });
-      let [value, dispose] = construct(record);
-      const constructed = createCell(value);
-      return [
-        constructed,
-        () => {
-          unsubscribe();
-          dispose();
-        },
-      ];
-    },
-    readerSelectionSet<C, T>(
-      constructed: ReadonlyCell<C>,
-      read: (record: C) => T,
-    ): ReadonlyCell<T> {
-      const [record] = constructed.subscribe((next) => result.set(read(next)));
-      const result = createCell(read(record));
-      return result;
-    },
-  };
-}
 ```
 
-- `loaded` turns a `PromiseWrapper` into a cell of an `Async<Result<R>>`.
-- `latestRecord` constructs the selected fields on the value of a cell, and again on each later value. The component receives a cell of what it selected.
+Isograph constructs the selected fields on the value of the cell, and again on each later value. The component receives a cell of what it selected.
 
 ### The component
 
@@ -280,9 +247,10 @@ The [timeline of the demo](https://github.com/isographlabs/isograph/blob/i2/demo
 The function that loads a page takes the number of items to skip and the number of items to return, in this order. The field has the type `Cell<Async<Result<Array<Pet>>>>`:
 
 ```ts title="src/data/petsAfter.ts"
+import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { Pet } from '../__isograph/types';
-import { latestRecord, loaded } from './latestRecord';
+import { loaded } from './latestRecord';
 import { request } from './request';
 
 export const petsAfter = iso(`
@@ -294,7 +262,7 @@ export const petsAfter = iso(`
   const [wrapper, cancel] = request<ReadonlyArray<Pet>>(
     `/api/pets?skip=${skip}&limit=${limit}`,
   );
-  return [latestRecord(loaded(wrapper)), cancel];
+  return [applyDirectly(loaded(wrapper)), cancel];
 });
 ```
 

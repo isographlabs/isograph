@@ -6,6 +6,7 @@ import type {
   IdentityWithInput,
   MatchesExactString,
   MatchesWhitespaceAndString,
+  ReadonlyCell,
 } from '@isograph/runtime';
 import type { Name__asString__param } from './entities/Name/fields/asString/param_type';
 import type { President__Biography__param } from './entities/President/fields/Biography/param_type';
@@ -59,12 +60,16 @@ import type {
   Term,
 } from './types';
 
-type Type0__Result = ItemCleanupPair<ConstructedField<Async<Result<string>>>>;
-type Type1__President = ConstructedField<Async<Result<President>>>;
-type Type2__Term = ItemCleanupPair<
-  ConstructedField<Async<Result<Option<Term>>>>
+type Type0__Result = ItemCleanupPair<
+  ConstructedField<ReadonlyCell<Async<Result<string>>>>
 >;
-type Type3__Term = ConstructedField<Async<Result<Term>>>;
+type Type1__President = ConstructedField<
+  ReadonlyCell<Async<Result<President>>>
+>;
+type Type2__Term = ItemCleanupPair<
+  ConstructedField<ReadonlyCell<Async<Result<Option<Term>>>>>
+>;
+type Type3__Term = ConstructedField<ReadonlyCell<Async<Result<Term>>>>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'entity ResponseCache', $T>,
 ): Entity;
@@ -86,10 +91,10 @@ export function iso<$T>(
     & (F extends
       ((
         input: President__Biography__param,
-      ) => ConstructedField<Async<Result<any>>>) ? unknown
+      ) => ConstructedField<ReadonlyCell<Async<Result<any>>>>) ? unknown
       : (
         input: President__Biography__param,
-      ) => ConstructedField<Async<Result<unknown>>>),
+      ) => ConstructedField<ReadonlyCell<Async<Result<unknown>>>>),
 ) => F;
 export function iso<$T>(
   literal:
@@ -120,7 +125,7 @@ export function iso<$T>(
 ): <
   F extends (
     input: President__facts__param,
-  ) => ItemCleanupPair<ConstructedField<Async<Result<Facts>>>>,
+  ) => ItemCleanupPair<ConstructedField<ReadonlyCell<Async<Result<Facts>>>>>,
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.funFact', $T>,
@@ -173,14 +178,18 @@ export function iso<$T>(
 ): <
   F extends (
     input: Root__presidentsConnection__param,
-  ) => ItemCleanupPair<ConstructedField<Async<Result<Connection<Term>>>>>,
+  ) => ItemCleanupPair<
+    ConstructedField<ReadonlyCell<Async<Result<Connection<Term>>>>>
+  >,
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.presidents', $T>,
 ): <
   F extends (
     input: Root__presidents__param,
-  ) => ItemCleanupPair<ConstructedField<Async<Result<PresidentList>>>>,
+  ) => ItemCleanupPair<
+    ConstructedField<ReadonlyCell<Async<Result<PresidentList>>>>
+  >,
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.term', $T>,

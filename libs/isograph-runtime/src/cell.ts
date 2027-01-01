@@ -53,3 +53,33 @@ export function mapCell<T, U>(
     },
   };
 }
+
+/**
+ * `construct` runs on each later value before the result for the previous one
+ * is disposed. A `set` with the value that `cell` holds does nothing.
+ */
+export function constructLatest<T, C>(
+  cell: ReadonlyCell<T>,
+  construct: (value: T) => ItemCleanupPair<C>,
+): ItemCleanupPair<ReadonlyCell<C>> {
+  const [value, unsubscribe] = cell.subscribe((next) => {
+    if (Object.is(latest, next)) {
+      return;
+    }
+    latest = next;
+    const disposePrevious = dispose;
+    [current, dispose] = construct(next);
+    constructed.set(current);
+    disposePrevious();
+  });
+  let latest = value;
+  let [current, dispose] = construct(value);
+  const constructed = createCell(current);
+  return [
+    constructed,
+    () => {
+      unsubscribe();
+      dispose();
+    },
+  ];
+}

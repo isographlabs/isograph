@@ -6,6 +6,7 @@ import type {
   ValueIndex,
 } from '@isograph/runtime';
 import {
+  constructOnCellValue,
   execute,
   readFields,
   readMatch,
@@ -67,7 +68,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__pet__resolver,
+      field: constructOnCellValue(Root__pet__resolver),
       selfKey: null,
       args: [
         {
@@ -90,7 +91,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__pet__resolver,
+      field: constructOnCellValue(Root__pet__resolver),
       selfKey: null,
       args: [
         {
@@ -399,7 +400,7 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Pet__name__resolver,
+      field: constructOnCellValue(Pet__name__resolver),
       selfKey: 'id',
       args: [
         {
@@ -427,7 +428,7 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Pet__age__resolver,
+      field: constructOnCellValue(Pet__age__resolver),
       selfKey: 'id',
       args: [
         {
@@ -443,7 +444,7 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Pet__friend__resolver,
+      field: constructOnCellValue(Pet__friend__resolver),
       selfKey: 'id',
       args: [
         {
@@ -486,7 +487,7 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Pet__name__resolver,
+      field: constructOnCellValue(Pet__name__resolver),
       selfKey: 'id',
       args: [
         {
@@ -590,7 +591,7 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Pet__age__resolver,
+      field: constructOnCellValue(Pet__age__resolver),
       selfKey: 'id',
       args: [
         {
@@ -606,7 +607,7 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Pet__friend__resolver,
+      field: constructOnCellValue(Pet__friend__resolver),
       selfKey: 'id',
       args: [
         {
@@ -702,7 +703,7 @@ const getRecordPlan17 = (): NestedPlan => (recordPlan17 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Pet__name__resolver,
+      field: constructOnCellValue(Pet__name__resolver),
       selfKey: 'id',
       args: [
         {

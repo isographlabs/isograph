@@ -3,6 +3,7 @@ import {
   type ItemCleanupPair,
   joinCleanupsOfArray,
 } from '@isograph/disposable-types';
+import { constructLatest, mapCell, type ReadonlyCell } from './cell';
 
 /**
  * Steps that run in order on one record. Each step appends its results to one
@@ -199,6 +200,45 @@ export const applyDirectly = <R>(
   mergedSelectionSet: (constructRecord) => constructRecord(record),
   readerSelectionSet: (constructed, read) => read(constructed),
 });
+
+/**
+ * `field` returns a `ConstructedField` whose record is a cell. The selections
+ * below the field are constructed on each value that the cell holds, and each
+ * reader gets a cell.
+ */
+export function constructOnCellValue<TInput, R>(
+  field: (input: TInput) => ConstructedField<ReadonlyCell<R>>,
+): (input: TInput) => ConstructedField<R> {
+  return (input) => onCellValue(field(input));
+}
+
+/** The same for a field with `@disposable`. */
+export function constructOnCellValueDisposable<TInput, R>(
+  field: (input: TInput) => ItemCleanupPair<ConstructedField<ReadonlyCell<R>>>,
+): (input: TInput) => ItemCleanupPair<ConstructedField<R>> {
+  return (input) => {
+    const [constructedField, cleanup] = field(input);
+    return [onCellValue(constructedField), cleanup];
+  };
+}
+
+function onCellValue<R>(
+  inner: ConstructedField<ReadonlyCell<R>>,
+): ConstructedField<R> {
+  return {
+    mergedSelectionSet: (constructRecord) =>
+      inner.mergedSelectionSet((cell) =>
+        constructLatest(cell, constructRecord),
+      ),
+    readerSelectionSet: <C, T>(
+      constructed: never,
+      read: (constructedRecord: C) => T,
+    ) =>
+      inner.readerSelectionSet(constructed, (cell: ReadonlyCell<C>) =>
+        mapCell(cell, read),
+      ),
+  };
+}
 
 const noCleanup: CleanupFn = () => {};
 

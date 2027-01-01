@@ -5,7 +5,12 @@ import type {
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
-import { execute, readFields, wholeRecord } from '@isograph/runtime';
+import {
+  constructOnCellValue,
+  execute,
+  readFields,
+  wholeRecord,
+} from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Root$anId as Root__anId__resolver } from '../../plugins/graphql/entities/Root/fields/anId';
@@ -60,7 +65,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__anId__resolver,
+      field: constructOnCellValue(Root__anId__resolver),
       selfKey: null,
       args: [
         {
@@ -76,7 +81,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__boolean__resolver,
+      field: constructOnCellValue(Root__boolean__resolver),
       selfKey: null,
       args: [
         {
@@ -92,7 +97,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__float__resolver,
+      field: constructOnCellValue(Root__float__resolver),
       selfKey: null,
       args: [
         {
@@ -108,7 +113,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__int__resolver,
+      field: constructOnCellValue(Root__int__resolver),
       selfKey: null,
       args: [
         {
@@ -124,7 +129,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__noBoolean__resolver,
+      field: constructOnCellValue(Root__noBoolean__resolver),
       selfKey: null,
       args: [
         {
@@ -140,7 +145,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__noFloat__resolver,
+      field: constructOnCellValue(Root__noFloat__resolver),
       selfKey: null,
       args: [
         {
@@ -156,7 +161,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__noId__resolver,
+      field: constructOnCellValue(Root__noId__resolver),
       selfKey: null,
       args: [
         {
@@ -172,7 +177,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__noInt__resolver,
+      field: constructOnCellValue(Root__noInt__resolver),
       selfKey: null,
       args: [
         {
@@ -188,7 +193,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__noString__resolver,
+      field: constructOnCellValue(Root__noString__resolver),
       selfKey: null,
       args: [
         {
@@ -204,7 +209,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__someBoolean__resolver,
+      field: constructOnCellValue(Root__someBoolean__resolver),
       selfKey: null,
       args: [
         {
@@ -220,7 +225,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__someFloat__resolver,
+      field: constructOnCellValue(Root__someFloat__resolver),
       selfKey: null,
       args: [
         {
@@ -236,7 +241,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__someId__resolver,
+      field: constructOnCellValue(Root__someId__resolver),
       selfKey: null,
       args: [
         {
@@ -252,7 +257,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__someInt__resolver,
+      field: constructOnCellValue(Root__someInt__resolver),
       selfKey: null,
       args: [
         {
@@ -268,7 +273,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__someString__resolver,
+      field: constructOnCellValue(Root__someString__resolver),
       selfKey: null,
       args: [
         {
@@ -284,7 +289,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__string__resolver,
+      field: constructOnCellValue(Root__string__resolver),
       selfKey: null,
       args: [
         {

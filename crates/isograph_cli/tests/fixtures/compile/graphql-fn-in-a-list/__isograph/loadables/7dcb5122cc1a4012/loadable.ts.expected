@@ -5,7 +5,12 @@ import type {
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
-import { execute, readFields, wholeRecord } from '@isograph/runtime';
+import {
+  constructOnCellValue,
+  execute,
+  readFields,
+  wholeRecord,
+} from '@isograph/runtime';
 import {
   PetCard as Pet__PetCard__resolver,
   Page as Root__Page__resolver,
@@ -140,7 +145,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Pet__name__resolver,
+      field: constructOnCellValue(Pet__name__resolver),
       selfKey: 'id',
       args: [
         {

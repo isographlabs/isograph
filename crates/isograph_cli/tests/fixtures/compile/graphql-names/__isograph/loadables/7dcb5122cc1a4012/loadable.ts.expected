@@ -6,6 +6,7 @@ import type {
   ValueIndex,
 } from '@isograph/runtime';
 import {
+  constructOnCellValue,
   execute,
   readFields,
   readMatch,
@@ -75,7 +76,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__class__resolver,
+      field: constructOnCellValue(Root__class__resolver),
       selfKey: null,
       args: [
         {
@@ -91,7 +92,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__constructor__resolver,
+      field: constructOnCellValue(Root__constructor__resolver),
       selfKey: null,
       args: [
         {
@@ -107,7 +108,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__default__resolver,
+      field: constructOnCellValue(Root__default__resolver),
       selfKey: null,
       args: [
         {
@@ -123,7 +124,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__field__resolver,
+      field: constructOnCellValue(Root__field__resolver),
       selfKey: null,
       args: [
         {
@@ -139,7 +140,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__fn__resolver,
+      field: constructOnCellValue(Root__fn__resolver),
       selfKey: null,
       args: [
         {
@@ -155,7 +156,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__kind__resolver,
+      field: constructOnCellValue(Root__kind__resolver),
       selfKey: null,
       args: [
         {
@@ -171,7 +172,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__match__resolver,
+      field: constructOnCellValue(Root__match__resolver),
       selfKey: null,
       args: [
         {
@@ -187,7 +188,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__pet__resolver,
+      field: constructOnCellValue(Root__pet__resolver),
       selfKey: null,
       args: [
         {
@@ -203,7 +204,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__result__resolver,
+      field: constructOnCellValue(Root__result__resolver),
       selfKey: null,
       args: [
         {
@@ -219,7 +220,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__self__resolver,
+      field: constructOnCellValue(Root__self__resolver),
       selfKey: null,
       args: [
         {
@@ -235,7 +236,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__value__resolver,
+      field: constructOnCellValue(Root__value__resolver),
       selfKey: null,
       args: [
         {
@@ -251,7 +252,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__variables__resolver,
+      field: constructOnCellValue(Root__variables__resolver),
       selfKey: null,
       args: [
         {
@@ -281,7 +282,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__when__resolver,
+      field: constructOnCellValue(Root__when__resolver),
       selfKey: null,
       args: [
         {
@@ -443,7 +444,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Pet__constructor__resolver,
+      field: constructOnCellValue(Pet__constructor__resolver),
       selfKey: 'id',
       args: [
         {
@@ -459,7 +460,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Pet__value__resolver,
+      field: constructOnCellValue(Pet__value__resolver),
       selfKey: 'id',
       args: [
         {

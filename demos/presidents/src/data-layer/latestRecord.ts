@@ -1,4 +1,3 @@
-import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   brand,
   createCell,
@@ -30,36 +29,4 @@ function asyncResult<R>({ result }: PromiseWrapper<R>): Async<Result<R>> {
         : { kind: 'Result.Err', value: null },
     ),
   });
-}
-
-export function latestRecord<R>(cell: ReadonlyCell<R>) {
-  return {
-    mergedSelectionSet<C>(
-      construct: (record: R) => ItemCleanupPair<C>,
-    ): ItemCleanupPair<ReadonlyCell<C>> {
-      const [record, unsubscribe] = cell.subscribe((next) => {
-        const disposePrevious = dispose;
-        [value, dispose] = construct(next);
-        constructed.set(value);
-        disposePrevious();
-      });
-      let [value, dispose] = construct(record);
-      const constructed = createCell(value);
-      return [
-        constructed,
-        () => {
-          unsubscribe();
-          dispose();
-        },
-      ];
-    },
-    readerSelectionSet<C, T>(
-      constructed: ReadonlyCell<C>,
-      read: (record: C) => T,
-    ): ReadonlyCell<T> {
-      const [record] = constructed.subscribe((next) => result.set(read(next)));
-      const result = createCell(read(record));
-      return result;
-    },
-  };
 }

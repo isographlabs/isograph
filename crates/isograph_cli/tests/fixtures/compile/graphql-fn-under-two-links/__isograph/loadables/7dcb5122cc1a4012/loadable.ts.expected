@@ -6,6 +6,7 @@ import type {
   ValueIndex,
 } from '@isograph/runtime';
 import {
+  constructOnCellValue,
   execute,
   readFields,
   readMatch,
@@ -55,7 +56,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__pet__resolver,
+      field: constructOnCellValue(Root__pet__resolver),
       selfKey: null,
       args: [
         {
@@ -169,7 +170,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Pet__friend__resolver,
+      field: constructOnCellValue(Pet__friend__resolver),
       selfKey: 'id',
       args: [
         {
@@ -297,7 +298,7 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: Pet__friend__resolver,
+      field: constructOnCellValue(Pet__friend__resolver),
       selfKey: 'id',
       args: [
         {
@@ -473,7 +474,7 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Pet__name__resolver,
+      field: constructOnCellValue(Pet__name__resolver),
       selfKey: 'id',
       args: [
         {

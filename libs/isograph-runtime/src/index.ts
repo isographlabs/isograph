@@ -2,6 +2,8 @@ export {
   applyDirectly,
   type ArgumentName,
   type ConstructedField,
+  constructOnCellValue,
+  constructOnCellValueDisposable,
   execute,
   type NestedPlan,
   readFields,

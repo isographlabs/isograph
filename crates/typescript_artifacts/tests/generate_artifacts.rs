@@ -618,7 +618,7 @@ fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
 }
 
 #[test]
-fn a_cell_at_the_outside_of_a_target_is_not_in_the_constructed_field() {
+fn a_cell_at_the_outside_of_a_target_is_in_the_constructed_field() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -628,18 +628,32 @@ fn a_cell_at_the_outside_of_a_target_is_not_in_the_constructed_field() {
             export const favoritePet = iso(`field Root.favoritePet to Cell<Pet>`)(() => null);
             export const weight = iso(`field Kennel.weight to Option<Cell<Number>>`)(() => null);
             export const HomePage = iso(`field Root.HomePage => { favoritePet { name } }`)(() => null);
+            export const page = iso(`fn() => HomePage`);
         ",
     )]);
-    let iso = text_at(artifacts.as_slice(), "iso.ts");
-    let found = without_whitespace(iso);
-    for text in [
-        "ReadonlyCell, } from '@isograph/runtime';",
-        "=> ConstructedField<never extends T ? Pet : never>",
-        "=> ConstructedField<Option<ReadonlyCell<number>>>",
+    let loadable = in_loadable("fn() => HomePage", "loadable.ts");
+    for (file, text) in [
+        (
+            "iso.ts",
+            "=> ConstructedField<never extends T ? ReadonlyCell<Pet> : never>",
+        ),
+        (
+            "iso.ts",
+            "=> ConstructedField<Option<ReadonlyCell<number>>>",
+        ),
+        (
+            loadable.as_str(),
+            "field: constructOnCellValue(Root__favoritePet__resolver)",
+        ),
+        (
+            "entities/Root/fields/favoritePet/output_type.ts",
+            "readerSelectionSet<unknown, ReadonlyCell<TRead>>",
+        ),
     ] {
+        let found = text_at(artifacts.as_slice(), file);
         assert!(
-            found.contains(without_whitespace(text).as_str()),
-            "{text}\n{iso}"
+            without_whitespace(found).contains(without_whitespace(text).as_str()),
+            "{text}\n{found}"
         );
     }
 }

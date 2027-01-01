@@ -1,7 +1,7 @@
 import { useCell } from '@isograph/react';
-import { wrapPromise } from '@isograph/runtime';
+import { applyDirectly, wrapPromise } from '@isograph/runtime';
 import { iso } from '../../__isograph/iso';
-import { latestRecord, loaded } from '../../data-layer/latestRecord';
+import { loaded } from '../../data-layer/latestRecord';
 import { log } from '../../log';
 
 export const Biography = iso(`
@@ -13,7 +13,7 @@ export const Biography = iso(`
   const panel = import('./BiographyPanel').then(
     (module) => module.BiographyPanel,
   );
-  return latestRecord(loaded(wrapPromise(panel)));
+  return applyDirectly(loaded(wrapPromise(panel)));
 });
 
 export const BiographySection = iso(`

@@ -120,11 +120,11 @@ pub use schema::{
     variant_signature_of_declaration, variants_for_record,
 };
 pub use selectable_definition::{
-    SelectableFunction, field_argument_definitions, field_argument_names, field_description,
-    field_directive_set, field_files, field_function, field_has_parameters, field_header,
-    field_parameter_descriptions, field_parameter_signature, field_parameter_signatures,
-    field_target, field_type, field_type_parameters, parent_type_parameters, selectable_kind,
-    written_name,
+    SelectableFunction, field_argument_definitions, field_argument_names, field_cells_at_outside,
+    field_description, field_directive_set, field_files, field_function, field_has_parameters,
+    field_header, field_parameter_descriptions, field_parameter_signature,
+    field_parameter_signatures, field_target, field_type, field_type_parameters,
+    parent_type_parameters, selectable_kind, written_name,
 };
 pub use selectable_for_path::{
     LiteralRecords, RecordStep, entity_for_match_arms_path, entity_for_selection_set_path,

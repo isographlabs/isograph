@@ -1700,8 +1700,10 @@ The name has to be an identifier. For a step, it also must not be a reserved wor
 ///
 /// TypeScript reports a file without the export, and a function that returns no
 /// pair for a `@disposable` field. If the field has a target, it also reports a
-/// function that returns no constructed field. It does not check that the
-/// function accepts the object or that the value has the type of the target.
+/// function that returns no constructed field. If the target starts with `Cell`
+/// and a `fn` reaches the field, it also reports a function that returns no
+/// cell. It does not check that the function accepts the object, or any other
+/// part of the type of the value.
 #[derive(Clone, PartialEq)]
 pub struct TypeScriptArtifact(pub Arc<str>);
 ```
@@ -1731,7 +1733,7 @@ The function receives one object:
 What it returns depends on the field, as in a literal:
 
 - Without a `target`, it returns the value.
-- With a `target`, it returns a constructed field, such as [`applyDirectly(record)`](../fields.md#fields-with-to). `applyDirectly` is for a record that exists already. A field that has to wait for its records returns something else, as in [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record).
+- With a `target`, it returns a constructed field, such as [`applyDirectly(record)`](../fields.md#fields-with-to). With the target `Cell<Owner>`, the record is a cell of an `Owner`. `applyDirectly` is for a record that exists already. A field that has to wait for its records returns something else, as in [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record).
 - With `Disposable`, it returns a pair of one of these and a cleanup.
 
 This is the file of the disposable field `log(text: String)` of the plugin of the tests. The field is on every type, so the plugin doesn't know the type of `self`:
@@ -1756,8 +1758,9 @@ The plugin writes the type of the input itself, and TypeScript checks only a par
 - The file doesn't have the export.
 - The function of a `Disposable` field doesn't return a pair.
 - The function of a field with a target doesn't return a constructed field.
+- The function of a field whose target starts with `Cell` doesn't return a cell, and a `fn` reaches the field.
 
-It doesn't report a function that expects another input than the one it receives, or a record that doesn't have the type of the target.
+It doesn't report a function that expects another input than the one it receives, or a value that doesn't have the type of the target, also if the value is in a cell.
 
 ### The function of a step
 

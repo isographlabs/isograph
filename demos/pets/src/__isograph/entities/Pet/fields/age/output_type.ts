@@ -1,6 +1,7 @@
 import type {
   CheckedConstructedField,
   ConstructedOnRecord,
+  ReadonlyCell,
 } from '@isograph/runtime';
 import type { Pet$age as resolver } from '../../../../plugins/graphql/entities/Pet/fields/age';
 
@@ -13,4 +14,6 @@ export declare function Pet__age__constructed_field(
 >;
 export declare function Pet__age__read<TRead>(
   constructedField: ReturnType<typeof resolver>,
-): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;
+): ReturnType<
+  typeof constructedField.readerSelectionSet<unknown, ReadonlyCell<TRead>>
+>;

@@ -53,14 +53,13 @@ test('a field of the GraphQL store has one value for each set of arguments', () 
 
 test('a field of the GraphQL store gives its reader the same object at each read', () => {
   const graphqlStore = createGraphQLStore();
-  const { mergedSelectionSet, readerSelectionSet } = readField(
+  graphqlStore.cell('Pet', '3', 'name', {}).write('Makayla');
+  const [name] = readField(
     'Pet',
     'name',
     (value) => value as string,
-  )({ self: '3', parameters: { graphqlStore } });
-  const [constructed] = mergedSelectionSet(record);
-  const { getUnsafe } = readerSelectionSet(constructed, (name) => ({ name }));
-  expect(getUnsafe()).toBe(getUnsafe());
+  )({ self: '3', parameters: { graphqlStore } }).mergedSelectionSet(record);
+  expect(name.getUnsafe()).toBe(name.getUnsafe());
 });
 
 test('a write of an equal list to the GraphQL store notifies nobody', () => {

@@ -7,6 +7,8 @@ import type {
   VariableIndex,
 } from '@isograph/runtime';
 import {
+  constructOnCellValue,
+  constructOnCellValueDisposable,
   execute,
   readFields,
   readMatch,
@@ -53,7 +55,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructDisposableField',
-      field: Root__presidentsConnection__resolver,
+      field: constructOnCellValueDisposable(
+        Root__presidentsConnection__resolver,
+      ),
       selfKey: null,
       args: [
         {
@@ -206,7 +210,9 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     },
     {
       kind: 'ConstructDisposableField',
-      field: Root__presidentsConnection__resolver,
+      field: constructOnCellValueDisposable(
+        Root__presidentsConnection__resolver,
+      ),
       selfKey: null,
       args: [
         {
@@ -632,7 +638,7 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
     },
     {
       kind: 'ConstructField',
-      field: PresidentRef__fetch__resolver,
+      field: constructOnCellValue(PresidentRef__fetch__resolver),
       selfKey: null,
       args: [],
       data: [
@@ -777,7 +783,7 @@ const getRecordPlan15 = (): NestedPlan => (recordPlan15 ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
-      field: PresidentId__fetch__resolver,
+      field: constructOnCellValueDisposable(PresidentId__fetch__resolver),
       selfKey: null,
       args: [
         {
@@ -887,7 +893,7 @@ const getRecordPlan17 = (): NestedPlan => (recordPlan17 ??= {
     },
     {
       kind: 'ConstructField',
-      field: PresidentRef__fetch__resolver,
+      field: constructOnCellValue(PresidentRef__fetch__resolver),
       selfKey: null,
       args: [],
       data: [
@@ -1109,7 +1115,7 @@ const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
     },
     {
       kind: 'ConstructDisposableField',
-      field: President__facts__resolver,
+      field: constructOnCellValueDisposable(President__facts__resolver),
       selfKey: 'id',
       args: [
         {

@@ -1,6 +1,7 @@
 import type {
   CheckedConstructedField,
   ConstructedOnRecord,
+  ReadonlyCell,
 } from '@isograph/runtime';
 import type { presidents as resolver } from '../../../../../data-layer/fields.ts';
 
@@ -13,4 +14,6 @@ export declare function Root__presidents__constructed_field(
 >;
 export declare function Root__presidents__read<TRead>(
   constructedField: ReturnType<typeof resolver>[0],
-): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;
+): ReturnType<
+  typeof constructedField.readerSelectionSet<unknown, ReadonlyCell<TRead>>
+>;

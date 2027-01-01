@@ -7,6 +7,8 @@ import type {
   VariableIndex,
 } from '@isograph/runtime';
 import {
+  constructOnCellValue,
+  constructOnCellValueDisposable,
   execute,
   readFields,
   readMatch,
@@ -86,7 +88,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructDisposableField',
-      field: Root__presidents__resolver,
+      field: constructOnCellValueDisposable(Root__presidents__resolver),
       selfKey: null,
       args: [
         {
@@ -272,7 +274,7 @@ const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
     },
     {
       kind: 'ConstructField',
-      field: TermRef__fetch__resolver,
+      field: constructOnCellValue(TermRef__fetch__resolver),
       selfKey: null,
       args: [],
       data: [
@@ -298,7 +300,7 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
-      field: TermId__fetch__resolver,
+      field: constructOnCellValueDisposable(TermId__fetch__resolver),
       selfKey: null,
       args: [
         {
@@ -494,7 +496,7 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
     },
     {
       kind: 'ConstructField',
-      field: PresidentRef__fetch__resolver,
+      field: constructOnCellValue(PresidentRef__fetch__resolver),
       selfKey: null,
       args: [],
       data: [
@@ -520,7 +522,7 @@ const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
-      field: PresidentId__fetch__resolver,
+      field: constructOnCellValueDisposable(PresidentId__fetch__resolver),
       selfKey: null,
       args: [
         {
