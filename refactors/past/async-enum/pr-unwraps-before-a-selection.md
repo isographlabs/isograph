@@ -1,5 +1,7 @@
 # Unwraps stand before any selection
 
+This is built, as [PR 2558](https://github.com/isographlabs/isograph/pull/2558) and [PR 2559](https://github.com/isographlabs/isograph/pull/2559). The demos use it since [PR 2560](https://github.com/isographlabs/isograph/pull/2560).
+
 An unwrap inside braces stands before a selection of any kind: a field, a `match`, a `when`, a `fn` or a selection set. The value of the selection has the types of the unwraps around it.
 
 ```iso

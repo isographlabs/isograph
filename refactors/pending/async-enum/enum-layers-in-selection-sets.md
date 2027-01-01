@@ -121,7 +121,7 @@ Unwraps stand in three places.
 
 - They stand after the `=>` of a field declaration. The value of the selection set is then the `data` of the field.
 - They stand after the `=>` of a `fn`, a top-level `fn` and a nested one. The value of the selection set is then the value of the `fn`.
-- They stand before a selection inside a selection set, after its alias if it has one ([pr-unwraps-before-a-selection.md](./pr-unwraps-before-a-selection.md)). Before braces the alias is needed, because the value of the inner selection set needs a key in the object of the enclosing one. The selections in these braces are on the current record.
+- They stand before a selection inside a selection set, after its alias if it has one ([pr-unwraps-before-a-selection.md](../../past/async-enum/pr-unwraps-before-a-selection.md)). Before braces the alias is needed, because the value of the inner selection set needs a key in the object of the enclosing one. The selections in these braces are on the current record.
 
 ```text
 field Pet.PetCard => Cell* Async* Result* { … }

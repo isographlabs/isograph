@@ -38,7 +38,7 @@ export const PetDetails = iso(`
 
 ## The removed layers in a plan
 
-These types are in [selection_set_layers.rs](../../../crates/isograph_compiler/src/plan_block.rs). [plugin-api.md](../../../docs-website/docs/plugins/plugin-api.md#plandata) shows them with their comments.
+These types are in [selection_set_layers.rs](../../../crates/isograph_compiler/src/plan_layers.rs). [plugin-api.md](../../../docs-website/docs/plugins/plugin-api.md#plandata) shows them with their comments.
 
 ```rust
 /// What the unwraps remove.
@@ -151,7 +151,7 @@ The page and the `fn` have the same reader for `mother`, so a call of `loadBiogr
 
 ### How the compiler finds the layers
 
-The functions are in [field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs), [entry_layers.rs](../../../crates/isograph_compiler/src/entry_layers.rs) and [selection_set_layers.rs](../../../crates/isograph_compiler/src/plan_block.rs).
+The functions are in [field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs), [entry_layers.rs](../../../crates/isograph_compiler/src/entry_layers.rs) and [selection_set_layers.rs](../../../crates/isograph_compiler/src/plan_layers.rs).
 
 ```rust
 pub(crate) fn layers_at_selection(db, client, field, target: &FieldType, enclosing: &[EnclosingType], entries) -> Vec<LayerAtSelection>;
