@@ -2,7 +2,6 @@
 export const Page = iso(`
   field Root.Page => {
     pet { onOption }
-    pets { onArray }
     edge { onEdge }
   }
 `)(read);

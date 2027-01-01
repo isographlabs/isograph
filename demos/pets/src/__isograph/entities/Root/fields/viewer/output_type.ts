@@ -1,7 +1,6 @@
 import type {
   CheckedConstructedField,
   ConstructedOnRecord,
-  ReadonlyCell,
 } from '@isograph/runtime';
 import type { Root$viewer as resolver } from '../../../../plugins/graphql/entities/Root/fields/viewer';
 
@@ -14,6 +13,4 @@ export declare function Root__viewer__constructed_field(
 >;
 export declare function Root__viewer__read<TRead>(
   constructedField: ReturnType<typeof resolver>,
-): ReturnType<
-  typeof constructedField.readerSelectionSet<unknown, ReadonlyCell<TRead>>
->;
+): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;

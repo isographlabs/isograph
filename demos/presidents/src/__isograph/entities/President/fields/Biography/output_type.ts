@@ -15,9 +15,7 @@ export declare function President__Biography__constructed_field(
 >;
 export declare function President__Biography__read<TRead>(
   constructedField: ReturnType<typeof resolver>,
-): ReturnType<
-  typeof constructedField.readerSelectionSet<unknown, ReadonlyCell<TRead>>
->;
+): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;
 export type President__Biography__opaque =
   Parameters<
     Parameters<ReturnType<typeof resolver>['mergedSelectionSet']>[0]

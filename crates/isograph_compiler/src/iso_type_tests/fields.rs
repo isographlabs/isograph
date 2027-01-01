@@ -144,7 +144,7 @@ fn an_enum_error_says_which_field_or_payload_has_the_type() {
         (
             "Array<User>",
             "choice { when Some {} }",
-            "`choice` has type `Array<User>`, and `Array<User>` is a list, so it has no variant `Some`.",
+            "`choice` has type `Array<User>`, and `User` is an opaque entity, so it has no variant `Some`.",
         ),
         (
             "T",

@@ -197,6 +197,7 @@ pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
         owner,
         selection,
         loadable.layers.as_ref(),
+        None,
         imports,
     )?;
     let params = loadable

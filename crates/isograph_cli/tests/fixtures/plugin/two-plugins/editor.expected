@@ -24,7 +24,7 @@ src/page.ts:05:21 pets
 src/page.ts:05:28 log
   field **T.log**
   
-  `T` is `Array<Pet>`
+  `T` is `Pet`
   defined at <project>/a.ts:6:36
 src/page.ts:05:35 greet
   `field Owner.greet(mood: Mood)`

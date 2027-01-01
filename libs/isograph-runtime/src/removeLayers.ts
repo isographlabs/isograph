@@ -16,8 +16,8 @@ type Selections = ReadonlyArray<{
 }>;
 
 /**
- * `unwrapped` of a `Removed` counts the `Unwrapped` outwards, and 0 is the
- * innermost one around the layer. `index` is a position in its `unwraps`.
+ * `unwrapped` of a `Removed` counts the `Unwrapped` inwards, and 0 is the
+ * outermost one. `index` is a position in its `unwraps`.
  */
 type Layers =
   | {
@@ -27,9 +27,9 @@ type Layers =
       readonly payload: Layers;
     }
   | { readonly kind: 'Variants'; readonly arms: ReadonlyArray<Arm> }
-  | { readonly kind: 'Cell'; readonly payload: Layers }
   | { readonly kind: 'Object'; readonly selections: Selections }
   | Unwrapped
+  | { readonly kind: 'List'; readonly payload: Layers }
   | null;
 
 type Unwrapped = {
@@ -58,27 +58,36 @@ export function readWithoutLayers(layers: Layers, read: Reader): Reader {
 
 function valueWithoutLayers(layers: Layers, value: unknown): unknown {
   return removeFromValue(
-    { layer: noLayer, index: 0, unwrapped: [], nextChange: null },
+    {
+      layer: noLayer,
+      unwrapped: 0,
+      index: 0,
+      around: [],
+      nextChange: null,
+    },
     layers,
     value,
   );
 }
 
-/** The layers of the unwraps before `index` are no longer in `value`. */
+/**
+ * `value` is the one that the last of `around` stands before. The layers of its
+ * unwraps before `index` are no longer in it.
+ */
 function valueFromType(
-  unwrapped: Unwrapped,
+  around: ReadonlyArray<Unwrapped>,
   index: number,
   nextChange: NextChange | null,
   value: unknown,
 ): unknown {
-  const layer = unwrapped.unwraps[index];
+  const layer = around.at(-1)!.unwraps[index];
   return layer == null
-    ? removeType(unwrapped, index, noLayer, nextChange, value)
+    ? removeType(around, index, noLayer, nextChange, value)
     : layer.map(
-        removeType(unwrapped, index, layer, nextChange, value),
+        removeType(around, index, layer, nextChange, value),
         nextChange,
         (inside, nextChange) =>
-          valueFromType(unwrapped, index + 1, nextChange, inside),
+          valueFromType(around, index + 1, nextChange, inside),
       );
 }
 
@@ -156,23 +165,24 @@ export function enumFunctions(
 
 type Pass<TLayer> = {
   readonly layer: LayerFunctions<TLayer>;
-  /** A position in the `unwraps` of the last of `unwrapped`. */
+  /** With `index`, the place of the unwrap whose layers are removed. */
+  readonly unwrapped: number;
   readonly index: number;
-  /** The innermost one is the first. */
-  readonly unwrapped: ReadonlyArray<Unwrapped>;
+  /** The outermost one is the first. */
+  readonly around: ReadonlyArray<Unwrapped>;
   readonly nextChange: NextChange | null;
 };
 
 function removeType<TLayer>(
-  unwrapped: Unwrapped,
+  around: ReadonlyArray<Unwrapped>,
   index: number,
   layer: LayerFunctions<TLayer>,
   nextChange: NextChange | null,
   value: unknown,
 ): TLayer {
   return removeFromValue(
-    { layer, index, unwrapped: [unwrapped], nextChange },
-    unwrapped.payload,
+    { layer, unwrapped: around.length - 1, index, around, nextChange },
+    around.at(-1)!.payload,
     value,
   );
 }
@@ -199,15 +209,12 @@ function removeFromValue<TLayer>(
   layers: Layers,
   value: unknown,
 ): TLayer {
-  const { layer, index, unwrapped } = pass;
+  const { layer } = pass;
   if (layers?.kind === 'Unwrapped') {
+    const around = [...pass.around, layers];
     return layer === noLayer
-      ? layer.of(valueFromType(layers, 0, pass.nextChange, value))
-      : removeFromValue(
-          { ...pass, unwrapped: [layers, ...unwrapped] },
-          layers.payload,
-          value,
-        );
+      ? layer.of(valueFromType(around, 0, pass.nextChange, value))
+      : removeFromValue({ ...pass, around }, layers.payload, value);
   }
   // The value of a `when` of another variant is `null`.
   if (layers == null || value == null) {
@@ -216,29 +223,28 @@ function removeFromValue<TLayer>(
   switch (layers.kind) {
     case 'Object':
       return removeFromObject(pass, layers.selections, value);
+    case 'List':
+      return layer.collect(
+        (value as ReadonlyArray<unknown>).map((item) =>
+          removeFromValue(pass, layers.payload, item),
+        ),
+        (items) => items,
+      );
     case 'Variants':
       return removeFromVariant(pass, layers.arms, value as Enum);
-    case 'Cell':
-      // No unwrap around the cell removes a layer inside it.
-      return layer.of(
-        layer === noLayer
-          ? mapCell(value as ReadonlyCell<unknown>, (inside, nextChange) =>
-              removeFromValue({ ...pass, nextChange }, layers.payload, inside),
-            )
-          : value,
-      );
     case 'Removed': {
-      const removedBy = unwrapped[layers.unwrapped];
-      const isOfThisPass = layers.unwrapped === unwrapped.length - 1;
-      if (removedBy == null || (isOfThisPass && layers.index < index)) {
+      const places = layers.unwrapped - pass.unwrapped;
+      const place = places === 0 ? layers.index - pass.index : places;
+      if (place < 0) {
         return removeFromValue(pass, layers.payload, value);
       }
-      if (isOfThisPass && layers.index === index) {
+      if (place === 0) {
         return layer.flatMap(value as TLayer, (inside) =>
           removeFromValue(pass, layers.payload, inside),
         );
       }
-      return removedBy.unwraps[layers.index]!.traverse(layer, value, (inside) =>
+      const removedBy = pass.around[layers.unwrapped]!.unwraps[layers.index]!;
+      return removedBy.traverse(layer, value, (inside) =>
         removeFromValue(pass, layers.payload, inside),
       );
     }

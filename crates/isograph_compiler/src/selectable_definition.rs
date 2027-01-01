@@ -6,7 +6,7 @@ use common_lang_types::{
     VariableName,
 };
 use indexmap::{IndexSet, set::Slice};
-use iso_types::{ARRAY, EntityType, FieldType, IsoType, TypeParameterName};
+use iso_types::{EntityType, FieldType, IsoType, TypeParameterName};
 use isograph_parser::{
     IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, VariableDeclarationList,
     complete,
@@ -26,7 +26,7 @@ use crate::directive_set::{
 };
 use crate::entity_definition::{Member, declared_key, named_type_parameters};
 use crate::field_declaration::{
-    ParameterSignature, field_declaration_diagnostic, parameter_source,
+    OutsideLayer, ParameterSignature, field_declaration_diagnostic, parameter_source,
     unparsed_argument_definition,
 };
 use crate::plugin::{
@@ -95,7 +95,6 @@ pub(crate) struct SelectableParameter {
 pub enum SelectableFunction {
     Attached,
     SelectMember,
-    SelectListMember,
     Plugin(ExportOfPlugin),
 }
 
@@ -159,7 +158,6 @@ fn definition_of_key<TProfile: CompilationProfile>(
     let Member { type_, description } = declared_key(db, client, entity, key).as_ref()?;
     let parent_type_parameters = named_type_parameters(db, client, entity)?;
     let parent = EntityType::declared(entity, parent_type_parameters);
-    let is_list = matches!(type_, Ok(IsoType::Entity(type_)) if type_.name() == *ARRAY);
     SelectableDefinition {
         parent: IsoType::Entity(parent).wrap_ok(),
         parent_type_parameters: parent_type_parameters
@@ -171,11 +169,7 @@ fn definition_of_key<TProfile: CompilationProfile>(
         target: type_.clone().map(FieldType::from).wrap_some(),
         directive_set: SelectableDeclarationDirectiveSet::None.wrap_ok(),
         description: description.dereference(),
-        function: if is_list {
-            SelectableFunction::SelectListMember
-        } else {
-            SelectableFunction::SelectMember
-        },
+        function: SelectableFunction::SelectMember,
     }
     .wrap_some()
 }
@@ -394,16 +388,6 @@ pub fn written_name(type_: &IsoType) -> EntityName {
         IsoType::Entity(entity) => entity.name(),
         IsoType::Parameter(name) => name.unchecked_conversion(),
     }
-}
-
-fn only_type_argument(type_: &FieldType) -> Option<&FieldType> {
-    let FieldType::Entity(entity) = type_ else {
-        return None;
-    };
-    let [argument] = entity.arguments() else {
-        return None;
-    };
-    argument.wrap_some()
 }
 
 #[memo]
@@ -679,45 +663,33 @@ pub fn field_type<TProfile: CompilationProfile>(
         .map(|target| target.of_field(field, scope.as_slice()))
 }
 
+/// The lists and cells at the outside of the type of `field`, from the outside
+/// in.
 #[memo]
-pub fn field_cells_at_outside<TProfile: CompilationProfile>(
+pub fn field_outside_layers<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> DiagnosticResult<usize> {
-    field_type(db, client, field)
-        .clone_err()?
-        .cells_at_outside()
+) -> DiagnosticResult<Vec<OutsideLayer>> {
+    let type_ = field_type(db, client, field).clone_err()?;
+    std::iter::successors(type_.wrap_some(), |type_| type_.inside_layers(1))
+        .map_while(|type_| OutsideLayer::of_entity(type_.entity_name()?))
+        .collect::<Vec<_>>()
         .wrap_ok()
 }
 
-/// The record that a selection set on `field` reads if no unwrap removes a
-/// layer. `None` when the type of the field is `_`. `Some(Err(_))` when the
-/// type has an error, and when no definition has this key. For a member of the
-/// type `Array<X>` this is `X`.
-#[memo]
+/// The type of what a selection of `field` leads to, as it is declared. `None`
+/// when the type of the field is `_`. `Some(Err(_))` when the type has an
+/// error, and when no definition has this key.
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<DiagnosticResult<FieldType>> {
-    let target = match field_type(db, client, field) {
-        Ok(FieldType::Opaque(_)) => return None,
-        Ok(target) => target,
-        Err(error) => return error.clone().wrap_err().wrap_some(),
-    };
-    let record = match field_function(db, client, field) {
-        Ok(SelectableFunction::SelectListMember) => {
-            only_type_argument(target).ok_or_else(invalid_type)
-        }
-        Ok(
-            SelectableFunction::SelectMember
-            | SelectableFunction::Attached
-            | SelectableFunction::Plugin(_),
-        ) => target.wrap_ok(),
-        Err(error) => error.clone().wrap_err(),
-    };
-    record.cloned().wrap_some()
+) -> Option<&DiagnosticResult<FieldType>> {
+    match field_type(db, client, field) {
+        Ok(FieldType::Opaque(_)) => None,
+        target => target.wrap_some(),
+    }
 }
 
 #[memo]

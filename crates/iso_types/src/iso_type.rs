@@ -6,7 +6,7 @@ use intern::string_key::Intern;
 use prelude::Postfix;
 
 use crate::{
-    CELL, EntityName, OPTION, OpaqueBuiltIn, ROOT, SOURCE_POSITION, STRING, SelectableKey,
+    EntityName, OPTION, OpaqueBuiltIn, ROOT, SOURCE_POSITION, STRING, SelectableKey,
     TypeParameterName, UNIT,
 };
 
@@ -246,18 +246,6 @@ impl FieldType {
             },
             Self::Parameter(_) | Self::Opaque(_) => None,
         })
-    }
-
-    /// The number of `Cell` layers at the outside, which is 2 for
-    /// `Cell<Cell<Option<Cell<Pet>>>>`.
-    pub fn cells_at_outside(&self) -> usize {
-        match self {
-            Self::Entity(entity) if entity.name == *CELL => entity
-                .arguments
-                .first()
-                .map_or(0, |inner| inner.cells_at_outside() + 1),
-            Self::Entity(_) | Self::Parameter(_) | Self::Opaque(_) => 0,
-        }
     }
 
     pub fn with_arguments(

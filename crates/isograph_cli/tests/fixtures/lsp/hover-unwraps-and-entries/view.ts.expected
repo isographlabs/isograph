@@ -59,3 +59,35 @@ export const Before = iso(`
     Async(*await) Result* *await name
   }
 `)(f);
+export const litter = iso(`
+  field Root.litter to Litter
+`)(f);
+export const Litters = iso(`
+  field Root.Litters => Async* {
+    litter {
+      pets {
+        name
+      }
+    }
+  }
+`)(f);
+export const weight = iso(`
+  field Pet.weight to Cell<Async<String>>
+`)(f);
+export const Weights = iso(`
+  field Root.Weights => Cell* {
+    litter {
+      pets {
+        later: Cell(*cell) *cell weight
+      }
+    }
+  }
+`)(f);
+export const Nested = iso(`
+  field Pet.Nested => Async* {
+    name
+    later: Async* {
+      name
+    }
+  }
+`)(f);

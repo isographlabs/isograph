@@ -327,6 +327,6 @@ export const PetTable = iso(`
 });
 ```
 
-A selection set cannot select from the items of a list that is inside an enum. `petsAfter` therefore has no selection set, and each item is a whole `Pet`.
+`petsAfter` has no selection set here, so each item is a whole `Pet`.
 
 The first page has to start at the first item of the list. The hook returns the same properties as the other one. It does not know the length of the list, so `fetchMore` becomes `null` only after a page without items.

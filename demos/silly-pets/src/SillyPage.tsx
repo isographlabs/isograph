@@ -1,3 +1,4 @@
+import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const SillyPage = iso(`
@@ -12,7 +13,7 @@ export const SillyPage = iso(`
       bring<String>("a ball")
       greeting
       Wish
-      toys {
+      Cell* toys {
         first
         second
       }
@@ -22,14 +23,14 @@ export const SillyPage = iso(`
 `)(({ data }) => {
   const { silly, sillyPet } = data;
   return function SillyPageComponent() {
+    const toys = useCell(sillyPet.toys);
     return (
       <main>
         <p>{silly.uppercase}</p>
         <p>
           {sillyPet.greeting} {sillyPet.shout} <sillyPet.Wish />, brings{' '}
-          {sillyPet.bring} and hides {sillyPet.toys.first} and{' '}
-          {sillyPet.toys.second}. {sillyPet.name} was born in{' '}
-          {sillyPet.birthday.value?.getFullYear()}.
+          {sillyPet.bring} and hides {toys.first} and {toys.second}.{' '}
+          {sillyPet.name} was born in {sillyPet.birthday.value?.getFullYear()}.
         </p>
       </main>
     );

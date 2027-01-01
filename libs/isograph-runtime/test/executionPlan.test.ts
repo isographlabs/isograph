@@ -3,15 +3,15 @@ import { beforeEach, describe, expect, expectTypeOf, test } from 'vitest';
 import {
   applyDirectly,
   constructOnCellValue,
-  constructOnCellValueDisposable,
+  constructOnItems,
   createCell,
   execute as executeWithGlobals,
   getPromiseState,
   readFields,
   readMatch,
   readRecord,
+  readValue,
   returnData,
-  selectListMember,
   selectMember,
   selectVariant,
   transpose,
@@ -530,11 +530,11 @@ describe('execute', () => {
       expect(execute(plan, [], { president })[0]).toBe(president);
     });
 
-    test('each item of a list member is a record of its step', () => {
+    test('each item of a list is a record of the plan of its step', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
-          field: selectListMember('terms'),
+          field: constructOnItems,
           selfKey: null,
           args: [],
           data: null,
@@ -552,7 +552,7 @@ describe('execute', () => {
           }),
         },
       ];
-      const [value, dispose] = execute(plan, [], { terms: [22, 24] });
+      const [value, dispose] = execute(plan, [], [22, 24]);
       expect(value).toEqual([{ card: 22 }, { card: 24 }]);
       dispose();
       expect(count('dispose Card')).toBe(2);
@@ -562,21 +562,33 @@ describe('execute', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'ConstructField',
-          field: selectListMember('terms'),
+          field: selectMember('terms'),
           selfKey: null,
           args: [],
           data: null,
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructOpaqueField',
-                field: opaque('Card', ({ self }) => self),
+                kind: 'ConstructField',
+                field: constructOnItems,
                 selfKey: null,
                 args: [],
                 data: null,
+                nested: () => ({
+                  steps: [
+                    {
+                      kind: 'ConstructOpaqueField',
+                      field: opaque('Card', ({ self }) => self),
+                      selfKey: null,
+                      args: [],
+                      data: null,
+                    },
+                  ],
+                  selectionSets: [readFields([select('card', 0)])],
+                }),
               },
             ],
-            selectionSets: [readRecord, readFields([select('card', 0)])],
+            selectionSets: [readRecord, readValue(0 as ValueIndex)],
           }),
         },
         {
@@ -596,11 +608,9 @@ describe('execute', () => {
       expect(data.cards).toEqual([{ card: 22 }, { card: 24 }]);
     });
 
-    test('a list member can have more items than a call can have arguments', () => {
+    test('a list can have more items than a call can have arguments', () => {
       const terms = Array.from({ length: 200_000 }, (_, index) => index);
-      const { mergedSelectionSet } = selectListMember('terms')({
-        self: { terms },
-      });
+      const { mergedSelectionSet } = constructOnItems({ self: terms });
       let disposed = 0;
       const [items, dispose] = mergedSelectionSet((term) => [
         term,
@@ -716,14 +726,28 @@ describe('execute', () => {
       selectionSets: [readFields([select('card', 0)])],
     });
 
+    const planOfCell = (): NestedPlan => ({
+      steps: [
+        {
+          kind: 'ConstructField',
+          field: constructOnCellValue,
+          selfKey: null,
+          args: [],
+          data: null,
+          nested: planOfCard,
+        },
+      ],
+      selectionSets: [readValue(0 as ValueIndex)],
+    });
+
     const onValueOf = (cell: ReadonlyCell<unknown>): ExecutionPlan => [
       {
         kind: 'ConstructField',
-        field: constructOnCellValue(() => applyDirectly(cell)),
+        field: () => applyDirectly(cell),
         selfKey: null,
         args: [],
         data: null,
-        nested: planOfCard,
+        nested: planOfCell,
       },
     ];
 
@@ -761,14 +785,14 @@ describe('execute', () => {
         [
           {
             kind: 'ConstructDisposableField',
-            field: constructOnCellValueDisposable(() => [
+            field: () => [
               applyDirectly(name),
               () => log.push('dispose the field'),
-            ]),
+            ],
             selfKey: null,
             args: [],
             data: null,
-            nested: planOfCard,
+            nested: planOfCell,
           },
         ],
         [],

@@ -7,7 +7,7 @@ export const Page = iso(`
         Some => { name }
         None => {}
       }
-      Among => { count }
+      Among => { name }
       Sleepy => match {
         Little => {}
         Very => {}

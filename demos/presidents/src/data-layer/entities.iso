@@ -140,14 +140,6 @@ struct President @description(
   )
 }
 
-struct PresidentList @description(
-  "The favorites page lists the presidents with a medal."
-) {
-  presidents: Array<President> @description(
-    "Cleveland appears once, although he served two terms."
-  )
-}
-
 struct Facts @description("One response has both facts about a president.") {
   birthplace: String
   funFact: String

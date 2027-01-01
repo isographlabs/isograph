@@ -1,7 +1,9 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
+  ConstructedField,
   NestedPlan,
+  ReadonlyCell,
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
@@ -11,6 +13,7 @@ import {
   execute,
   readFields,
   readMatch,
+  readValue,
   removeLayers,
   selectVariant,
   wholeRecord,
@@ -35,6 +38,7 @@ import { Root$when as Root__when__resolver } from '../../plugins/graphql/entitie
 import { request } from '../../plugins/graphql/requests/Query_c272cdea48bc2a8b';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
+type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -69,7 +73,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__class__resolver),
+      field: Root__class__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -85,7 +91,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__constructor__resolver),
+      field: Root__constructor__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -101,7 +109,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__default__resolver),
+      field: Root__default__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -117,7 +127,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__field__resolver),
+      field: Root__field__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -133,7 +145,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__fn__resolver),
+      field: Root__fn__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -149,7 +163,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__kind__resolver),
+      field: Root__kind__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -165,7 +181,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__match__resolver),
+      field: Root__match__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -181,7 +199,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__pet__resolver),
+      field: Root__pet__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -197,7 +217,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__result__resolver),
+      field: Root__result__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -213,7 +235,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__self__resolver),
+      field: Root__self__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -229,7 +253,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__value__resolver),
+      field: Root__value__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -245,7 +271,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__variables__resolver),
+      field: Root__variables__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -275,7 +303,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__when__resolver),
+      field: Root__when__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -529,11 +559,27 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: selectVariant('Async.Pending'),
+      field: constructOnCellValue,
       selfKey: null,
       args: [],
       data: null,
       nested: getRecordPlan2,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan3,
     },
     {
       kind: 'ConstructField',
@@ -541,7 +587,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: getRecordPlan4,
     },
   ],
   selectionSets: [
@@ -557,15 +603,15 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
     ]),
   ],
 });
-let recordPlan2: NestedPlan | null = null;
-const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [],
   selectionSets: [
     readFields([]),
   ],
 });
-let recordPlan3: NestedPlan | null = null;
-const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -573,7 +619,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan2,
+      nested: getRecordPlan3,
     },
     {
       kind: 'ConstructField',
@@ -581,7 +627,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan4,
+      nested: getRecordPlan5,
     },
   ],
   selectionSets: [
@@ -597,12 +643,14 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
     ]),
   ],
 });
-let recordPlan4: NestedPlan | null = null;
-const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Pet__constructor__resolver),
+      field: Pet__constructor__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: 'id',
       args: [
         {
@@ -618,7 +666,9 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Pet__value__resolver),
+      field: Pet__value__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: 'id',
       args: [
         {

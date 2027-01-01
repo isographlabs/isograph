@@ -6,51 +6,56 @@ use iso_types::{
     FieldType, IsoType, SelectableKey, TypeParameterName, field_key, field_key_on_record, root_type,
 };
 use isograph_parser::{
-    ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode, MatchArmPath,
-    MatchArmsPath, ParsedIsoLiteral, SelectableNameWrapperPath, SelectionBodyParent,
-    SelectionItemParent, SelectionPath, SelectionSet, SelectionSetParent, SelectionSetPath,
-    VariantValuePath, positioned_items,
+    ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode,
+    LoadableDeclarationParent, MatchArmPath, MatchArmsPath, ParsedIsoLiteral,
+    SelectableNameWrapperPath, SelectionBodyParent, SelectionItemParent, SelectionPath,
+    SelectionSet, SelectionSetParent, SelectionSetPath, VariantValuePath, positioned_items,
 };
 use prelude::Postfix;
-use span::WithSpan;
+use span::{WithSpan, WithSpanPostfix};
 
 use crate::declaration::resolve_type_with;
 use crate::directive_set::Directive;
-use crate::enclosing_types::enclosing_types_of_item;
 use crate::entity_definition::declared_type;
-use crate::entry_layers::{TargetAtSelection, target_at_selection};
-use crate::field_declaration::{declared_parent, field_declaration_diagnostic, selected_target};
+use crate::entry_layers::{LayersToRemove, ParentType};
+use crate::field_declaration::{declared_parent, field_declaration_diagnostic, selected_type};
 use crate::resolve_selection::{
     SelectedField, SelectionDetails, bind_written_arguments, resolve_variant, selected_field,
-    selection_details, wildcard_payload,
+    selection_details,
 };
 use crate::type_parameter_for_path::{type_parameters_around_value, type_parameters_in_scope};
 use crate::validation::SELECTION_ON_OPAQUE_TYPE;
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, IsographDb, ParameterSource,
-    field_argument_definitions, field_parent,
+    field_argument_definitions, field_parent, field_target,
 };
 
 fn require_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &TargetAtSelection,
-    name: VariantName,
-) -> DiagnosticResult<TargetAtSelection> {
-    resolve_variant(db, client, record.parent(None), name, &mut |_| {})
-        .map(|(_, payload)| payload)
-        .ok_or_else(|| Diagnostic::new(format!("Cannot resolve the payload of `{name}`."), None))
+    parent: &ParentType,
+    variant: WithSpan<VariantName>,
+) -> DiagnosticResult<ParentType> {
+    resolve_variant(db, client, parent, variant, &mut |_| {})
+        .map(|(_, payload)| payload.parent)
+        .ok_or_else(|| {
+            let message = format!("Cannot resolve the payload of `{}`.", variant.item);
+            Diagnostic::new(message, None)
+        })
 }
 
 fn arm_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &TargetAtSelection,
+    parent: &ParentType,
     arm: &MatchArmPath<'_>,
-) -> DiagnosticResult<TargetAtSelection> {
-    match arm.inner.pattern.item.reference() {
-        ArmPattern::Variant(name) => require_payload(db, client, record, name.0),
-        ArmPattern::Wildcard(_) => TargetAtSelection::new(wildcard_payload(), Vec::new()).wrap_ok(),
+) -> DiagnosticResult<ParentType> {
+    let pattern = arm.inner.pattern.reference();
+    match pattern.item.reference() {
+        ArmPattern::Variant(name) => {
+            require_payload(db, client, parent, name.0.with_span(pattern.location))
+        }
+        ArmPattern::Wildcard(_) => parent.inside_wildcard().wrap_ok(),
     }
 }
 
@@ -75,9 +80,10 @@ pub fn selection_key<TProfile: CompilationProfile>(
 fn target_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    parent: &ParentType,
     selection: &SelectionPath<'_>,
     selected: SelectedField,
-) -> DiagnosticResult<TargetAtSelection> {
+) -> DiagnosticResult<ParentType> {
     let selected = bind_written_arguments(
         db,
         client,
@@ -85,17 +91,16 @@ fn target_record<TProfile: CompilationProfile>(
         selected,
         selection.inner.type_arguments.as_ref(),
     );
-    let target = selected_target(db, client, selected.reference())
-        .ok_or_else(|| Diagnostic::new(SELECTION_ON_OPAQUE_TYPE, None))??;
-    target_at_selection(
-        db,
-        client,
-        selected.field,
-        target.reference(),
-        enclosing_types_of_item(selection.parent.reference()).as_slice(),
-        selection.inner.entries.as_slice(),
-    )
-    .wrap_ok()
+    if field_target(db, client, selected.field).is_none() {
+        return Diagnostic::new(SELECTION_ON_OPAQUE_TYPE, None).wrap_err();
+    }
+    let type_ = selected_type(db, client, selected.reference())?;
+    let name = selection.inner.name.map(|name| name.0);
+    let entries = selection.inner.entries.as_slice();
+    parent
+        .inside_field(db, client, type_, name, entries, LayersToRemove::UpToBraces)
+        .parent
+        .wrap_ok()
 }
 
 pub enum RecordStep<'a> {
@@ -121,7 +126,8 @@ pub fn item_context_with<TProfile: CompilationProfile>(
     parent: &SelectionItemParent<'_>,
     visit: &mut impl FnMut(RecordStep<'_>),
 ) -> DiagnosticResult<FieldType> {
-    item_record(db, client, parent, &mut LiteralRecords::new(), visit).map(|record| record.type_)
+    item_record(db, client, parent, &mut LiteralRecords::new(), visit)
+        .map(|record| record.type_().clone())
 }
 
 pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
@@ -152,11 +158,12 @@ pub fn selection_body_context_with<TProfile: CompilationProfile>(
     body: &SelectionBodyParent<'_>,
     visit: &mut impl FnMut(RecordStep<'_>),
 ) -> DiagnosticResult<FieldType> {
-    body_record(db, client, body, &mut LiteralRecords::new(), visit).map(|record| record.type_)
+    body_record(db, client, body, &mut LiteralRecords::new(), visit)
+        .map(|record| record.type_().clone())
 }
 
 /// The key is the address of the set, which is unique while the parse is alive.
-pub struct LiteralRecords(HashMap<*const SelectionSet, DiagnosticResult<TargetAtSelection>>);
+pub struct LiteralRecords(HashMap<*const SelectionSet, DiagnosticResult<ParentType>>);
 
 impl LiteralRecords {
     pub(crate) fn new() -> Self {
@@ -169,7 +176,7 @@ impl LiteralRecords {
         client: ClientId,
         parent: &SelectionItemParent<'_>,
     ) -> DiagnosticResult<FieldType> {
-        item_record(db, client, parent, self, &mut |_| {}).map(|record| record.type_)
+        item_record(db, client, parent, self, &mut |_| {}).map(|record| record.type_().clone())
     }
 
     pub fn body_context<TProfile: CompilationProfile>(
@@ -178,7 +185,7 @@ impl LiteralRecords {
         client: ClientId,
         body: &SelectionBodyParent<'_>,
     ) -> DiagnosticResult<FieldType> {
-        body_record(db, client, body, self, &mut |_| {}).map(|record| record.type_)
+        body_record(db, client, body, self, &mut |_| {}).map(|record| record.type_().clone())
     }
 
     pub(crate) fn selected_field<TProfile: CompilationProfile>(
@@ -210,17 +217,24 @@ pub(crate) fn item_record<TProfile: CompilationProfile>(
     parent: &SelectionItemParent<'_>,
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<TargetAtSelection> {
-    if let SelectionItemParent::Unwrapped(unwrapped) = parent {
-        return item_record(db, client, unwrapped.parent.reference(), records, visit)
-            .map(TargetAtSelection::inside_unwraps);
-    }
-    match parent.enclosing_item() {
-        Ok(selection) => {
+) -> DiagnosticResult<ParentType> {
+    match parent {
+        SelectionItemParent::AliasedSelection(selection) => {
             let set = selection.parent.parent.reference();
             selection_set_record(db, client, set, records, visit)
         }
-        Err(_) => TargetAtSelection::new(FieldType::from(root_type()), Vec::new()).wrap_ok(),
+        SelectionItemParent::Unwrapped(unwrapped) => {
+            item_record(db, client, unwrapped.parent.reference(), records, visit)
+                .map(|record| record.inside_unwraps(unwrapped.inner.unwraps.iter()))
+        }
+        SelectionItemParent::Loadable(loadable) => match loadable.parent.reference() {
+            LoadableDeclarationParent::Selection(parent) => {
+                item_record(db, client, parent, records, visit).map(|record| record.inside_fn())
+            }
+            LoadableDeclarationParent::Literal(_) => {
+                ParentType::of_record(FieldType::from(root_type())).wrap_ok()
+            }
+        },
     }
 }
 
@@ -230,7 +244,7 @@ fn selection_set_record<TProfile: CompilationProfile>(
     set: &SelectionSetPath<'_>,
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<TargetAtSelection> {
+) -> DiagnosticResult<ParentType> {
     let key = std::ptr::from_ref(set.inner);
     if let Some(record) = records.0.get(key.reference()) {
         return record.clone();
@@ -246,16 +260,16 @@ fn new_selection_set_record<TProfile: CompilationProfile>(
     set: &SelectionSetPath<'_>,
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<TargetAtSelection> {
+) -> DiagnosticResult<ParentType> {
     let record = match set.parent.reference() {
         SelectionSetParent::SelectableDeclaration(declaration) => {
             let record = declared_parent(db, client, declaration.inner)?;
-            TargetAtSelection::new(record.to(), Vec::new())
+            ParentType::of_record(record.to()).inside_unwraps(declaration.inner.unwraps.iter())
         }
         SelectionSetParent::VariantSelection(selection) => {
             let parent = item_record(db, client, selection.parent.reference(), records, visit)?;
-            let name = selection.inner.name.item.0;
-            visit_variant(parent.type_.reference(), name, visit);
+            let name = selection.inner.name.map(|name| name.0);
+            visit_variant(parent.type_(), name.item, visit);
             require_payload(db, client, parent.reference(), name)?
         }
         SelectionSetParent::Item(parent) => return item_record(db, client, parent, records, visit),
@@ -263,7 +277,7 @@ fn new_selection_set_record<TProfile: CompilationProfile>(
             return body_record(db, client, body, records, visit);
         }
     };
-    visit(RecordStep::Record(record.type_.reference()));
+    visit(RecordStep::Record(record.type_()));
     record.wrap_ok()
 }
 
@@ -273,29 +287,27 @@ fn body_record<TProfile: CompilationProfile>(
     body: &SelectionBodyParent<'_>,
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
-) -> DiagnosticResult<TargetAtSelection> {
+) -> DiagnosticResult<ParentType> {
     let record = match body {
         SelectionBodyParent::MatchArm(arm) => {
             let matched = arm.parent.parent.parent.reference();
             let parent = body_record(db, client, matched, records, visit)?;
             if let ArmPattern::Variant(name) = arm.inner.pattern.item.reference() {
-                visit_variant(parent.type_.reference(), name.0, visit);
+                visit_variant(parent.type_(), name.0, visit);
             }
             arm_payload(db, client, parent.reference(), arm)?
         }
         SelectionBodyParent::Field(selection) => {
             let name = selection.inner.name.item.0.unchecked_conversion();
-            let parent =
-                item_record(db, client, selection.parent.reference(), records, visit)?.type_;
-            let selected =
-                selected_field(db, client, parent.reference(), name).ok_or_else(|| {
-                    field_declaration_diagnostic(field_key_on_record(name, parent.reference()))
-                })?;
+            let parent = item_record(db, client, selection.parent.reference(), records, visit)?;
+            let record = parent.type_();
+            let selected = selected_field(db, client, record, name)
+                .ok_or_else(|| field_declaration_diagnostic(field_key_on_record(name, record)))?;
             visit(RecordStep::Field(selected.field));
-            target_record(db, client, selection, selected)?
+            target_record(db, client, parent.reference(), selection, selected)?
         }
     };
-    visit(RecordStep::Record(record.type_.reference()));
+    visit(RecordStep::Record(record.type_()));
     record.wrap_ok()
 }
 

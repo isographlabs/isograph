@@ -1,7 +1,6 @@
 use crate::declaration::{
     resolve_entity_type_with, scoped_type_parameter, undefined_entity_message,
 };
-use crate::enclosing_types::EnclosingType;
 use crate::entity_definition::{
     declared_type, declared_variant, entity_body, entity_is_defined, entity_keyword,
     record_key_type, variant_payload, wrapper_payload,
@@ -26,13 +25,6 @@ pub(crate) struct Scope<'a> {
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
     pub(crate) variables: &'a [ArgumentDefinition],
     pub(crate) enclosing_sets: EnclosingSets,
-    /// The unwraps that are in scope, the nearest ones first.
-    /// Empty at the start of a `fn`.
-    pub(crate) enclosing_types: &'a [EnclosingType],
-    /// An unwrap can remove a layer from the value of a selection only if its
-    /// `unwrapped` is less. Between the other unwraps and the selection is a
-    /// list or a nested `fn`.
-    pub(crate) unwrapped_in_reach: usize,
 }
 
 impl Scope<'_> {

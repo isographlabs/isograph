@@ -1,12 +1,13 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
+  ConstructedField,
   NestedPlan,
+  ReadonlyCell,
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
 import {
-  constructOnCellValue,
   execute,
   readFields,
   returnData,
@@ -24,6 +25,7 @@ import { request as $request } from '../../plugins/graphql/requests/Pet_c902b677
 import { request } from '../../plugins/graphql/requests/Query_a96021122acc8587';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
+type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -147,7 +149,9 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Pet__age__resolver),
+      field: Pet__age__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: 'id',
       args: [
         {
@@ -200,7 +204,9 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__count__resolver),
+      field: Root__count__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {

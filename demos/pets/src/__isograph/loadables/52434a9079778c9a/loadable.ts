@@ -1,7 +1,9 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
+  ConstructedField,
   NestedPlan,
+  ReadonlyCell,
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
@@ -12,6 +14,7 @@ import {
   execute,
   readFields,
   readMatch,
+  readValue,
   removeLayers,
   selectMember,
   selectVariant,
@@ -27,6 +30,7 @@ import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/
 import { request } from '../../plugins/graphql/requests/Query_13cbba8654134a2c';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
+type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -61,7 +65,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__pet__resolver),
+      field: Root__pet__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -84,7 +90,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__pet__resolver),
+      field: Root__pet__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -107,7 +115,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__pet__resolver),
+      field: Root__pet__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -130,7 +140,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__pet__resolver),
+      field: Root__pet__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -153,7 +165,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__pet__resolver),
+      field: Root__pet__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -176,7 +190,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Root__pet__resolver),
+      field: Root__pet__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
@@ -218,19 +234,19 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                 ],
                 payload: {
                   kind: 'Removed',
-                  unwrapped: 1,
+                  unwrapped: 0,
                   index: 0,
                   payload: {
                     kind: 'Removed',
-                    unwrapped: 0,
+                    unwrapped: 1,
                     index: 1,
                     payload: {
                       kind: 'Removed',
-                      unwrapped: 0,
+                      unwrapped: 1,
                       index: 0,
                       payload: {
                         kind: 'Removed',
-                        unwrapped: 0,
+                        unwrapped: 1,
                         index: 2,
                         payload: null,
                       },
@@ -250,19 +266,19 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                 ],
                 payload: {
                   kind: 'Removed',
-                  unwrapped: 1,
+                  unwrapped: 0,
                   index: 0,
                   payload: {
                     kind: 'Removed',
-                    unwrapped: 0,
+                    unwrapped: 1,
                     index: 1,
                     payload: {
                       kind: 'Removed',
-                      unwrapped: 0,
+                      unwrapped: 1,
                       index: 0,
                       payload: {
                         kind: 'Removed',
-                        unwrapped: 0,
+                        unwrapped: 1,
                         index: 2,
                         payload: null,
                       },
@@ -282,19 +298,19 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                 ],
                 payload: {
                   kind: 'Removed',
-                  unwrapped: 1,
+                  unwrapped: 0,
                   index: 0,
                   payload: {
                     kind: 'Removed',
-                    unwrapped: 0,
+                    unwrapped: 1,
                     index: 1,
                     payload: {
                       kind: 'Removed',
-                      unwrapped: 0,
+                      unwrapped: 1,
                       index: 0,
                       payload: {
                         kind: 'Removed',
-                        unwrapped: 0,
+                        unwrapped: 1,
                         index: 2,
                         payload: null,
                       },
@@ -314,19 +330,19 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                 ],
                 payload: {
                   kind: 'Removed',
-                  unwrapped: 1,
+                  unwrapped: 0,
                   index: 0,
                   payload: {
                     kind: 'Removed',
-                    unwrapped: 0,
+                    unwrapped: 1,
                     index: 1,
                     payload: {
                       kind: 'Removed',
-                      unwrapped: 0,
+                      unwrapped: 1,
                       index: 0,
                       payload: {
                         kind: 'Removed',
-                        unwrapped: 0,
+                        unwrapped: 1,
                         index: 2,
                         payload: null,
                       },
@@ -346,19 +362,19 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                 ],
                 payload: {
                   kind: 'Removed',
-                  unwrapped: 1,
+                  unwrapped: 0,
                   index: 0,
                   payload: {
                     kind: 'Removed',
-                    unwrapped: 0,
+                    unwrapped: 1,
                     index: 1,
                     payload: {
                       kind: 'Removed',
-                      unwrapped: 0,
+                      unwrapped: 1,
                       index: 0,
                       payload: {
                         kind: 'Removed',
-                        unwrapped: 0,
+                        unwrapped: 1,
                         index: 2,
                         payload: null,
                       },
@@ -378,19 +394,19 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                 ],
                 payload: {
                   kind: 'Removed',
-                  unwrapped: 1,
+                  unwrapped: 0,
                   index: 0,
                   payload: {
                     kind: 'Removed',
-                    unwrapped: 0,
+                    unwrapped: 1,
                     index: 1,
                     payload: {
                       kind: 'Removed',
-                      unwrapped: 0,
+                      unwrapped: 1,
                       index: 0,
                       payload: {
                         kind: 'Removed',
-                        unwrapped: 0,
+                        unwrapped: 1,
                         index: 2,
                         payload: null,
                       },
@@ -446,6 +462,22 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
       kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan2,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
       field: selectVariant('Async.Pending'),
       selfKey: null,
       args: [],
@@ -458,7 +490,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan2,
+      nested: getRecordPlan3,
     },
   ],
   selectionSets: [
@@ -474,8 +506,8 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
     ]),
   ],
 });
-let recordPlan2: NestedPlan | null = null;
-const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -491,7 +523,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: getRecordPlan4,
     },
   ],
   selectionSets: [
@@ -507,8 +539,8 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     ]),
   ],
 });
-let recordPlan3: NestedPlan | null = null;
-const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -524,7 +556,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan4,
+      nested: getRecordPlan5,
     },
   ],
   selectionSets: [
@@ -540,12 +572,14 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
     ]),
   ],
 });
-let recordPlan4: NestedPlan | null = null;
-const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Pet__age__resolver),
+      field: Pet__age__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: 'id',
       args: [
         {
@@ -569,7 +603,9 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Pet__name__resolver),
+      field: Pet__name__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: 'id',
       args: [
         {
@@ -585,7 +621,9 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     },
     {
       kind: 'ConstructField',
-      field: constructOnCellValue(Pet__tagline__resolver),
+      field: Pet__tagline__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
       selfKey: 'id',
       args: [
         {

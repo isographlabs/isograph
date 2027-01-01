@@ -1,6 +1,5 @@
 import {
   applyDirectly,
-  brand,
   createCell,
   mapCell,
   mapPromiseWrapper,
@@ -13,7 +12,6 @@ import type {
   Facts,
   Option,
   President,
-  PresidentList,
   Term,
 } from '../__isograph/types';
 import { log, logLifetime } from '../log';
@@ -207,7 +205,7 @@ export const presidents = iso(`
   field Root.presidents(
     ids: Array<PresidentId>
     cache: ResponseCache @global
-  ) to Cell<Async<Result<PresidentList>>> @disposable @description(
+  ) to Cell<Async<Result<Array<President>>>> @disposable @description(
     "The endpoint returns everyone, and only the presidents with these IDs stay."
   )
 `)(({ parameters: { ids, cache } }) =>
@@ -217,10 +215,10 @@ export const presidents = iso(`
     return [
       applyDirectly(
         loaded(
-          mapPromiseWrapper(wrapper, (everyone) =>
-            brand<PresidentList>({
-              presidents: everyone.filter(({ id }) => ids.includes(id)),
-            }),
+          mapPromiseWrapper(
+            wrapper,
+            (everyone): ReadonlyArray<President> =>
+              everyone.filter(({ id }) => ids.includes(id)),
           ),
         ),
       ),

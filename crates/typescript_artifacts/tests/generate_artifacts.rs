@@ -643,11 +643,11 @@ fn a_cell_at_the_outside_of_a_target_is_in_the_constructed_field() {
         ),
         (
             loadable.as_str(),
-            "field: constructOnCellValue(Root__favoritePet__resolver)",
+            "field: constructOnCellValue, selfKey: null",
         ),
         (
             "entities/Root/fields/favoritePet/output_type.ts",
-            "readerSelectionSet<unknown, ReadonlyCell<TRead>>",
+            "readerSelectionSet<unknown, TRead>",
         ),
     ] {
         let found = text_at(artifacts.as_slice(), file);
@@ -656,6 +656,101 @@ fn a_cell_at_the_outside_of_a_target_is_in_the_constructed_field() {
             "{text}\n{found}"
         );
     }
+}
+
+#[test]
+fn the_braces_after_a_type_with_lists_and_cells_are_on_the_value_inside_them() {
+    for (target, selection, type_, steps) in [
+        (
+            "Array<Pet>",
+            "value { name }",
+            "Root__value__read<ReadonlyArray<{ readonly name: string; }>>",
+            ["Items"].as_slice(),
+        ),
+        (
+            "Cell<Array<Pet>>",
+            "value { name }",
+            "readonly value: ReadonlyArray<{ readonly name: string; }>;",
+            ["CellValue", "Items"].as_slice(),
+        ),
+        (
+            "Array<Cell<Pet>>",
+            "value { name }",
+            "readonly value: ReadonlyArray<{ readonly name: string; }>;",
+            ["Items", "CellValue"].as_slice(),
+        ),
+        (
+            "Array<Array<Pet>>",
+            "value { name }",
+            "Root__value__read<ReadonlyArray<ReadonlyArray<{ readonly name: string; }>>>",
+            ["Items", "Items"].as_slice(),
+        ),
+        (
+            "Result<Array<Pet>>",
+            "value { when Ok { name } }",
+            "readonly Ok: | ReadonlyArray<{ readonly name: string; }> | null;",
+            ["Items"].as_slice(),
+        ),
+        (
+            "Box<Cell<Pet>>",
+            "value { content { name } }",
+            "readonly content: { readonly name: string; };",
+            ["CellValue"].as_slice(),
+        ),
+        (
+            "Option<Cell<Pet>>",
+            "value { when Some { name } }",
+            "readonly Some: { readonly name: string; } | null;",
+            ["CellValue"].as_slice(),
+        ),
+    ] {
+        let source = format!(
+            "
+            iso(`struct Pet {{ name: String }}`);
+            iso(`struct Box<T> {{ content: T }}`);
+            export const value = iso(`field Root.value to {target}`)(get);
+            export const page = iso(`field Root.page => Cell* {{ {selection} }}`)(read);
+            iso(`fn() => page`);
+            "
+        );
+        let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
+        let params = param_type(artifacts.as_slice(), "page");
+        assert!(
+            params.contains(without_whitespace(type_).as_str()),
+            "{target}\n{params}"
+        );
+        let plan = plan_of_loadable(artifacts.as_slice(), "fn() => page");
+        let in_plan = plan.split("field: constructOn").skip(1);
+        let in_plan = in_plan.filter_map(|step| step.split_once(','));
+        assert_eq!(
+            in_plan.map(|(step, _)| step).collect::<Vec<_>>(),
+            steps,
+            "{target}\n{plan}"
+        );
+    }
+}
+
+#[test]
+fn the_braces_after_a_member_with_a_cell_are_on_the_value_in_the_cell() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Pet { name: String }`);
+            iso(`struct Kennel { favorite: Cell<Pet> }`);
+            export const kennel = iso(`field Root.kennel to Kennel`)(() => null);
+            export const HomePage = iso(`
+                field Root.HomePage => Cell* { kennel { favorite { name } } }
+            `)(() => null);
+            export const page = iso(`fn() => HomePage`);
+        ",
+    )]);
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => HomePage");
+    assert!(plan.contains("field: constructOnCellValue"), "{plan}");
+    let param_type = param_type(artifacts.as_slice(), "HomePage");
+    assert!(
+        param_type.contains("readonlyfavorite:{readonlyname:string;};"),
+        "{param_type}"
+    );
 }
 
 #[test]
@@ -1121,7 +1216,7 @@ fn the_body_of_a_when_has_no_layer_that_an_unwrap_removes() {
 }
 
 #[test]
-fn a_layer_inside_a_list_stays() {
+fn an_unwrap_reaches_the_fields_inside_a_list() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -1129,6 +1224,7 @@ fn a_layer_inside_a_list_stays() {
         iso(`struct Home { pets: Array<Pet> }`);
         export const home = iso(`field Root.home to Async<Home>`)(get);
         export const page = iso(`field Root.page => Async* { home { pets { weight, later: Async* { weight } } } }`)(read);
+        iso(`fn() => page`);
         ",
     )]);
     let type_ = param_type(artifacts.as_slice(), "page");
@@ -1136,9 +1232,16 @@ fn a_layer_inside_a_list_stays() {
         type_.contains(
             "readonlydata:Async<{readonlyhome:{readonlypets:ReadonlyArray<{\
                 readonlylater:Async<{readonlyweight:number;}>;\
-                readonlyweight:Async<number>;}>;};}>;"
+                readonlyweight:number;}>;};}>;"
         ),
         "{type_}"
+    );
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => page"));
+    assert!(
+        plan.contains(
+            "{alias:'pets'asSelectionName,layers:{kind:'List',payload:{kind:'Object',selections:["
+        ),
+        "{plan}"
     );
 }
 
@@ -1158,7 +1261,7 @@ fn a_layer_around_a_selection_set_is_removed_by_the_unwrap_further_out() {
         plan.contains(
             "kind:'Unwrapped',unwraps:[enumFunctions('Option.Some'),],payload:{kind:'Object',\
                 selections:[{alias:'Ready'asSelectionName,\
-                    layers:{kind:'Removed',unwrapped:1,index:0,payload:null,},},],},"
+                    layers:{kind:'Removed',unwrapped:0,index:0,payload:null,},},],},"
         ),
         "{plan}"
     );
@@ -1219,7 +1322,7 @@ fn a_cell_of_a_member_or_of_a_type_argument_is_removed_from_a_selection_without_
 }
 
 #[test]
-fn a_selection_set_inside_a_cell_that_stays_removes_its_layers() {
+fn a_selection_set_in_the_braces_on_a_cell_removes_its_layers() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -1232,8 +1335,8 @@ fn a_selection_set_inside_a_cell_that_stays_removes_its_layers() {
     let type_ = param_type(artifacts.as_slice(), "page");
     assert!(
         type_.contains(
-            "readonlydata:Option<{readonlychart:ReadonlyCell<\
-                {readonlylater:Result<{readonlyoutcome:number;}>;}>;}>;"
+            "readonlydata:Option<{readonlychart:\
+                {readonlylater:Result<{readonlyoutcome:number;}>;};}>;"
         ),
         "{type_}"
     );
@@ -2561,7 +2664,7 @@ fn the_step_of_a_member_calls_a_function_of_the_runtime() {
         .collect::<String>();
     for expected in [
         "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:[],data:null,nested:wholeRecord,}",
-        "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:[],data:null,nested:getRecordPlan",
+        "{kind:'ConstructField',field:selectMember('edges'),selfKey:null,args:[],data:null,nested:getRecordPlan",
         "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:[],data:null,nested:getRecordPlan",
     ] {
         assert!(plans.contains(expected), "{expected}\n{plans}");

@@ -257,7 +257,7 @@ test('the promise of an unwrap inside the braces of `Cell*` resolves when the ce
   // Cell* { later: Async* { name } }
   const later = unwrapped(
     [asyncFunctions],
-    object([select('name', removed(1, 0, removed(0, 0)))]),
+    object([select('name', removed(0, 0, removed(1, 0)))]),
   );
   const unanswered = { kind: 'Async.Pending', value: new Promise(() => {}) };
   const name = createCell<unknown>(unanswered);
@@ -284,7 +284,7 @@ test('the function of the field gets the other keys of the input', () => {
 
 test('a layer inside an inner selection set that an outer unwrap removes is a layer of the outer value', () => {
   // Cell* Async(*await) { later: Result* { *await age } }
-  const age_ = removed(1, 0, removed(1, 1, removed(0, 0)));
+  const age_ = removed(0, 0, removed(0, 1, removed(1, 0)));
   const later = unwrapped(
     [enumFunctions('Result.Ok')],
     object([select('age', age_)]),
@@ -301,4 +301,38 @@ test('a layer inside an inner selection set that an outer unwrap removes is a la
 
   age.set(ready(err));
   expect(data.getUnsafe()).toEqual(ready({ later: err }));
+});
+
+// Cell* Async* { pets { name } }
+const petNames = unwrapped(
+  [cellFunctions, enumFunctions('Async.Ready')],
+  object([
+    select('pets', {
+      kind: 'List',
+      payload: object([select('name', removed(0, 0, removed(0, 1)))]),
+    }),
+  ]),
+);
+
+test('a layer that is unwrapped in each item of a list is one layer of the value', () => {
+  const first = createCell<unknown>(pending);
+  const second = createCell<unknown>(pending);
+  const data = valueOf(petNames, {
+    pets: [{ name: first }, { name: second }],
+  }) as ReadonlyCell<unknown>;
+  const onChange = vi.fn();
+  data.subscribe(onChange);
+
+  first.set(ready('Mimi'));
+  expect(onChange).toHaveBeenLastCalledWith(pending);
+
+  second.set(ready('Kiki'));
+  expect(onChange).toHaveBeenLastCalledWith(
+    ready({ pets: [{ name: 'Mimi' }, { name: 'Kiki' }] }),
+  );
+});
+
+test('the value of an empty list is ready', () => {
+  const data = valueOf(petNames, { pets: [] }) as ReadonlyCell<unknown>;
+  expect(data.getUnsafe()).toEqual(ready({ pets: [] }));
 });

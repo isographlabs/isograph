@@ -6,33 +6,97 @@ use isograph_parser::{
 use prelude::Postfix;
 use span::WithSpan;
 
+use crate::plan_layers::UnwrapPosition;
+
 #[derive(Clone)]
-pub struct EnclosingType {
+pub(crate) struct EnclosingType {
     pub type_name: EntityName,
     /// `None` for a starred unwrap.
     pub introduced: Option<WithSpan<LayerName>>,
-    /// Counts the places with unwraps, from the item outwards.
-    pub unwrapped: usize,
-    pub index: usize,
 }
 
-impl EnclosingType {
-    fn inside_unwraps(&self) -> Self {
-        Self {
-            unwrapped: self.unwrapped + 1,
-            ..self.clone()
+/// The unwraps that are in scope, with one item for each place, from the
+/// declaration or the nested `fn` inwards. An unwrap is `None` if its
+/// parentheses do not hold exactly one name.
+#[derive(Clone, Default)]
+pub(crate) struct EnclosingTypes(Vec<Vec<Option<EnclosingType>>>);
+
+impl EnclosingTypes {
+    pub(crate) fn inside_unwraps<'a>(
+        mut self,
+        unwraps: impl Iterator<Item = &'a WithSpan<Unwrap>>,
+    ) -> Self {
+        let types = unwraps
+            .map(|unwrap| {
+                let introduced = match unwrap.item.form.item.reference() {
+                    UnwrapForm::Starred(_) => None,
+                    UnwrapForm::Names(names) => {
+                        let names = every_item(names.0.reference())?;
+                        let [name] = names.as_slice() else {
+                            return None;
+                        };
+                        name.map(|name| name.0).wrap_some()
+                    }
+                };
+                EnclosingType {
+                    type_name: unwrap.item.name.item.0,
+                    introduced,
+                }
+                .wrap_some()
+            })
+            .collect::<Vec<_>>();
+        if !types.is_empty() {
+            self.0.push(types);
+        }
+        self
+    }
+
+    pub(crate) fn place_count(&self) -> usize {
+        self.0.len()
+    }
+
+    pub(crate) fn push_beside(
+        &mut self,
+        beside: UnwrapPosition,
+        type_: EnclosingType,
+    ) -> UnwrapPosition {
+        let place = &mut self.0[beside.unwrapped];
+        place.push(type_.wrap_some());
+        UnwrapPosition {
+            index: place.len() - 1,
+            ..beside
         }
     }
-}
 
-pub(crate) struct EnclosingField<'p, 'a> {
-    pub field: &'p SelectionPath<'a>,
-    pub unwrapped_between: usize,
-}
+    /// The nearest place is the first.
+    fn places(
+        &self,
+    ) -> impl Iterator<Item = impl Iterator<Item = (UnwrapPosition, &EnclosingType)> + Clone> {
+        self.0.iter().enumerate().rev().map(|(unwrapped, types)| {
+            types.iter().enumerate().filter_map(move |(index, type_)| {
+                (UnwrapPosition { unwrapped, index }, type_.as_ref()?).wrap_some()
+            })
+        })
+    }
 
-enum Around<'p, 'a> {
-    Unwraps(Unwraps<'p>),
-    Field(&'p SelectionPath<'a>),
+    /// The star of the nearest place that has an unwrap of `entity`.
+    pub(crate) fn starred(&self, entity: EntityName) -> Option<UnwrapPosition> {
+        self.places()
+            .map(|types| types.filter(|(_, type_)| type_.type_name == entity))
+            .find(|types| types.clone().next().is_some())?
+            .find(|(_, type_)| type_.introduced.is_none())
+            .map(|(position, _)| position)
+    }
+
+    /// The nearest one is the first. More than one is an error.
+    pub(crate) fn introducing(
+        &self,
+        name: LayerName,
+    ) -> impl Iterator<Item = (UnwrapPosition, &EnclosingType)> {
+        self.places().flatten().filter(move |(_, type_)| {
+            type_.introduced.map(|introduced| introduced.item) == name.wrap_some()
+        })
+    }
 }
 
 struct Unwraps<'p> {
@@ -40,73 +104,29 @@ struct Unwraps<'p> {
     alias: Option<SelectionName>,
 }
 
-/// The nearest unwraps are first.
-pub(crate) fn enclosing_types_of_item(parent: &SelectionItemParent<'_>) -> Vec<EnclosingType> {
-    unwraps_around(parent)
-        .enumerate()
-        .flat_map(|(unwrapped, Unwraps { unwraps, .. })| {
-            types_of_unwraps(unwraps.into_iter())
-                .map(move |type_| EnclosingType { unwrapped, ..type_ })
+/// The places with unwraps, from the declaration or the nested `fn` inwards.
+fn places_around<'p>(parent: &'p SelectionItemParent<'_>) -> Vec<Unwraps<'p>> {
+    let mut places = unwraps_around(parent).collect::<Vec<_>>();
+    places.reverse();
+    places
+}
+
+pub(crate) fn enclosing_types_of_item(parent: &SelectionItemParent<'_>) -> EnclosingTypes {
+    places_around(parent)
+        .into_iter()
+        .fold(EnclosingTypes::default(), |around, place| {
+            around.inside_unwraps(place.unwraps.into_iter())
         })
-        .collect()
-}
-
-fn unwraps_around<'p>(parent: &'p SelectionItemParent<'_>) -> impl Iterator<Item = Unwraps<'p>> {
-    around_item(parent).filter_map(|around| match around {
-        Around::Unwraps(unwraps) => unwraps.wrap_some(),
-        Around::Field(_) => None,
-    })
-}
-
-/// The unwraps of one place, with the `unwrapped` 0. An unwrap whose
-/// parentheses do not hold exactly one name is left out.
-pub(crate) fn types_of_unwraps<'a>(
-    unwraps: impl Iterator<Item = &'a WithSpan<Unwrap>>,
-) -> impl Iterator<Item = EnclosingType> {
-    unwraps.enumerate().filter_map(|(index, unwrap)| {
-        let introduced = match unwrap.item.form.item.reference() {
-            UnwrapForm::Starred(_) => None,
-            UnwrapForm::Names(names) => {
-                let names = every_item(names.0.reference())?;
-                let [name] = names.as_slice() else {
-                    return None;
-                };
-                name.map(|name| name.0).wrap_some()
-            }
-        };
-        EnclosingType {
-            type_name: unwrap.item.name.item.0,
-            introduced,
-            unwrapped: 0,
-            index,
-        }
-        .wrap_some()
-    })
-}
-
-pub(crate) fn types_inside_unwraps<'a>(
-    unwraps: impl Iterator<Item = &'a WithSpan<Unwrap>>,
-    around: &[EnclosingType],
-) -> Vec<EnclosingType> {
-    let around = around.iter().map(EnclosingType::inside_unwraps);
-    types_of_unwraps(unwraps).chain(around).collect()
-}
-
-pub(crate) fn introducing_type(
-    enclosing: &[EnclosingType],
-    name: LayerName,
-) -> Option<&EnclosingType> {
-    enclosing
-        .iter()
-        .find(|type_| type_.introduced.map(|introduced| introduced.item) == name.wrap_some())
 }
 
 pub fn introduced_name_location(path: &LayerNameWrapperPath<'_>) -> Option<LiteralSpan> {
     let location = match path.parent.reference() {
         LayerNameWrapperParent::IntroducedNameSlot(slot) => slot.inner.item.location,
         LayerNameWrapperParent::Selection(selection) => {
-            let enclosing = enclosing_types_of_item(selection.parent.reference());
-            introducing_type(enclosing.as_slice(), path.inner.0)?
+            enclosing_types_of_item(selection.parent.reference())
+                .introducing(path.inner.0)
+                .next()?
+                .1
                 .introduced?
                 .location
         }
@@ -114,43 +134,30 @@ pub fn introduced_name_location(path: &LayerNameWrapperPath<'_>) -> Option<Liter
     LiteralSpan(location).wrap_some()
 }
 
-pub fn introducing_unwrap(selection: &SelectionPath<'_>, name: LayerName) -> Option<EnclosingType> {
-    let enclosing = enclosing_types_of_item(selection.parent.reference());
-    introducing_type(enclosing.as_slice(), name).cloned()
+pub fn introducing_unwrap(
+    selection: &SelectionPath<'_>,
+    name: LayerName,
+) -> Option<(UnwrapPosition, EntityName)> {
+    enclosing_types_of_item(selection.parent.reference())
+        .introducing(name)
+        .next()
+        .map(|(position, type_)| (position, type_.type_name))
 }
 
 /// The key of the selection that has the unwrap.
 /// `None` after the `=>` of a declaration or of a top-level `fn`.
 pub fn alias_at_unwrap(
     selection: &SelectionPath<'_>,
-    unwrap: &EnclosingType,
+    unwrap: UnwrapPosition,
 ) -> Option<SelectionName> {
-    unwraps_around(selection.parent.reference())
-        .nth(unwrap.unwrapped)?
+    places_around(selection.parent.reference())
+        .get(unwrap.unwrapped)?
         .alias
 }
 
-/// The nearest field is first.
-pub(crate) fn enclosing_fields<'p, 'a>(
+fn unwraps_around<'p, 'a>(
     parent: &'p SelectionItemParent<'a>,
-) -> impl Iterator<Item = EnclosingField<'p, 'a>> {
-    let mut unwrapped_between = 0;
-    around_item(parent).filter_map(move |around| match around {
-        Around::Unwraps(_) => {
-            unwrapped_between += 1;
-            None
-        }
-        Around::Field(field) => EnclosingField {
-            field,
-            unwrapped_between,
-        }
-        .wrap_some(),
-    })
-}
-
-fn around_item<'p, 'a>(
-    parent: &'p SelectionItemParent<'a>,
-) -> Box<dyn Iterator<Item = Around<'p, 'a>> + 'p> {
+) -> Box<dyn Iterator<Item = Unwraps<'p>> + 'p> {
     match parent {
         SelectionItemParent::AliasedSelection(selection) => {
             match selection.parent.parent.parent.reference() {
@@ -158,20 +165,18 @@ fn around_item<'p, 'a>(
                     let unwraps = declaration.inner.unwraps.iter().collect::<Vec<_>>();
                     (!unwraps.is_empty())
                         .to_option()
-                        .map(|()| {
-                            Around::Unwraps(Unwraps {
-                                unwraps,
-                                alias: None,
-                            })
+                        .map(|()| Unwraps {
+                            unwraps,
+                            alias: None,
                         })
                         .into_iter()
                         .boxed()
                 }
-                SelectionSetParent::Selection(body) => around_body(body),
+                SelectionSetParent::Selection(body) => unwraps_around_body(body),
                 SelectionSetParent::VariantSelection(variant) => {
-                    around_item(variant.parent.reference())
+                    unwraps_around(variant.parent.reference())
                 }
-                SelectionSetParent::Item(parent) => around_item(parent),
+                SelectionSetParent::Item(parent) => unwraps_around(parent),
             }
         }
         SelectionItemParent::Loadable(_) => std::iter::empty().boxed(),
@@ -185,20 +190,20 @@ fn around_item<'p, 'a>(
                     .and_then(|selection| selection.inner.response_name())
                     .map(|alias| alias.item.0),
             };
-            std::iter::once(Around::Unwraps(unwraps))
-                .chain(around_item(unwrapped.parent.reference()))
+            std::iter::once(unwraps)
+                .chain(unwraps_around(unwrapped.parent.reference()))
                 .boxed()
         }
     }
 }
 
-fn around_body<'p, 'a>(
+fn unwraps_around_body<'p, 'a>(
     body: &'p SelectionBodyParent<'a>,
-) -> Box<dyn Iterator<Item = Around<'p, 'a>> + 'p> {
+) -> Box<dyn Iterator<Item = Unwraps<'p>> + 'p> {
     match body {
-        SelectionBodyParent::Field(field) => std::iter::once(Around::Field(field))
-            .chain(around_item(field.parent.reference()))
-            .boxed(),
-        SelectionBodyParent::MatchArm(arm) => around_body(arm.parent.parent.parent.reference()),
+        SelectionBodyParent::Field(field) => unwraps_around(field.parent.reference()),
+        SelectionBodyParent::MatchArm(arm) => {
+            unwraps_around_body(arm.parent.parent.parent.reference())
+        }
     }
 }

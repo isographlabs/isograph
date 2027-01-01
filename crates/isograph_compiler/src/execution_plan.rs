@@ -13,8 +13,8 @@ use prelude::{ErrClone, Postfix};
 use crate::SelectableKey;
 use crate::anonymous_field::anonymous_field;
 use crate::field_declaration::{
-    ArgumentValue, CapturedVariable, FieldSelf, LocalOrGlobal, ObjectArgumentValue,
-    ParameterSource, PlanVariable, ReaderArm, ReaderBody, ReaderLoadable, ReaderMatch,
+    ArgumentValue, CapturedVariable, FieldSelf, LocalOrGlobal, ObjectArgumentValue, OutsideLayer,
+    ParameterSource, PlanVariable, ReaderArm, ReaderBody, ReaderLayer, ReaderLoadable, ReaderMatch,
     ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, SelectedTarget,
     VariantArgumentValue, WrapperArgumentValue, field_self, loaded_alias,
     selectable_reader_selection_set,
@@ -35,6 +35,7 @@ pub struct ExecutionPlan(pub Vec<PlanStep>);
 pub enum PlanStep {
     Field(ExecutionPlanStep),
     Variant(VariantStep),
+    Layer(LayerStep),
     /// Its value is the object of the selection set.
     SelectionSet(PlanSelectionSet),
     Loadable(LoadableStep),
@@ -44,6 +45,14 @@ pub enum PlanStep {
 pub struct VariantStep {
     pub entity: EntityName,
     pub variant: VariantName,
+    pub nested: RecordPlanKey,
+}
+
+/// The record of its plan is a cell or a list. `nested` is the plan of each
+/// value in it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct LayerStep {
+    pub layer: OutsideLayer,
     pub nested: RecordPlanKey,
 }
 
@@ -77,6 +86,7 @@ impl PlanStep {
                 ExecutionPlanStepTarget::To(key) => key.wrap_some(),
             },
             Self::Variant(step) => step.nested.reference().wrap_some(),
+            Self::Layer(step) => step.nested.reference().wrap_some(),
             Self::SelectionSet(_) | Self::Loadable(_) => None,
         }
     }
@@ -95,6 +105,12 @@ impl ReaderVariant<LocalOrGlobal, (), ()> {
     }
 }
 
+impl ReaderLayer<LocalOrGlobal, (), ()> {
+    fn reader(&self) -> Option<Reader<'_>> {
+        self.body.as_ref().as_ref().wrap_some()
+    }
+}
+
 impl ReaderArm<LocalOrGlobal, (), ()> {
     fn reader(&self) -> Option<Reader<'_>> {
         match self {
@@ -104,14 +120,15 @@ impl ReaderArm<LocalOrGlobal, (), ()> {
     }
 }
 
-/// Variants depend on no other step, so they precede every field that could
-/// read them.
+/// Variants and layers depend on no other step, so they precede every field
+/// that could read them.
 #[derive(Default)]
 struct StepOrder<'db> {
     /// The values that the plan receives, which no step constructs.
     captured: Vec<FieldValue<'db>>,
     /// `None` is the reader of the whole payload.
     variants: BTreeMap<VariantKey, BTreeSet<Option<Reader<'db>>>>,
+    layers: BTreeMap<OutsideLayer, BTreeSet<Option<Reader<'db>>>>,
     /// Each step once, after those that it reads.
     order: Vec<StepId>,
     opaque: IndexMap<FieldKey<'db>, StepField<'db>>,
@@ -180,6 +197,8 @@ pub enum PlanReader {
     WholeRecord,
     Fields(PlanData),
     Match(MatchProjection),
+    /// It returns the value at this position, which a `LayerStep` appends.
+    Layer(ValueIndex),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -337,6 +356,11 @@ fn compose_nested<V: Copy + Ord, A, R>(
                     (variant.dereference(), arm).wrap_some()
                 })
                 .collect::<Option<_>>()?,
+        })
+        .wrap_some(),
+        ReaderBody::Layer(layer) => ReaderBody::Layer(ReaderLayer {
+            layer: layer.layer,
+            body: compose_nested(received, layer.body.reference())?.boxed(),
         })
         .wrap_some(),
     }
@@ -730,7 +754,7 @@ fn steps<'db, TProfile: CompilationProfile>(
         .captured
         .into_iter()
         .for_each(|value| positions.push(ReaderItem::Field(value)));
-    let mut steps = Vec::with_capacity(step_order.variants.len() + step_order.order.len());
+    let mut steps = Vec::new();
     steps.extend(step_order.variants.into_iter().map(|(key, readers)| {
         readers
             .iter()
@@ -740,6 +764,16 @@ fn steps<'db, TProfile: CompilationProfile>(
         PlanStep::Variant(VariantStep {
             entity,
             variant,
+            nested: RecordPlanKey::new(db, readers),
+        })
+    }));
+    steps.extend(step_order.layers.into_iter().map(|(layer, readers)| {
+        readers
+            .iter()
+            .copied()
+            .for_each(|reader| positions.push(ReaderItem::Layer((layer, reader))));
+        PlanStep::Layer(LayerStep {
+            layer,
             nested: RecordPlanKey::new(db, readers),
         })
     }));
@@ -951,6 +985,14 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
                 });
                 ().wrap_ok()
             }
+            ReaderBody::Layer(layer) => {
+                step_order
+                    .layers
+                    .entry(layer.layer)
+                    .or_default()
+                    .insert(layer.reader());
+                ().wrap_ok()
+            }
         })?;
     capture_values(&mut step_order);
     let (mut steps, mut positions) = steps(db, step_order);
@@ -963,6 +1005,10 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
             }
             Some(ReaderBody::Match(matched)) => {
                 PlanReader::Match(positions.match_projection(matched))
+            }
+            Some(ReaderBody::Layer(layer)) => {
+                let item = ReaderItem::Layer((layer.layer, layer.reader()));
+                PlanReader::Layer(positions.position(item.reference()))
             }
         })
         .collect();
@@ -1006,6 +1052,7 @@ enum ReaderItem<'db> {
     Field(FieldValue<'db>),
     Loadable(&'db ReaderLoadable<LocalOrGlobal, (), ()>),
     Variant((VariantKey, Option<Reader<'db>>)),
+    Layer((OutsideLayer, Option<Reader<'db>>)),
     SelectionSet(&'db ReaderSelectionSet<LocalOrGlobal, (), ()>),
 }
 
@@ -1228,7 +1275,10 @@ mod tests {
     fn field_step(step: &PlanStep) -> Option<(SelectableKey, &ExecutionPlanStep)> {
         match step {
             PlanStep::Field(step) => (step.field, step).wrap_some(),
-            PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_) => None,
+            PlanStep::Variant(_)
+            | PlanStep::Layer(_)
+            | PlanStep::SelectionSet(_)
+            | PlanStep::Loadable(_) => None,
         }
     }
 
@@ -1853,7 +1903,10 @@ mod tests {
             .iter()
             .find_map(|step| match step {
                 PlanStep::Loadable(step) => step.wrap_some(),
-                PlanStep::Field(_) | PlanStep::Variant(_) | PlanStep::SelectionSet(_) => None,
+                PlanStep::Field(_)
+                | PlanStep::Variant(_)
+                | PlanStep::Layer(_)
+                | PlanStep::SelectionSet(_) => None,
             })
             .expect("the fixture's plan has a loadable")
     }
@@ -2141,12 +2194,16 @@ mod tests {
 
     #[test]
     fn a_fn_captures_a_field_with_an_unwrap_in_its_braces_whatever_is_around_it() {
-        for target in ["Pet", "Cell<Pet>"] {
-            for page in [
-                "Cell* { pet { later: Async* { name } }, load: fn() => pet { later: Async* { name } } }",
-                "{ pet { later: Async* { name } }, load: fn() => Cell* { pet { later: Async* { name } } } }",
-                "{ home { pets { pet { later: Async* { name } }, load: fn() => pet { later: Async* { name } } } } }",
-            ] {
+        let around_page = "Cell* { pet { later: Async* { name } }, load: fn() => pet { later: Async* { name } } }";
+        let around_fn = "{ pet { later: Async* { name } }, load: fn() => Cell* { pet { later: Async* { name } } } }";
+        let around_both = "Async* Cell* { pet { later: Async* { name } }, load: fn() => Cell* { pet { later: Async* { name } } } }";
+        let in_list = "{ home { pets { pet { later: Async* { name } }, load: fn() => pet { later: Async* { name } } } } }";
+        for (target, pages) in [
+            ("Pet", vec![around_page, around_fn, in_list]),
+            ("Array<Pet>", vec![around_page, around_fn]),
+            ("Cell<Pet>", vec![around_both, in_list]),
+        ] {
+            for page in pages {
                 let sources = format!(
                     "iso(`entity Pet`) iso(`struct Home {{ pets: Array<Pet> }}`) \
                      iso(`field Root.home to Home`) iso(`field<T> T.pet to {target}`) \
@@ -2163,9 +2220,10 @@ mod tests {
                     .flat_map(|plan| plan.steps(db, CLIENT).expect("the plan derives"))
                     .filter_map(|(step, _)| match step {
                         PlanStep::Loadable(step) => captured(step).wrap_some(),
-                        PlanStep::Field(_) | PlanStep::Variant(_) | PlanStep::SelectionSet(_) => {
-                            None
-                        }
+                        PlanStep::Field(_)
+                        | PlanStep::Variant(_)
+                        | PlanStep::Layer(_)
+                        | PlanStep::SelectionSet(_) => None,
                     })
                     .flatten()
                     .map(|(field, _)| field.selectable)
@@ -2173,6 +2231,31 @@ mod tests {
                 assert_eq!(captured, ["pet"], "{target}: {page}");
             }
         }
+    }
+
+    #[test]
+    fn braces_on_a_cell_and_braces_on_the_value_in_it_share_the_step_of_the_field() {
+        let db = page_db(
+            "iso(`entity Pet`) iso(`field Root.pet to Cell<Pet>`) iso(`field Pet.name`) \
+             iso(`field<T> T.copy to T`) \
+             iso(`field Root.Page => { whole: pet, pet { copy }, inside: Cell* { pet { name } } }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        let pet = key("Root", "pet");
+        assert_eq!(
+            fields(plan.reference())
+                .filter(|field| *field == pet)
+                .count(),
+            1
+        );
+        assert_eq!(
+            nested_under(db.reference(), step(plan.reference(), pet)).selection_sets,
+            [
+                PlanReader::WholeRecord,
+                field_reader(vec![select("copy", 1)]),
+                PlanReader::Layer(ValueIndex(0)),
+            ]
+        );
     }
 
     #[test]

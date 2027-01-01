@@ -7,7 +7,7 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::{EntityType, OPTION};
+use iso_types::{CELL, EntityType, OPTION};
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, Entity, EntityBody, Field, FieldOwner,
     FieldParameter, FieldType, FileSpan, IsoType, IsographDb, LoadablePlanKey, Member,
@@ -195,6 +195,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             }
             "SillyPet" => {
                 let toys = EntityType::new("SillyPair".intern().to(), string_type().wrap_vec());
+                let toys = EntityType::new(*CELL, IsoType::Entity(toys).wrap_vec());
                 let body = struct_body([
                     ("name", entity_type("SillyName"), "What the pet is called."),
                     ("toys", IsoType::Entity(toys), "What the pet hides."),
@@ -377,7 +378,7 @@ export const log = ({ self, parameters: { text } }: Input) => {
 };
 ";
 
-const SILLY: &str = "import { applyDirectly } from '@isograph/runtime';
+const SILLY: &str = "import { applyDirectly, createCell } from '@isograph/runtime';
 import { text } from '../text';
 
 export const silly = () => applyDirectly(text);
@@ -385,7 +386,7 @@ export const silly = () => applyDirectly(text);
 export const sillyPet = () =>
   applyDirectly({
     name: 'Henry',
-    toys: { first: 'a sock', second: 'a shoe' },
+    toys: createCell({ first: 'a sock', second: 'a shoe' }),
   });
 ";
 

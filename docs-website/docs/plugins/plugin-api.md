@@ -1974,6 +1974,7 @@ If two equal steps in different plans lead to records, these records share one e
 pub enum PlanStep {
     Field(ExecutionPlanStep),
     Variant(VariantStep),
+    Layer(LayerStep),
     /// Its value is the object of the selection set.
     SelectionSet(PlanSelectionSet),
     Loadable(LoadableStep),
@@ -1990,10 +1991,11 @@ impl PlanStep {
 
 - `Field` constructs a field or reads a member of a struct.
 - `Variant` is `when` in a selection set or an arm of a `match`. Its record is the payload of the variant.
+- `Layer` goes into a list, or into a `Cell` that is unwrapped. Its records are the items of the list, or the value in the cell.
 - `SelectionSet` makes the object of a selection set that has no field in front of it, as in `fn() => { age }`.
 - `Loadable` is a nested `fn`.
 
-When you add steps, use the index that `steps` returns and not `record_plan_key`. `value_count` is 1 for most steps. For a field with `to` and for a variant, it is the number of different selection sets that read the records.
+When you add steps, use the index that `steps` returns and not `record_plan_key`. `value_count` is 1 for most steps. For a field with `to`, a variant and a layer, it is the number of different selection sets that read the records.
 
 ### `ExecutionPlanStep`
 
@@ -2054,6 +2056,31 @@ pub struct VariantStep {
 
 `when Some` on an `Option` has the entity `Option` and the variant `Some`. The steps of `nested` run only if the record is this variant.
 
+### `LayerStep`
+
+```rust
+/// The record of its plan is a cell or a list. `nested` is the plan of each
+/// value in it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct LayerStep {
+    pub layer: OutsideLayer,
+    pub nested: RecordPlanKey,
+}
+
+/// A layer that braces go into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum OutsideLayer {
+    Cell,
+    Array,
+}
+
+impl OutsideLayer {
+    pub fn of_entity(entity: EntityName) -> Option<Self>;
+}
+```
+
+With `Cell* { favoritePet { name } }` and `field Root.favoritePet to Cell<Pet>`, the record of the step `favoritePet` is the cell. The only step of its plan is a `Layer`, whose record is the pet, and the plan of this record has the step `name`. The steps of `nested` run on the first value of the cell and again on each later one. For a list, they run on each item.
+
 ### `LoadableStep`
 
 ```rust
@@ -2108,6 +2135,8 @@ pub enum PlanReader {
     WholeRecord,
     Fields(PlanData),
     Match(MatchProjection),
+    /// It returns the value at this position, which a `LayerStep` appends.
+    Layer(ValueIndex),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2126,9 +2155,9 @@ pub struct ValueIndex(pub usize);
 
 `nested_record_plan` returns one plan for its key. Most plugins don't need it, because `ReachedPlan::steps` calls it. A `RecordPlanKey` becomes a `LoadablePlanKey` with `.to()`.
 
-`selection_sets` says what the readers of the records receive. A reader is a selection set, a `match`, or a selection without a selection set, which receives the whole record. `ValueIndex` is the position of a value among the values of the steps. In the plan of a nested `fn`, the captured values are first.
+`selection_sets` says what the readers of the records receive. A reader is a selection set, a `match`, a layer with a reader for each value in it, or a selection without a selection set, which receives the whole record. `ValueIndex` is the position of a value among the values of the steps. In the plan of a nested `fn`, the captured values are first.
 
-`RecordPlanKey::readers()` returns the readers as `RecordPlanReader`, which has the variants `WholeRecord`, `Fields` and `Match`.
+`RecordPlanKey::readers()` returns the readers as `RecordPlanReader`, which has the variants `WholeRecord`, `Fields`, `Match` and `Layer`.
 
 ### `PlanData`
 
@@ -2164,14 +2193,14 @@ pub enum PlanLayers {
     Removed(RemovedLayer),
     /// The value is of an enum that stays.
     Variants(PlanVariants),
-    /// The value is a `Cell` that stays. The item is for the value in it.
-    Cell(Box<PlanLayers>),
     /// The value is the object of a selection set, with one item for each
     /// alias. `None` for a value that stays as it is.
     Object(BTreeMap<SelectionName, Option<PlanLayers>>),
     /// The value is of a selection with unwraps before it, or of the selection
     /// set of a declaration with unwraps.
     Unwrapped(UnwrappedLayers),
+    /// The value is a list, and each item has these layers.
+    List(Box<PlanLayers>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -2190,10 +2219,12 @@ pub struct RemovedLayer {
     pub payload: Option<Box<PlanLayers>>,
 }
 
-/// The place of an unwrap.
+/// The place of an unwrap. Of two unwraps around one selection, the one that is
+/// written first is less.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct UnwrapPosition {
-    /// Counts the `PlanLayers::Unwrapped` around the layer outwards.
+    /// Counts the `PlanLayers::Unwrapped` from the declaration or the nested
+    /// `fn` inwards.
     pub unwrapped: usize,
     /// The index in the `unwraps` of that `UnwrappedLayers`.
     pub index: usize,
@@ -2210,7 +2241,7 @@ pub struct PlanVariants {
 
 With `Pet.name` of the type `Cell<Async<String>>`, the selection `Cell* Async* name` has an `Unwrapped` with the `unwraps` `Cell` and `Async` with the variant `Ready` and the `promise_variant` `Pending`. Its `payload` is a `Removed` with the index 0, whose `payload` is a `Removed` with the index 1. For `=> Cell* Async* { name }`, the `payload` of the `Unwrapped` is an `Object` with these two `Removed` at `name`.
 
-A selection inside braces has no `layers` of its own. What its unwraps remove is in the `layers` of the nearest declaration, nested `fn` or list around it. A nested `fn` has its `layers` in the reader of its plan, and a list has them in each reader of its items, also in those of the arms of a `match`.
+A selection inside braces has no `layers` of its own. What its unwraps remove is in the `layers` of the nearest declaration or nested `fn` around it. A nested `fn` has its `layers` in the reader of its plan.
 
 ### `ArgumentValue`
 
@@ -2473,16 +2504,14 @@ pub fn field_type<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<FieldType>
 
-/// The record that a selection set on `field` reads if no unwrap removes a
-/// layer. `None` when the type of the field is `_`. `Some(Err(_))` when the
-/// type has an error, and when no definition has this key. For a member of the
-/// type `Array<X>` this is `X`.
-#[memo]
+/// The type of what a selection of `field` leads to, as it is declared. `None`
+/// when the type of the field is `_`. `Some(Err(_))` when the type has an
+/// error, and when no definition has this key.
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<DiagnosticResult<FieldType>>
+) -> Option<&DiagnosticResult<FieldType>>
 
 #[memo]
 pub fn field_directive_set<TProfile: CompilationProfile>(

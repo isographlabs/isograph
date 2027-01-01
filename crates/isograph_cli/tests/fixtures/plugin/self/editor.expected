@@ -81,7 +81,7 @@ src/page.ts:11:05 list
 src/page.ts:11:12 onEvery
   field **T.onEvery**
   
-  `T` is `Array<Record>`
+  `T` is `Record`
   defined at <project>/a.ts:20:40
 src/page.ts:12:05 onEvery
   field **T.onEvery**

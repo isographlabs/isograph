@@ -1,7 +1,6 @@
 import type {
   CheckedConstructedField,
   ConstructedOnRecord,
-  ReadonlyCell,
 } from '@isograph/runtime';
 import type { neighbor as resolver } from '../../../../../data-layer/fields.ts';
 
@@ -14,6 +13,4 @@ export declare function Root__neighbor__constructed_field(
 >;
 export declare function Root__neighbor__read<TRead>(
   constructedField: ReturnType<typeof resolver>[0],
-): ReturnType<
-  typeof constructedField.readerSelectionSet<unknown, ReadonlyCell<TRead>>
->;
+): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;

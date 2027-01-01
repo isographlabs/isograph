@@ -1,3 +1,15 @@
+__isograph/loadables/7dcb5122cc1a4012/loadable.ts
+  - import type { NestedPlan, SelectionName, ValueIndex } from @isograph/runtime';
+  -       field: Root__list__resolver,
+  + import type {
+  +   ConstructedField,
+  +   NestedPlan,
+  +   SelectionName,
+  +   ValueIndex,
+  + } from @isograph/runtime';
+  +       field: Root__list__resolver satisfies (
+  +         input: never,
+  +       ) => ConstructedField<ReadonlyArray<unknown>>,
 __isograph/types.ts
   - export type Voice = typeof Voice__entity;
   + export type Voice = Voice__entity;

@@ -208,6 +208,7 @@ pub(crate) enum Expression {
     Array(Vec<Expression>),
     Object(Vec<ObjectProperty>),
     As(Box<AsExpression>),
+    Satisfies(Box<AsExpression>),
     Call(Box<CallExpression>),
     Arrow(Box<ArrowFunction>),
     NullishAssign(Box<NullishAssign>),

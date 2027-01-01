@@ -1,7 +1,6 @@
 import type {
   CheckedConstructedField,
   ConstructedOnRecord,
-  ReadonlyCell,
 } from '@isograph/runtime';
 import type { Pet$favoritePhrase as resolver } from '../../../../plugins/graphql/entities/Pet/fields/favoritePhrase';
 
@@ -14,6 +13,4 @@ export declare function Pet__favoritePhrase__constructed_field(
 >;
 export declare function Pet__favoritePhrase__read<TRead>(
   constructedField: ReturnType<typeof resolver>,
-): ReturnType<
-  typeof constructedField.readerSelectionSet<unknown, ReadonlyCell<TRead>>
->;
+): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;

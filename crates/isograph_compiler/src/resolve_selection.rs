@@ -20,8 +20,8 @@ use crate::entity_definition::{
     declared_variant, declared_variant_payload, entity_body, entity_keyword, every_key_parsed,
     variant_payload,
 };
-use crate::entry_layers::TargetAtSelection;
-use crate::field_declaration::{selected_target, selected_type};
+use crate::entry_layers::{ParentType, TargetAtSelection};
+use crate::field_declaration::selected_type;
 use crate::plugin::{check_plugin_field, plugin_config_has_error};
 use crate::schema::{SelectableKind, selectable_name_locations};
 use crate::selectable_definition::{
@@ -29,7 +29,7 @@ use crate::selectable_definition::{
     parent_type_parameters, selectable_kind,
 };
 use crate::validation::{
-    EnumSelection, NonEnumType, ParentType, ReplaceableSelection, SELECTION_ON_OPAQUE_TYPE,
+    EnumSelection, NonEnumType, ReplaceableSelection, SELECTION_ON_OPAQUE_TYPE,
     expected_enum_message, field_to_create, selections_in_other_fields,
 };
 use crate::{
@@ -45,10 +45,10 @@ fn wildcard_payload_parameter() -> TypeParameterName {
 }
 
 fn entity_type(
-    parent: ParentType<'_>,
+    parent: &ParentType,
     selection: EnumSelection,
 ) -> Result<&EntityType<FieldType>, String> {
-    let found = match parent.type_ {
+    let found = match parent.type_() {
         FieldType::Entity(entity) => return entity.wrap_ok(),
         FieldType::Parameter(name) if name.dereference() == wildcard_payload_parameter() => {
             NonEnumType::WildcardPayload
@@ -62,7 +62,7 @@ fn entity_type(
 fn enum_type<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: ParentType<'a>,
+    parent: &'a ParentType,
     selection: EnumSelection,
     report: &mut impl FnMut(String),
 ) -> Option<&'a EntityType<FieldType>> {
@@ -85,7 +85,7 @@ fn enum_type<'a, TProfile: CompilationProfile>(
 pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
-    parent: ParentType<'_>,
+    parent: &ParentType,
     selection: EnumSelection,
     report: &mut impl FnMut(String),
 ) -> Option<&'db MemberNames<VariantName, Option<()>>> {
@@ -108,28 +108,23 @@ pub(crate) fn wildcard_payload() -> FieldType {
 pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: ParentType<'_>,
-    variant: VariantName,
+    parent: &ParentType,
+    variant: WithSpan<VariantName>,
     report: &mut impl FnMut(String),
 ) -> Option<(EntityName, TargetAtSelection)> {
-    let selection = EnumSelection::Variant(variant);
+    let name = variant.item;
+    let selection = EnumSelection::Variant(name);
     let record = enum_type(db, client, parent, selection, report)?;
-    if declared_variant(db, client, record.name(), variant)
+    if declared_variant(db, client, record.name(), name)
         .dereference()
         .ok()?
         .is_none()
     {
-        report(unknown_variant_message(record, variant));
+        report(unknown_variant_message(record, name));
         return None;
     }
-    let payload = variant_payload(db, client, record, variant).ok()?;
-    let enum_layers = match parent.enum_layers {
-        [_, inside @ ..] if payload_is_type_parameter(db, client, record.name(), variant) => {
-            inside.to_vec()
-        }
-        _ => Vec::new(),
-    };
-    let target = TargetAtSelection::new(payload, enum_layers);
+    let payload = variant_payload(db, client, record, name).ok()?;
+    let target = parent.inside_variant(db, client, payload, variant);
     (record.name(), target).wrap_some()
 }
 
@@ -357,10 +352,10 @@ pub(crate) fn record_type<TProfile: CompilationProfile>(
 fn unmatched<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: ParentType<'_>,
+    parent: &ParentType,
     field: SelectableName,
 ) -> Option<String> {
-    let record = parent.type_;
+    let record = parent.type_();
     let Some(owner) = FieldOwner::of_record(record) else {
         return SELECTION_ON_OPAQUE_TYPE.to_owned().wrap_some();
     };
@@ -516,12 +511,12 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
 fn resolve_on_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: ParentType<'_>,
+    parent: &ParentType,
     name: WithSpan<SelectableName>,
     replaceable: Option<ReplaceableSelection<'_>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<SelectedField> {
-    let record = parent.type_;
+    let record = parent.type_();
     let selected = selected_field(db, client, record, name.item);
     if selected.is_none()
         && let Some(message) = unmatched(db, client, parent, name.item)
@@ -533,7 +528,7 @@ fn resolve_on_record<TProfile: CompilationProfile>(
                     let created = selection
                         .complete
                         .and_then(|selection| field_to_create(db, client, record, selection));
-                    selections_in_other_fields(db, client, record, name.item, selection)
+                    selections_in_other_fields(db, client, parent, name.item, selection)
                         .chain(created.map(QuickFix::CreateField))
                 })
                 .collect(),
@@ -547,7 +542,7 @@ pub(crate) struct ResolvedSelection {
     pub type_arguments: Vec<FieldType>,
     /// The parameters whose position is known.
     pub parameters: Vec<ArgumentDefinition<FieldType>>,
-    pub record: DiagnosticResult<Option<FieldType>>,
+    pub type_: DiagnosticResult<FieldType>,
 }
 
 /// `None` when `parent` has no such field. The resolved selection is `None`
@@ -556,7 +551,7 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: &Slice<TypeParameterName>,
-    parent: ParentType<'_>,
+    parent: &ParentType,
     selection: &Selection,
     replaceable: Option<ReplaceableSelection<'_>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
@@ -591,11 +586,10 @@ fn resolved_selection<TProfile: CompilationProfile>(
             source: definition.source.clone(),
         })
         .collect();
-    let record = selected_target(db, client, applied.selected.reference()).transpose();
     ResolvedSelection {
+        type_: selected_type(db, client, applied.selected.reference()),
         type_arguments: applied.type_arguments,
         parameters,
-        record,
     }
     .wrap_some()
 }
@@ -610,8 +604,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{overlapping_definitions, selected_field, unmatched};
+    use crate::entry_layers::ParentType;
     use crate::test_profile::{CLIENT, db_with, key, source_path};
-    use crate::validation::ParentType;
     use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, field_parent};
 
     static MOVES: AtomicUsize = AtomicUsize::new(0);
@@ -680,12 +674,8 @@ mod tests {
     ) -> Option<String> {
         MISSES.fetch_add(1, Ordering::SeqCst);
         let root = FieldType::from(root_type());
-        let root = ParentType {
-            type_: root.reference(),
-            type_source: None,
-            enum_layers: &[],
-        };
-        unmatched(db, client, root, name)
+        let root = ParentType::of_record(root);
+        unmatched(db, client, root.reference(), name)
     }
 
     #[test]

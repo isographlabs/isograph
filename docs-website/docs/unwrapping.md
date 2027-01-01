@@ -157,7 +157,9 @@ export const VisitReminder = iso(`
 
 An unwrap does not change a field without its type, such as `name`. Leave out an unwrap whose type no field has, because it puts its type around the value all the same. A type without an unwrap stays at its field. Without `Option*`, `nextVisit` and `owner` are an `Option`, and the component selects from them with [`match`](#match-and-when).
 
-The braces after a field are on the type that is left. All four types of `nextVisit` are unwrapped, so its braces select from `Visit`.
+The braces after a field are on the type that is left. All four types of `nextVisit` are unwrapped, so its braces select from `Visit`. The same holds for a member of a struct. With a member `position: Cell<Position>`, `position { room }` selects from the `Position` in the cell.
+
+If the type that is left is a list, the braces are on each item, and the value is an array. With a field `petsAfter` of the type `Cell<Async<Result<Array<Pet>>>>`, `Cell* Result* Async* { petsAfter(0, 20) { name } }` gives the value `{ name: string }[]` for `petsAfter`.
 
 An unwrap does not delay a request. The requests for `lastWeight` and `nextVisit` start at the same time.
 
@@ -433,7 +435,9 @@ export const healthWithNames = iso(`
 
 An unwrap also unwraps the fields in the braces of other fields. In `Scales` above, `Async*` unwraps `patient` and the `lastWeight` in its braces, so each group waits for both.
 
-It does not change a component that you select. A component has the type `_`, and it reads its own fields. Unwraps around `patient(id) { VisitReminder }` therefore wait only for `patient`, and `VisitReminder` suspends by itself. Put a `Suspense` around `<VisitReminder />` in the page. If the only `Suspense` is around the page, and `patient` becomes another pet while `VisitReminder` waits for its fields, the page can keep showing the fallback.
+The fields of the items of a list are unwrapped too, and the list stays. With `Cell* Result* Async* { litter { pets { lastWeight } } }`, where `pets` is a member with an `Array<Pet>`, each item is `{ lastWeight: number }`, and the page waits for every pet. To show each pet as soon as its weight is there, select a component on it.
+
+An unwrap does not change a component that you select. A component has the type `_`, and it reads its own fields. Unwraps around `patient(id) { VisitReminder }` therefore wait only for `patient`, and `VisitReminder` suspends by itself. Put a `Suspense` around `<VisitReminder />` in the page. If the only `Suspense` is around the page, and `patient` becomes another pet while `VisitReminder` waits for its fields, the page can keep showing the fallback.
 
 If unwraps at two places around a field are of the same type, the nearest one unwraps the field:
 
@@ -509,7 +513,7 @@ export const WeightAndVisit = iso(`
 
 `when` stands in the braces of the field. `nextVisit { when Some { date } }` gives `{ Some: { date: string } | null }`.
 
-Unwraps stand before the `match` or the `when`, as in `Cell* match nextVisit { ... }`, and names stand after the `match`, as in `match *await nextVisit { ... }`. An unwrap also unwraps the fields in the arms of a `match` and under a `when`.
+Unwraps stand before the `match` or the `when`, as in `Cell* match nextVisit { ... }`, and names stand after the `match`, as in `match *await nextVisit { ... }`. An unwrap also unwraps the fields in the arms of a `match` and under a `when`, and a type inside the variant. With `Cell*`, the arm `Some` of an `Option<Cell<Pet>>` selects from the pet in the cell.
 
 ### A nested `fn`
 
@@ -603,7 +607,4 @@ If the other variant holds an `InfalliblePromise<Unit>`, as `Pending` of `Async<
 
 ## What does not work yet
 
-- The braces after a field of the type `Cell<Async<Result<Array<Pet>>>>` cannot select from the items. With `=> Cell* Result* Async* { petsAfter(0, 20) { name } }`, the error is ``Field `Array<Pet>.name` is not defined.`` Without braces, each item is a whole `Pet`.
-- An unwrap does not unwrap the fields of the items of a list. In `litter { pets { lastWeight } }`, where `pets` is a member with an `Array<Pet>`, each `lastWeight` stays a `Cell<Async<Result<Number>>>`. Select a component on each pet, and put the unwraps into the component.
-- Braces cannot select from a `Cell` in a member of a struct or from a `Cell` in an enum, such as `Option<Cell<Pet>>`. The error is ``Field `Cell<Pet>.name` is not defined.``, also with `Cell*`.
 - The types of `pet` and `pets` in [Fetching data](./external-data-sources.md#a-field-that-leads-to-a-record) do not state that the value is a `PromiseWrapper`. Do not use an unwrap on them or in their braces. The value is then wrong, and the compiler reports no error.

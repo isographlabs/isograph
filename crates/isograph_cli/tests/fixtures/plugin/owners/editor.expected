@@ -156,11 +156,9 @@ src/page.ts:17:07 initials
 src/page.ts:18:07 pets
   field **Owner.pets**: **Array<Pet>**
   defined at <project>/a.ts:4:38
-src/page.ts:18:14 size
-  field **Array.size**
-  
-  `T` is `Pet`
-  defined at <project>/a.ts:14:44
+src/page.ts:18:14 card
+  field **Pet.card**
+  defined at <project>/src/page.ts:11:36
 src/page.ts:19:07 petOf
   `field Owner.petOf(kind: Kind) to Pet`
   defined at <project>/src/page.ts:10:39
@@ -232,17 +230,7 @@ src/page.ts:24:35 name
 src/page.ts:25:05 many
   field **Root.many**: **Array<Pet>**
   defined at <project>/a.ts:13:37
-src/page.ts:25:12 size
-  field **Array.size**
-  
-  `T` is `Pet`
-  defined at <project>/a.ts:14:44
-src/page.ts:25:18 longest
-  field **Array.longest**: **Pet**
-  
-  `T` is `Pet`
-  defined at <project>/a.ts:15:47
-src/page.ts:25:28 card
+src/page.ts:25:12 card
   field **Pet.card**
   defined at <project>/src/page.ts:11:36
 src/page.ts:28:06 fn

@@ -1,3 +1,24 @@
+__isograph/loadables/7dcb5122cc1a4012/loadable.ts
+  - import type { NestedPlan, SelectionName, ValueIndex } from @isograph/runtime';
+  -       field: Root__list__resolver,
+  -       field: Root__lists__resolver,
+  -       field: every_type__copies__resolver,
+  + import type {
+  +   ConstructedField,
+  +   NestedPlan,
+  +   SelectionName,
+  +   ValueIndex,
+  + } from @isograph/runtime';
+  + type Type0__ConstructedField = ConstructedField<ReadonlyArray<unknown>>;
+  +       field: Root__list__resolver satisfies (
+  +         input: never,
+  +       ) => Type0__ConstructedField,
+  +       field: Root__lists__resolver satisfies (
+  +         input: never,
+  +       ) => ConstructedField<ReadonlyArray<ReadonlyArray<unknown>>>,
+  +       field: every_type__copies__resolver satisfies (
+  +         input: never,
+  +       ) => Type0__ConstructedField,
 src/page.ts:20:07 Happy
   -   defined at <project>/a.ts:3:18
 src/page.ts:21:07 Hungry

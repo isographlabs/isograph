@@ -1,0 +1,12 @@
+__isograph/loadables/7dcb5122cc1a4012/loadable.ts
+  - import type { NestedPlan, SelectionName, ValueIndex } from @isograph/runtime';
+  -       field: Root__pets__resolver,
+  + import type {
+  +   ConstructedField,
+  +   NestedPlan,
+  +   SelectionName,
+  +   ValueIndex,
+  + } from @isograph/runtime';
+  +       field: Root__pets__resolver satisfies (
+  +         input: never,
+  +       ) => ItemCleanupPair<ConstructedField<ReadonlyArray<unknown>>>,

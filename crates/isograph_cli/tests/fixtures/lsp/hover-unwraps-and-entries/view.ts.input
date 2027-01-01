@@ -14,6 +14,11 @@ export const load = iso(`fn() => Async(*await) { pet { *await name } }`);
 export const Outer = iso(`field Pet.Outer => Async(*x) { later: Result(*x) { *x name } }`)(f);
 export const Twice = iso(`field Pet.Twice => { later: Async* { microchip }, later: Cell* Result* { name } }`)(f);
 export const Before = iso(`field Pet.Before => { Async(*await) Result* *await name }`)(f);
+export const litter = iso(`field Root.litter to Litter`)(f);
+export const Litters = iso(`field Root.Litters => Async* { litter { pets { name } } }`)(f);
+export const weight = iso(`field Pet.weight to Cell<Async<String>>`)(f);
+export const Weights = iso(`field Root.Weights => Cell* { litter { pets { later: Cell(*cell) *cell weight } } }`)(f);
+export const Nested = iso(`field Pet.Nested => Async* { name, later: Async* { name } }`)(f);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":26}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":33}}}
@@ -30,3 +35,6 @@ export const Before = iso(`field Pet.Before => { Async(*await) Result* *await na
 {"jsonrpc":"2.0","id":13,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":14,"character":89}}}
 {"jsonrpc":"2.0","id":14,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":15,"character":49}}}
 {"jsonrpc":"2.0","id":15,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":15,"character":72}}}
+{"jsonrpc":"2.0","id":16,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":17,"character":51}}}
+{"jsonrpc":"2.0","id":17,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":19,"character":94}}}
+{"jsonrpc":"2.0","id":18,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":20,"character":48}}}

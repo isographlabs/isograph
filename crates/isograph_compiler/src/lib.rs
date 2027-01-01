@@ -58,29 +58,27 @@ pub use directive_set::{
     Directive, EnumDirectiveSet, SelectableDeclarationDirectiveSet, SourceDirective,
     SourcePosition, read_only_declaration, written_description, written_source,
 };
-pub use enclosing_types::{
-    EnclosingType, alias_at_unwrap, introduced_name_location, introducing_unwrap,
-};
+pub use enclosing_types::{alias_at_unwrap, introduced_name_location, introducing_unwrap};
 pub use entity_definition::{
     KeySignature, entity_body, entity_description, entity_files, entity_keyword, key_signature,
     keys_for_entity, named_type_parameters, opaque_entity_export, variants_for_entity,
 };
 pub use entry_layers::{LayerAtEntry, layer_at_entry};
 pub use execution_plan::{
-    ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
-    PlanData, PlanIndex, PlanReader, PlanSelectionSet, PlanStep, ReachedPlan, StepIndex,
-    ValueIndex, VariantStep, composed_selection_set, global_value, loadable_record_plan_key,
-    nested_record_plan, plans_of_fns, reached_plans, received_values,
+    ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, LayerStep, MatchProjection,
+    NestedPlan, PlanData, PlanIndex, PlanReader, PlanSelectionSet, PlanStep, ReachedPlan,
+    StepIndex, ValueIndex, VariantStep, composed_selection_set, global_value,
+    loadable_record_plan_key, nested_record_plan, plans_of_fns, reached_plans, received_values,
 };
 pub use expected_type::{entities_for_value, expected_type, variables_for_value};
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, CapturedVariable, FieldSelf, LocalOrGlobal,
-    NestedSelectionSet, ObjectArgumentValue, ParameterSignature, ParameterSource, PlanVariable,
-    ReaderArm, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem,
-    ReaderSelectionSet, ReaderVariant, RecordId, SelectedTarget, VariantArgumentValue,
-    WrapperArgumentValue, field_declaration_diagnostic, field_literal_context, field_parent,
-    field_self, parameter_signature, parameter_signatures, record_id_type,
-    selectable_reader_selection_set, target_detail_of_declaration,
+    NestedSelectionSet, ObjectArgumentValue, OutsideLayer, ParameterSignature, ParameterSource,
+    PlanVariable, ReaderArm, ReaderBody, ReaderLayer, ReaderLoadable, ReaderMatch, ReaderSelection,
+    ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, RecordId, SelectedTarget,
+    VariantArgumentValue, WrapperArgumentValue, field_declaration_diagnostic,
+    field_literal_context, field_parent, field_self, parameter_signature, parameter_signatures,
+    record_id_type, selectable_reader_selection_set, target_detail_of_declaration,
 };
 pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
 pub use globals::reachable_globals;
@@ -130,9 +128,9 @@ pub use schema::{
     variant_signature_of_declaration, variants_for_record,
 };
 pub use selectable_definition::{
-    SelectableFunction, field_argument_definitions, field_argument_names, field_cells_at_outside,
-    field_description, field_directive_set, field_files, field_function, field_has_parameters,
-    field_header, field_parameter_descriptions, field_parameter_signature,
+    SelectableFunction, field_argument_definitions, field_argument_names, field_description,
+    field_directive_set, field_files, field_function, field_has_parameters, field_header,
+    field_outside_layers, field_parameter_descriptions, field_parameter_signature,
     field_parameter_signatures, field_target, field_type, field_type_parameters,
     parent_type_parameters, selectable_kind, written_name,
 };

@@ -1,2 +1,8 @@
+__isograph/loadables/7dcb5122cc1a4012/loadable.ts
+  -       field: Owner__pets__resolver,
+  +   ConstructedField,
+  +       field: Owner__pets__resolver satisfies (
+  +         input: never,
+  +       ) => ConstructedField<ReadonlyArray<unknown>>,
 src/page.ts:05:46 Happy
   -   defined at <project>/a.ts:3:18

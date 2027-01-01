@@ -402,7 +402,10 @@ fn record_entity<TProfile: CompilationProfile>(
                 FieldOwner::Entity(entity) => entity.wrap_some(),
                 FieldOwner::EveryType => None,
             },
-            PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_) => None,
+            PlanStep::Variant(_)
+            | PlanStep::Layer(_)
+            | PlanStep::SelectionSet(_)
+            | PlanStep::Loadable(_) => None,
         })
         .wrap_ok()
 }
@@ -491,12 +494,16 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
                 (PlanStep::Field(step), nested) => {
                     self.select_field(entity, step, nested, mutable_selections)
                 }
-                (PlanStep::Variant(_), Some(nested)) => {
+                (PlanStep::Variant(_) | PlanStep::Layer(_), Some(nested)) => {
                     self.select(entity, nested, mutable_selections)
                 }
-                (PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_), _) => {
-                    ().wrap_ok()
-                }
+                (
+                    PlanStep::Variant(_)
+                    | PlanStep::Layer(_)
+                    | PlanStep::SelectionSet(_)
+                    | PlanStep::Loadable(_),
+                    _,
+                ) => ().wrap_ok(),
             })?;
         self.path.pop();
         ().wrap_ok()

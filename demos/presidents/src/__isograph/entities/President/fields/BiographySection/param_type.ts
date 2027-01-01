@@ -1,3 +1,4 @@
+import type { ReadonlyCell } from '@isograph/runtime';
 import type {
   President__Biography__opaque,
   President__Biography__read,
@@ -9,7 +10,7 @@ export type President__BiographySection__param = {
     /** The code of the panel is loaded when the field is constructed. */
     readonly Biography: ReturnType<
       typeof President__Biography__read<
-        Async<Result<President__Biography__opaque>>
+        ReadonlyCell<Async<Result<President__Biography__opaque>>>
       >
     >;
   };

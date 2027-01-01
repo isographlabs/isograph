@@ -29,11 +29,9 @@ src/page.ts:08:09 None
   defined at <project>/__isograph/sources/built_ins.iso:37:3
 src/page.ts:10:07 Among
   variant **Among** of `Mood`, with a payload of type `Array<Food>`
-src/page.ts:10:18 count
-  field **Array.count**
-  
-  `T` is `Food`
-  defined at <project>/a.ts:18:45
+src/page.ts:10:18 name
+  field **Food.name**: **String**
+  defined at <project>/a.ts:13:20
 src/page.ts:11:07 Sleepy
   variant **Sleepy** of `Mood`, with a payload of type `Degree`
 src/page.ts:12:09 Little

@@ -1,5 +1,4 @@
 mod accepted_directives;
-mod entries_before_field;
 mod expected_enum;
 mod extra_arguments;
 mod missing_field;
@@ -7,10 +6,7 @@ mod opaque_selection;
 
 pub(crate) use accepted_directives::check_directives;
 pub use accepted_directives::directives_to_add;
-use entries_before_field::entry_errors;
-pub(crate) use expected_enum::{
-    EnumSelection, NonEnumType, ParentType, TypeSource, expected_enum_message,
-};
+pub(crate) use expected_enum::{EnumSelection, NonEnumType, TypeSource, expected_enum_message};
 pub(crate) use extra_arguments::extra_argument_removal;
 use missing_field::closed_selection;
 pub(crate) use missing_field::{ReplaceableSelection, field_to_create, selections_in_other_fields};
@@ -53,11 +49,10 @@ use crate::declaration_index::{
     definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
 };
 use crate::directive_set::provided_directive_of;
-use crate::enclosing_types::{types_inside_unwraps, types_of_unwraps};
 use crate::entity_definition::{
     CanBeUnwrapped, EntityDefinitionId, can_be_unwrapped, declared_type,
 };
-use crate::entry_layers::{TargetAtSelection, target_at_selection};
+use crate::entry_layers::{LayersToRemove, ParentType};
 use crate::field_declaration::{
     argument_definitions, field_header_check, field_literal, span_of_parameter,
 };
@@ -66,13 +61,13 @@ use crate::growing_argument::growing_argument_errors;
 use crate::plugin::{PluginFieldId, PluginKeyId};
 use crate::resolve_selection::{
     definitions_of_field, definitions_on, earlier_definitions, enum_variants, resolve_selection,
-    resolve_variant, wildcard_payload,
+    resolve_variant,
 };
 use crate::schema::{
     EntityKeyword, declared_keys, keyword_of_declaration, literal_context, literal_item,
 };
 use crate::selectable_definition::{
-    SelectableDefinitionId, parameter_errors, selectable_parameters,
+    SelectableDefinitionId, field_target, parameter_errors, selectable_parameters,
 };
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{
@@ -292,7 +287,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
     undeclared_variable_errors(SelectionOwner::Loadable, parsed, &mut |error| {
         problems.push(error);
     });
-    unwrap_and_entry_errors(db, literal.client, parsed, &mut |error| {
+    let layer_errors = LayerErrors::of_literal(db, literal.client, parsed, &mut |error| {
         problems.push(error);
     });
     if let Ok(selection) = declaration.selection.as_ref() {
@@ -308,17 +303,12 @@ fn loadable_errors<TProfile: CompilationProfile>(
             type_parameters: Slice::new(),
             variables: &[],
             enclosing_sets: EnclosingSets::EachIsClosed,
-            enclosing_types: &[],
-            unwrapped_in_reach: 0,
         },
-        ParentType {
-            type_: FieldType::from(root_type()).reference(),
-            type_source: None,
-            enum_layers: &[],
-        },
+        ParentType::of_record(FieldType::from(root_type())).reference(),
         declaration,
         Surroundings {
             text,
+            layer_errors,
             set: None,
             extra: parsed.extra(),
         },
@@ -403,9 +393,31 @@ fn global_type_errors<TProfile: CompilationProfile>(
         })
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LayerErrors {
+    Reported,
+    /// The type of an unwrap or of the parent of a selection is not known.
+    NotReported,
+}
+
+impl LayerErrors {
+    fn of_literal<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        parsed: &ParsedIsoLiteral,
+        report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+    ) -> Self {
+        match check_unwraps(db, client, parsed, report) {
+            Some(()) => Self::Reported,
+            None => Self::NotReported,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Surroundings<'a> {
     text: &'a str,
+    layer_errors: LayerErrors,
     set: Option<&'a SelectionSet>,
     extra: Option<&'a WithSpan<UnparsedChunkItems>>,
 }
@@ -414,7 +426,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     scope: Scope<'_>,
-    parent: ParentType<'_>,
+    parent: &ParentType,
     loadable: &LoadableDeclaration,
     surroundings: Surroundings<'_>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
@@ -430,8 +442,6 @@ fn validate_loadable<TProfile: CompilationProfile>(
     });
     let scope = Scope {
         type_parameters: type_parameters.as_slice(),
-        enclosing_types: &[],
-        unwrapped_in_reach: 0,
         ..scope
     };
     let list = loadable.variable_definitions.as_ref().ok();
@@ -470,7 +480,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
             variables: variables.as_slice(),
             ..scope
         },
-        parent,
+        parent.inside_fn().reference(),
         selection.as_ref().map(Box::as_ref),
         surroundings,
         report,
@@ -492,17 +502,6 @@ fn undeclared_variable_errors(
             ));
         }
     });
-}
-
-fn unwrap_and_entry_errors<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    parsed: &ParsedIsoLiteral,
-    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) {
-    if check_unwraps(db, client, parsed, report).is_some() {
-        entry_errors(db, client, parsed, report);
-    }
 }
 
 /// `None` if it reports an error, if text in the parentheses did not parse or if
@@ -856,7 +855,8 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     }
     let owner = SelectionOwner::Field(declaration);
     let variables = declaration.variable_definitions.as_ref();
-    unwrap_and_entry_errors(db, client, parsed, &mut |error| problems.push(error));
+    let layer_errors =
+        LayerErrors::of_literal(db, client, parsed, &mut |error| problems.push(error));
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };
@@ -878,15 +878,13 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             parameters.as_slice(),
             parsed_variables(variables),
         );
-        let enclosing_types = types_of_unwraps(declaration.unwraps.iter()).collect::<Vec<_>>();
         let scope = Scope {
             owner,
             variables: variables.as_slice(),
             type_parameters: parameters.as_slice(),
             enclosing_sets: EnclosingSets::EachIsClosed,
-            enclosing_types: enclosing_types.as_slice(),
-            unwrapped_in_reach: 0,
         };
+        let parent = ParentType::of_record(record.clone());
         check_names_in_set(db, literal, selection_set.item.reference(), &mut |error| {
             problems.push(error);
         });
@@ -894,12 +892,15 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             db,
             literal,
             scope,
-            ParentType {
-                type_: record.reference(),
-                type_source: None,
-                enum_layers: &[],
+            parent
+                .inside_unwraps(declaration.unwraps.iter())
+                .reference(),
+            Surroundings {
+                text,
+                layer_errors,
+                set: None,
+                extra: None,
             },
-            text,
             selection_set.item.reference(),
             &mut |error| problems.push(error),
         );
@@ -1092,8 +1093,8 @@ fn validate_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     scope: Scope<'_>,
-    parent: ParentType<'_>,
-    text: &str,
+    parent: &ParentType,
+    surroundings: Surroundings<'_>,
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
@@ -1111,13 +1112,13 @@ fn validate_selection_set<TProfile: CompilationProfile>(
             parent,
             selection.item.as_ref(),
             Surroundings {
-                text,
                 set: selection
                     .reader_alias
                     .is_none()
                     .to_option()
                     .map(|()| selection_set),
                 extra: slot.extra.as_ref(),
+                ..surroundings
             },
             report,
         );
@@ -1128,28 +1129,23 @@ fn validate_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     scope: Scope<'_>,
-    parent: ParentType<'_>,
+    parent: &ParentType,
     item: WithSpan<&SelectionItem>,
     surroundings: Surroundings<'_>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    let text = surroundings.text;
     match item.item {
         SelectionItem::Field(field) => {
             let field = field.with_span(item.location);
             validate_selection(db, literal, scope, parent, field, surroundings, report);
         }
         SelectionItem::SelectionSet(set) => {
-            validate_selection_set(db, literal, scope, parent, text, set, report);
+            validate_selection_set(db, literal, scope, parent, surroundings, set, report);
         }
         SelectionItem::Unwrapped(unwrapped) => {
             if let Ok(selection) = unwrapped.selection.as_ref() {
-                let unwraps = unwrapped.unwraps.iter();
-                let enclosing_types = types_inside_unwraps(unwraps, scope.enclosing_types);
-                let scope = Scope {
-                    enclosing_types: enclosing_types.as_slice(),
-                    ..scope
-                };
+                let parent = parent.inside_unwraps(unwrapped.unwraps.iter());
+                let parent = parent.reference();
                 let selection = selection.as_ref().map(Box::as_ref);
                 validate_item(db, literal, scope, parent, selection, surroundings, report);
             }
@@ -1158,14 +1154,17 @@ fn validate_item<TProfile: CompilationProfile>(
             validate_loadable(db, literal, scope, parent, loadable, surroundings, report);
         }
         SelectionItem::Variant(variant) => {
-            let name = variant.name;
+            let name = variant.name.map(|name| name.0);
             let Some((_, payload)) =
-                resolve_variant(db, literal.client, parent, name.item.0, &mut |message| {
+                resolve_variant(db, literal.client, parent, name, &mut |message| {
                     report(Diagnostic::new(message, LiteralSpan(name.location)));
                 })
             else {
                 return;
             };
+            if surroundings.layer_errors == LayerErrors::Reported {
+                payload.errors.into_iter().for_each(&mut *report);
+            }
             let Ok(nested) = variant.selection_set.as_ref() else {
                 return;
             };
@@ -1173,8 +1172,8 @@ fn validate_item<TProfile: CompilationProfile>(
                 db,
                 literal,
                 scope,
-                payload.parent(TypeSource::Payload(name.item.0).wrap_some()),
-                text,
+                payload.parent.reference(),
+                surroundings,
                 nested.item.reference(),
                 report,
             );
@@ -1186,7 +1185,7 @@ fn validate_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     scope: Scope<'_>,
-    parent: ParentType<'_>,
+    parent: &ParentType,
     selection: WithSpan<&Selection>,
     surroundings: Surroundings<'_>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
@@ -1235,11 +1234,25 @@ fn validate_selection<TProfile: CompilationProfile>(
         selection.arguments.as_ref(),
         report,
     );
-    if let Some(Ok(nested)) = selection.selection_set.as_ref()
-        && let Ok(record) = resolved.record
-    {
-        match record {
-            None => report(Diagnostic {
+    let Ok(type_) = resolved.type_ else {
+        return;
+    };
+    let name = selection.name.map(|name| name.0);
+    let to_remove = match selection.selection_set {
+        Some(_) => LayersToRemove::UpToBraces,
+        None => LayersToRemove::Each,
+    };
+    let entries = selection.entries.as_slice();
+    let target = parent.inside_field(db, client, type_, name, entries, to_remove);
+    if surroundings.layer_errors == LayerErrors::Reported {
+        target.errors.into_iter().for_each(&mut *report);
+    }
+    if let Some(Ok(nested)) = selection.selection_set.as_ref() {
+        if field_target(db, client, field).is_some() {
+            let parent = target.parent.reference().with_span(name.location);
+            validate_body(db, literal, scope, parent, surroundings, nested, report);
+        } else {
+            report(Diagnostic {
                 code_actions: complete_selection
                     .and_then(|selection| {
                         selection_set_removal(db, client, scope.enclosing_sets, field, selection)
@@ -1247,28 +1260,7 @@ fn validate_selection<TProfile: CompilationProfile>(
                     .into_iter()
                     .collect(),
                 ..Diagnostic::new(SELECTION_ON_OPAQUE_TYPE, LiteralSpan(nested.location))
-            }),
-            Some(target) => {
-                let target = target_at_selection(
-                    db,
-                    client,
-                    field,
-                    target.reference(),
-                    scope.enclosing_types,
-                    selection.entries.as_slice(),
-                );
-                validate_body(
-                    db,
-                    literal,
-                    scope,
-                    selection
-                        .name
-                        .map(|name| target.parent(TypeSource::Field(name.0).wrap_some())),
-                    surroundings.text,
-                    nested,
-                    report,
-                );
-            }
+            });
         }
     }
 }
@@ -1277,14 +1269,16 @@ fn validate_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     scope: Scope<'_>,
-    parent: WithSpan<ParentType<'_>>,
-    text: &str,
+    parent: WithSpan<&ParentType>,
+    surroundings: Surroundings<'_>,
     body: &WithSpan<SelectionBody>,
-    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+    mut report: &mut dyn FnMut(Diagnostic<LiteralSpan>),
 ) {
+    let report = &mut report;
     let arms = match body.item.reference() {
         SelectionBody::Fields(set) => {
-            return validate_selection_set(db, literal, scope, parent.item, text, set, report);
+            let parent = parent.item;
+            return validate_selection_set(db, literal, scope, parent, surroundings, set, report);
         }
         SelectionBody::Match(arms) => arms,
     };
@@ -1300,35 +1294,53 @@ fn validate_body<TProfile: CompilationProfile>(
         return;
     };
     let scope = scope.inside(arms.1);
+    let covered = variants_with_an_arm(arms);
     items_that_parsed(arms.0.reference()).for_each(|arm| {
         let pattern = arm.item.pattern.reference();
-        let (payload, type_source) = match pattern.item.reference() {
-            ArmPattern::Wildcard(_) => {
-                (TargetAtSelection::new(wildcard_payload(), Vec::new()), None)
+        let payload_of = |name: VariantName, report: &mut dyn FnMut(Diagnostic<LiteralSpan>)| {
+            let name = name.with_span(pattern.location);
+            let (_, payload) =
+                resolve_variant(db, literal.client, parent.item, name, &mut |message| {
+                    report(Diagnostic::new(message, LiteralSpan(pattern.location)));
+                })?;
+            if surroundings.layer_errors == LayerErrors::Reported {
+                payload.errors.into_iter().for_each(&mut *report);
             }
-            ArmPattern::Variant(name) => {
-                let Some((_, payload)) =
-                    resolve_variant(db, literal.client, parent.item, name.0, &mut |message| {
-                        report(Diagnostic::new(message, LiteralSpan(pattern.location)));
-                    })
-                else {
-                    return;
-                };
-                (payload, TypeSource::Payload(name.0).wrap_some())
+            payload.parent.wrap_some()
+        };
+        let validate_arm = |payload: ParentType, surroundings, report: &mut dyn FnMut(_)| {
+            if let Ok(nested) = arm.item.body.as_ref() {
+                let payload = payload.reference().with_span(pattern.location);
+                validate_body(db, literal, scope, payload, surroundings, nested, report);
             }
         };
-        let Ok(nested) = arm.item.body.as_ref() else {
+        let name = match pattern.item.reference() {
+            ArmPattern::Wildcard(_) => None,
+            ArmPattern::Variant(name) => name.0.wrap_some(),
+        };
+        if let Some(name) = name {
+            if let Some(payload) = payload_of(name, report) {
+                validate_arm(payload, surroundings, report);
+            }
             return;
+        }
+        let mut errors = Vec::new();
+        let of_every_type = Surroundings {
+            layer_errors: LayerErrors::NotReported,
+            ..surroundings
         };
-        validate_body(
-            db,
-            literal,
-            scope,
-            payload.parent(type_source).with_span(pattern.location),
-            text,
-            nested,
-            report,
-        );
+        validate_arm(parent.item.inside_wildcard(), of_every_type, &mut |error| {
+            errors.push(error);
+        });
+        for variant in variants.parsed().keys() {
+            if errors.is_empty()
+                && !covered.contains(variant)
+                && let Some(payload) = payload_of(*variant, &mut |error| errors.push(error))
+            {
+                validate_arm(payload, surroundings, &mut |error| errors.push(error));
+            }
+        }
+        errors.into_iter().for_each(&mut *report);
     });
     check_coverage(arms.with_span(body.location), variants, report);
 }
@@ -1377,6 +1389,15 @@ fn arm_errors(
         });
 }
 
+fn variants_with_an_arm(arms: &MatchArms) -> BTreeSet<VariantName> {
+    items_that_parsed(arms.0.reference())
+        .filter_map(|arm| match arm.item.pattern.item.reference() {
+            ArmPattern::Variant(name) => name.0.wrap_some(),
+            ArmPattern::Wildcard(_) => None,
+        })
+        .collect()
+}
+
 fn check_coverage(
     arms: WithSpan<&MatchArms>,
     variants: &MemberNames<VariantName, Option<()>>,
@@ -1386,12 +1407,7 @@ fn check_coverage(
     let (MemberNames::Complete(names), Some(())) = (variants, complete(slots)) else {
         return;
     };
-    let covered = items_that_parsed(slots)
-        .filter_map(|arm| match arm.item.pattern.item.reference() {
-            ArmPattern::Variant(name) => name.0.wrap_some(),
-            ArmPattern::Wildcard(_) => None,
-        })
-        .collect::<BTreeSet<_>>();
+    let covered = variants_with_an_arm(arms.item);
     let mut uncovered = names.keys().filter(|name| !covered.contains(*name));
     let mut patterns = items_that_parsed(slots).map(|arm| arm.item.pattern.reference());
     let wildcard = patterns.find(|pattern| matches!(pattern.item, ArmPattern::Wildcard(_)));

@@ -6,8 +6,8 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::check_value::{EnclosingSets, Scope, SelectionOwner};
+use crate::entry_layers::ParentType;
 use crate::field_declaration::{ReaderLoadable, reader_loadable, unparsed_selection};
-use crate::validation::ParentType;
 use crate::{ClientId, CompilationProfile, IsographDb, parsed_iso_literal};
 
 #[memo]
@@ -26,16 +26,9 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
         type_parameters: Slice::new(),
         variables: &[],
         enclosing_sets: EnclosingSets::EachIsClosed,
-        enclosing_types: &[],
-        unwrapped_in_reach: 0,
     };
-    let root = FieldType::from(root_type());
-    let parent = ParentType {
-        type_: root.reference(),
-        type_source: None,
-        enum_layers: &[],
-    };
-    reader_loadable(db, client, scope, parent, loadable)
+    let parent = ParentType::of_record(FieldType::from(root_type()));
+    reader_loadable(db, client, scope, parent.reference(), loadable)
 }
 
 #[cfg(test)]

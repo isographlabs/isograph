@@ -147,7 +147,7 @@ What `self` is depends on the type of the record:
 
 The function of a field with `to`, except for `to _`, returns two functions, which tell Isograph how to construct what is selected under it. For a value that you already have, `applyDirectly(value)` returns both. [Fetching data](./external-data-sources.md) shows a field whose value arrives later, and a field that leads to a list.
 
-A member works like a field with `to`. If its type is a list, as in `children: Array<Category>`, the braces select from each item, and the selection gives an array.
+A member works like a field with `to`. If the type of a field or a member is a list, as in `children: Array<Category>`, the braces select from each item, and the selection gives an array.
 
 ### Fields without `to`
 

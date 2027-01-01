@@ -11,5 +11,3 @@ export const digits = iso(`field Number.digits`)(read);
 export const maybe = iso(`field Root.maybe to Option<Pet>`)(read);
 export const orDefault = iso(`field<T> Option<T>.orDefault to T`)(read);
 export const many = iso(`field Root.many to Array<Pet>`)(read);
-export const size = iso(`field<T> Array<T>.size`)(read);
-export const longest = iso(`field<T> Array<T>.longest to T`)(read);

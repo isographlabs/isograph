@@ -15,14 +15,14 @@ export const Page = iso(`
   field Root.Page => {
     owner {
       initials
-      pets { size }
+      pets { card }
       petOf(Kind.Cat) { card }
     }
     plan(OwnerId("o1")) { price }
     edge { node { card }, first { name } }
     count { double, digits }
     maybe { maybePet, orDefault { name } }
-    many { size, longest { card } }
+    many { card }
   }
 `)(read);
 iso(`fn() => Page`);

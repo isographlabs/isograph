@@ -1,2 +1,13 @@
+__isograph/loadables/7dcb5122cc1a4012/loadable.ts
+  -       field: Root__many__resolver,
+  -       field: Owner__pets__resolver,
+  +   ConstructedField,
+  + type Type0__ConstructedField = ConstructedField<ReadonlyArray<unknown>>;
+  +       field: Root__many__resolver satisfies (
+  +         input: never,
+  +       ) => Type0__ConstructedField,
+  +       field: Owner__pets__resolver satisfies (
+  +         input: never,
+  +       ) => Type0__ConstructedField,
 src/page.ts:19:18 Cat
   -   defined at <project>/a.ts:2:18

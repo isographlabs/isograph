@@ -41,31 +41,16 @@ fn a_member_is_selected_wherever_a_field_with_the_same_target_is() {
 }
 
 #[test]
-fn one_level_of_a_list_member_is_unwrapped() {
+fn the_braces_after_a_list_are_on_each_item() {
     let first = "field<T> Array<T>.first to T";
+    assert_eq!(errors_with(&["fn() => terms { rows { number } }"]), []);
     assert_eq!(
-        errors_with(&[first, "fn() => terms { rows { first { number } } }"]),
+        errors_with(&["field Edge<Array<Term>>.Card => { node { number } }"]),
         []
     );
     assert_eq!(
-        errors_with(&["fn() => terms { rows { number } }"]),
-        [error(
-            "number",
-            "Field `Array<Term>.number` is not defined."
-        )]
-    );
-}
-
-/// The type of `node` is `T`, and the selection set reads the value of `node`
-/// also when `T` stands for a list.
-#[test]
-fn a_member_whose_type_is_a_parameter_is_not_unwrapped() {
-    assert_eq!(
-        errors_with(&["field Edge<Array<Term>>.Card => { node { number } }"]),
-        [error(
-            "number",
-            "Field `Array<Term>.number` is not defined."
-        )]
+        errors_with(&[first, "fn() => terms { rows { first { number } } }"]),
+        [error("first", "Field `Term.first` is not defined.")]
     );
 }
 

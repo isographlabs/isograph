@@ -26,7 +26,7 @@ src/page.ts:05:05 pets
 src/page.ts:05:12 log
   field **T.log**
   
-  `T` is `Array<Pet>`
+  `T` is `Pet`
   defined at <project>/a.ts:6:36
 src/page.ts:06:05 log
   field **T.log**

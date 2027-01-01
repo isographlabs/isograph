@@ -3,7 +3,9 @@ use std::collections::BTreeSet;
 use pico::MemoRef;
 use prelude::Postfix;
 
-use crate::field_declaration::{LocalOrGlobal, ReaderBody, ReaderMatch, ReaderSelectionSet};
+use crate::field_declaration::{
+    LocalOrGlobal, ReaderBody, ReaderLayer, ReaderMatch, ReaderSelectionSet,
+};
 use crate::{CompilationProfile, IsographDb};
 
 /// The readers of a record, each once, in the order of `Reader`. Steps with
@@ -18,11 +20,13 @@ pub enum RecordPlanReader {
     WholeRecord,
     Fields(MemoRef<ReaderSelectionSet<LocalOrGlobal, (), ()>>),
     Match(MemoRef<ReaderMatch<LocalOrGlobal, (), ()>>),
+    Layer(MemoRef<ReaderLayer<LocalOrGlobal, (), ()>>),
 }
 
 pub(crate) type Reader<'a> = ReaderBody<
     &'a ReaderSelectionSet<LocalOrGlobal, (), ()>,
     &'a ReaderMatch<LocalOrGlobal, (), ()>,
+    &'a ReaderLayer<LocalOrGlobal, (), ()>,
 >;
 
 impl RecordPlanKey {
@@ -52,6 +56,7 @@ impl RecordPlanReader {
             None => Self::WholeRecord,
             Some(ReaderBody::Fields(fields)) => Self::Fields(pico::intern_ref(db, fields)),
             Some(ReaderBody::Match(matched)) => Self::Match(pico::intern_ref(db, matched)),
+            Some(ReaderBody::Layer(layer)) => Self::Layer(pico::intern_ref(db, layer)),
         }
     }
 
@@ -63,6 +68,7 @@ impl RecordPlanReader {
             Self::WholeRecord => None,
             Self::Fields(fields) => ReaderBody::Fields(fields.lookup(db)).wrap_some(),
             Self::Match(matched) => ReaderBody::Match(matched.lookup(db)).wrap_some(),
+            Self::Layer(layer) => ReaderBody::Layer(layer.lookup(db)).wrap_some(),
         }
     }
 }

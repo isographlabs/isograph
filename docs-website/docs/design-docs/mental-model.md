@@ -349,7 +349,7 @@ The parent of a member is the struct with its own type parameters: `node` of `st
 
 - Without a selection set, the reader receives the value of the member as it is in the record.
 - With a selection set, the reader receives the object of the selected fields, constructed on the value of the member.
-- When the member is declared with the type `Array<X>`, its target is `X`, and each item is a record. With a selection set, the reader receives a `ReadonlyArray` with the object for each record, in the order of the items. Only one level of `Array` is taken off this way. A member that is declared with a type parameter, as `node: T` is, is never taken for a list, also when `T` stands for an `Array`.
+- When the value of the member is a list, each item is a record. With a selection set, the reader receives a `ReadonlyArray` with the object for each record, in the order of the items. For a list of lists, each item of the inner lists is a record. The type of `node` on an `Edge<Array<Term>>` is a list too. In a `field<T> Edge<T>`, the type of `node` is `T`, so braces after it are on the whole value, also when that value is a list. A field with `to` and the payload of a variant work in the same way.
 
 The two definitions of a name can have different parents. With the struct above, `field<T> T.number` is a second definition of `Term.number`, because a `Term` also matches `T`.
 

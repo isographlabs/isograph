@@ -6,9 +6,10 @@ use iso_types::{FieldOwner, FieldType};
 use isograph_parser::{Selection, SelectionBody, SelectionSet};
 use pico_macros::memo;
 use prelude::Postfix;
-use span::WithSpan;
+use span::{WithSpan, WithSpanPostfix};
 
 use super::fields_ignoring_case;
+use crate::entry_layers::{LayersToRemove, ParentType};
 use crate::field_declaration::selected_target;
 use crate::resolve_selection::{definitions_on, selected_field};
 use crate::schema::fields_of_record;
@@ -61,7 +62,7 @@ fn fields_with_targets<TProfile: CompilationProfile>(
 pub(crate) fn selections_in_other_fields<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    record: &FieldType,
+    parent: &ParentType,
     name: SelectableName,
     selection: ReplaceableSelection<'_>,
 ) -> impl Iterator<Item = QuickFix> {
@@ -75,12 +76,21 @@ pub(crate) fn selections_in_other_fields<TProfile: CompilationProfile>(
         .into_iter()
         .flat_map(SelectionSet::response_names)
         .collect::<BTreeSet<_>>();
-    fields_with_targets(db, client, record.clone())
+    fields_with_targets(db, client, parent.type_().clone())
         .iter()
         .filter(move |(field, target)| {
+            let alias = field.unchecked_conversion::<SelectionName>();
+            let target = parent.inside_field(
+                db,
+                client,
+                target.clone(),
+                alias.with_span(text.location),
+                &[],
+                LayersToRemove::UpToBraces,
+            );
             field.dereference().wrap_some() != declared
-                && !taken.contains(field.unchecked_conversion::<SelectionName>().reference())
-                && selected_field(db, client, target, name).is_some()
+                && !taken.contains(alias.reference())
+                && selected_field(db, client, target.parent.type_(), name).is_some()
         })
         .take(3)
         .map(move |(field, _)| {
@@ -191,6 +201,19 @@ mod tests {
         ] {
             assert_eq!(pages_after_fixes(&[PRESIDENT], page), [expected]);
         }
+    }
+
+    #[test]
+    fn a_fix_looks_for_the_field_on_the_items_of_a_list() {
+        let fields = [
+            "field Root.presidents to Array<President>",
+            "field Root.names to Array<String>",
+            "field<T> Array<T>.id",
+        ];
+        assert_eq!(
+            pages_after_fixes(&fields, "field Root.x => { id }"),
+            ["field Root.x => { presidents { id } }"]
+        );
     }
 
     #[test]

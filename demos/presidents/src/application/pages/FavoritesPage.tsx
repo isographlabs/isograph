@@ -12,10 +12,8 @@ import { PendingFrame } from '../components/Frame';
 const loadFavorites = iso(`
   // The list waits for one request, and each Card then requests its president.
   fn(ids: Array<PresidentId>) => Cell* Result* Async* presidents(ids) {
-    presidents {
-      terms {
-        FavoriteCard
-      }
+    terms {
+      FavoriteCard
     }
   }
 `);
@@ -32,7 +30,7 @@ export function loadFavoritesPage(
     if (list.kind === 'Result.Err') {
       return <p className="blank">The presidents did not load.</p>;
     }
-    const { presidents } = readAsync(list.value);
+    const presidents = readAsync(list.value);
     if (presidents.length === 0) {
       return (
         <p className="blank">

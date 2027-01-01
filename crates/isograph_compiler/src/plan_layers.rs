@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{EntityName, SelectionName, VariantName};
+use iso_types::ARRAY;
 use prelude::Postfix;
 
 use crate::entity_definition::variants_with_type_argument;
@@ -30,14 +31,14 @@ pub enum PlanLayers {
     Removed(RemovedLayer),
     /// The value is of an enum that stays.
     Variants(PlanVariants),
-    /// The value is a `Cell` that stays. The item is for the value in it.
-    Cell(Box<PlanLayers>),
     /// The value is the object of a selection set, with one item for each
     /// alias. `None` for a value that stays as it is.
     Object(BTreeMap<SelectionName, Option<PlanLayers>>),
     /// The value is of a selection with unwraps before it, or of the selection
     /// set of a declaration with unwraps.
     Unwrapped(UnwrappedLayers),
+    /// The value is a list, and each item has these layers.
+    List(Box<PlanLayers>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -56,10 +57,12 @@ pub struct RemovedLayer {
     pub payload: Option<Box<PlanLayers>>,
 }
 
-/// The place of an unwrap.
+/// The place of an unwrap. Of two unwraps around one selection, the one that is
+/// written first is less.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct UnwrapPosition {
-    /// Counts the `PlanLayers::Unwrapped` around the layer outwards.
+    /// Counts the `PlanLayers::Unwrapped` from the declaration or the nested
+    /// `fn` inwards.
     pub unwrapped: usize,
     /// The index in the `unwraps` of that `UnwrappedLayers`.
     pub index: usize,
@@ -94,25 +97,24 @@ impl PlanLayers {
 pub(crate) fn plan_layer<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    unwrapped_in_reach: usize,
     layer: &LayerAtSelection,
     inside: Option<PlanLayers>,
 ) -> Option<PlanLayers> {
-    let removed_by = layer.removed_by;
-    if let Some(removed_by) = removed_by.filter(|type_| type_.unwrapped < unwrapped_in_reach) {
-        return PlanLayers::Removed(RemovedLayer {
+    match layer.removed_by {
+        Some(removed_by) => PlanLayers::Removed(RemovedLayer {
             removed_by,
             payload: inside.map(Postfix::boxed),
         })
-        .wrap_some();
+        .wrap_some(),
+        None if layer.entity == *ARRAY => PlanLayers::List(inside?.boxed()).wrap_some(),
+        // No unwrap removes a layer in a `Cell` that stays, and a `Cell` has
+        // no variants.
+        None => {
+            let inside = inside?;
+            let arms = variants_with_type_argument(db, client, layer.entity)
+                .map(|variant| (variant, inside.clone()))
+                .collect();
+            PlanLayers::variants(layer.entity, arms)
+        }
     }
-    let inside = inside?;
-    if layer.is_cell() {
-        return PlanLayers::Cell(inside.boxed()).wrap_some();
-    }
-    let entity = layer.type_.name();
-    let arms = variants_with_type_argument(db, client, entity)
-        .map(|variant| (variant, inside.clone()))
-        .collect();
-    PlanLayers::variants(entity, arms)
 }

@@ -26,7 +26,7 @@ use crate::{
     EnumDirectiveSet, Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex,
     IsographDb, LiteralSpan, LoadablePlanKey, Member, ParameterSource, PlanLayers, Plugin,
     PluginFile, PluginName, ReaderSelectionItem, SelectableDeclarationDirectiveSet, Struct,
-    Variant, WithFiles,
+    UnwrapPosition, Variant, WithFiles,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,6 +99,7 @@ impl HostLanguage for TestHostLanguage {
         _field: Option<SelectableKey>,
         _item: &ReaderSelectionItem<VariableName>,
         _layers: Option<&PlanLayers>,
+        _stays: Option<UnwrapPosition>,
     ) -> DiagnosticResult<String> {
         String::new().wrap_ok()
     }

@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@isograph/disposable-types": "workspace:*",
+    "@isograph/react": "workspace:*",
     "@isograph/runtime": "workspace:*",
     "react": "18.3.1",
     "react-dom": "18.3.1"

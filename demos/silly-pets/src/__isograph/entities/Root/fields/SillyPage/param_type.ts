@@ -1,5 +1,5 @@
+import type { ReadonlyCell } from '@isograph/runtime';
 import type { Root__silly__read } from '../../../../entities/Root/fields/silly/output_type';
-import type { Root__sillyPet__read } from '../../../../entities/Root/fields/sillyPet/output_type';
 import type { SillyPet__Wish__output_type } from '../../../../entities/SillyPet/fields/Wish/output_type';
 import type {
   SillyPet__birthday__opaque,
@@ -21,26 +21,24 @@ export type Root__SillyPage__param = {
         readonly uppercase: ReturnType<typeof String__uppercase__read<string>>;
       }>
     >;
-    readonly sillyPet: ReturnType<
-      typeof Root__sillyPet__read<{
-        readonly Wish: SillyPet__Wish__output_type;
-        readonly birthday: ReturnType<
-          typeof SillyPet__birthday__read<Option<SillyPet__birthday__opaque>>
-        >;
-        readonly bring: SillyPet__bring__output_type<string>;
-        readonly greeting: SillyPet__greeting__output_type;
-        /** What the pet is called. */
-        readonly name: SillyName;
-        readonly shout: SillyPet__shout__output_type;
-        /** What the pet hides. */
-        readonly toys: {
-          /** One of them. */
-          readonly first: string;
-          /** The other one. */
-          readonly second: string;
-        };
-      }>
-    >;
+    readonly sillyPet: {
+      readonly Wish: SillyPet__Wish__output_type;
+      readonly birthday: ReturnType<
+        typeof SillyPet__birthday__read<Option<SillyPet__birthday__opaque>>
+      >;
+      readonly bring: SillyPet__bring__output_type<string>;
+      readonly greeting: SillyPet__greeting__output_type;
+      /** What the pet is called. */
+      readonly name: SillyName;
+      readonly shout: SillyPet__shout__output_type;
+      /** What the pet hides. */
+      readonly toys: ReadonlyCell<{
+        /** One of them. */
+        readonly first: string;
+        /** The other one. */
+        readonly second: string;
+      }>;
+    };
   };
   readonly parameters: {};
   readonly self: null;

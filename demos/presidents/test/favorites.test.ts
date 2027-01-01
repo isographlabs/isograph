@@ -24,6 +24,6 @@ test('Root.presidents keeps only the presidents with the given IDs', async ({
   await vi.runAllTimersAsync();
   expect(latest.getUnsafe()).toMatchObject({
     kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: { presidents: [{ id }] } },
+    value: { kind: 'Result.Ok', value: [{ id }] },
   });
 });

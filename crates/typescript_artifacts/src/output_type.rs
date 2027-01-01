@@ -93,16 +93,10 @@ where
                     .wrap_ok()
                 })
                 .collect::<Result<Vec<_>, IdentifierError>>()?;
-            constructed_functions(
-                field,
-                target.cells_at_outside(),
-                type_params,
-                returned,
-                &mut imports,
-            )?
-            .into_iter()
-            .chain(aliases.into_iter().map(TypeScriptItem::ExportedTypeAlias))
-            .collect()
+            constructed_functions(field, type_params, returned, &mut imports)?
+                .into_iter()
+                .chain(aliases.into_iter().map(TypeScriptItem::ExportedTypeAlias))
+                .collect()
         }
     };
     if let Some(declaration) = declaration {
@@ -174,7 +168,6 @@ fn first_parameter(
 
 fn constructed_functions(
     field: SelectableKey,
-    cells: usize,
     type_params: Vec<TypeParam>,
     returned: TypeScriptType,
     imports: &mut ModuleImports,
@@ -190,15 +183,12 @@ fn constructed_functions(
             .wrap_ok::<IdentifierError>()
     };
     let checked = checked_constructed_field(imports)?;
-    let value_in_cells = (0..cells).try_fold(TypeScriptType::reference(read), |value, _| {
-        imports.generic_runtime_type(RuntimeTypeName::ReadonlyCell, value.wrap_vec())
-    })?;
     let nested = crate::param_type::return_type(
         method(
             READER_SELECTION_SET,
             vec![
                 TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
-                value_in_cells,
+                TypeScriptType::reference(read),
             ],
         )?,
         imports,

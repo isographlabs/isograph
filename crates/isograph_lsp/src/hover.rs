@@ -709,20 +709,19 @@ fn entry_hover_markdown<TProfile: CompilationProfile>(
             layer.type_,
             written_field_name(db, client, field)
         );
-        (text, layer.removed_by).wrap_some()
+        (text, layer).wrap_some()
     };
     let name = match entry.item.reference() {
         LayerEntry::Stays(_) => {
-            let (layer, _) = layer()?;
-            return format!("`*_` {layer} This layer stays at the field.").wrap_some();
+            let (text, _) = layer()?;
+            return format!("`*_` {text} This layer stays at the field.").wrap_some();
         }
         LayerEntry::Name(name) => name.0,
     };
-    let (layer, removed_by) = layer().unzip();
-    let removed_by = removed_by.flatten();
-    let types = removed_by
+    let (text, layer) = layer().unzip();
+    let types = layer
         .as_ref()
-        .and_then(|unwrap| {
+        .and_then(|layer| {
             let key = match selection.parent.reference() {
                 SelectionItemParent::AliasedSelection(selected) => {
                     format!("{}: ", selected.inner.response_name()?.item.0)
@@ -731,23 +730,24 @@ fn entry_hover_markdown<TProfile: CompilationProfile>(
                     String::new()
                 }
             };
-            let types = types_without_and_with_entry(db, client, selection, entry, unwrap)?;
+            let types = types_without_and_with_entry(db, client, selection, entry, layer)?;
             let written = format!("*{name}");
             two_types_markdown::<TProfile>(written.as_str(), key.as_str(), types.reference())
                 .wrap_some()
         })
         .unwrap_or_default();
-    let unwrap = removed_by.or_else(|| introducing_unwrap(selection, name))?;
-    let type_name = unwrap.type_name;
-    let place = match alias_at_unwrap(selection, unwrap.reference()) {
+    let (unwrap, type_name) = layer
+        .and_then(|layer| (layer.removed_by?, layer.type_.entity_name()?).wrap_some())
+        .or_else(|| introducing_unwrap(selection, name))?;
+    let place = match alias_at_unwrap(selection, unwrap) {
         Some(alias) => format!("selection at `{alias}`"),
         None => match parsed_iso_literal_by_id(db, literal_id).loadable() {
             Some(_) => "selection of this `fn`".to_owned(),
             None => "selection set of this field".to_owned(),
         },
     };
-    let layer = layer.map_or_else(String::new, |layer| format!("\n\nHere it {layer}"));
-    format!("name `*{name}` of `{type_name}`, introduced in front of the {place}{layer}{types}")
+    let text = text.map_or_else(String::new, |text| format!("\n\nHere it {text}"));
+    format!("name `*{name}` of `{type_name}`, introduced in front of the {place}{text}{types}")
         .wrap_some()
 }
 

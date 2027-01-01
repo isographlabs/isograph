@@ -33,14 +33,14 @@ src/page.ts:08:05 list
   field **Root.list**: **Array<Pet>**
   defined at <project>/a.ts:9:37
 src/page.ts:08:12 copy
-  field **T.copy**: **Array<Pet>**
+  field **T.copy**: **Pet**
   
-  `T` is `Array<Pet>`
+  `T` is `Pet`
   defined at <project>/a.ts:16:37
 src/page.ts:08:19 copies
-  field **T.copies**: **Array<Array<Pet>>**
+  field **T.copies**: **Array<Pet>**
   
-  `T` is `Array<Pet>`
+  `T` is `Pet`
   defined at <project>/a.ts:17:39
 src/page.ts:09:05 lists
   field **Root.lists**: **Array<Array<Pet>>**
@@ -135,9 +135,9 @@ src/page.ts:28:72 copies
   `T` is `Pet`
   defined at <project>/a.ts:17:39
 src/page.ts:28:81 copy
-  field **T.copy**: **Array<Pet>**
+  field **T.copy**: **Pet**
   
-  `T` is `Array<Pet>`
+  `T` is `Pet`
   defined at <project>/a.ts:16:37
 src/page.ts:29:06 fn
   ```iso

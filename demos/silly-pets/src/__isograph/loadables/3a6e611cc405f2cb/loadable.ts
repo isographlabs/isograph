@@ -6,10 +6,13 @@ import type {
   ValueIndex,
 } from '@isograph/runtime';
 import {
+  cellFunctions,
+  constructOnCellValue,
   enumFunctions,
   execute,
   readFields,
   readMatch,
+  readValue,
   removeLayers,
   selectMember,
   selectVariant,
@@ -33,7 +36,7 @@ import { shout as SillyPet__shout__resolver } from '../../plugins/test/functions
 import {
   sillyPet as Root__sillyPet__resolver,
   silly as Root__silly__resolver,
-} from '../../plugins/test/functions/silly_1fe143b57979d854';
+} from '../../plugins/test/functions/silly_92a5b2bc8e4813e9';
 import type { Voice } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -87,7 +90,66 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__SillyPage__resolver,
+      field: removeLayers({
+        kind: 'Object',
+        selections: [
+          {
+            alias: 'log' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'silly' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'sillyPet' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'Wish' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'birthday' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'bring' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'greeting' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'name' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'shout' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'toys' as SelectionName,
+                  layers: {
+                    kind: 'Unwrapped',
+                    unwraps: [
+                      cellFunctions,
+                    ],
+                    payload: {
+                      kind: 'Removed',
+                      unwrapped: 0,
+                      index: 0,
+                      payload: null,
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }, Root__SillyPage__resolver),
       selfKey: null,
       args: [],
       data: [
@@ -364,6 +426,43 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan6,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('wants'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'wants' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
       field: selectMember('first'),
       selfKey: null,
       args: [],
@@ -388,27 +487,6 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
       {
         alias: 'second' as SelectionName,
         valueIndex: 1 as ValueIndex,
-      },
-    ]),
-  ],
-});
-let recordPlan5: NestedPlan | null = null;
-const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
-  steps: [
-    {
-      kind: 'ConstructField',
-      field: selectMember('wants'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-  ],
-  selectionSets: [
-    readFields([
-      {
-        alias: 'wants' as SelectionName,
-        valueIndex: 0 as ValueIndex,
       },
     ]),
   ],

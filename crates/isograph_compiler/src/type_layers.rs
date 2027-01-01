@@ -1,28 +1,32 @@
 use common_lang_types::EntityName;
-use iso_types::{ARRAY, FieldType, IsoType, OpaqueBuiltIn};
+use iso_types::{FieldType, IsoType, OpaqueBuiltIn};
 use iso_value_check::ConstructorShape;
 use isograph_parser::MissingBody;
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::entity_definition::{declared_variant_payload, entity_body};
+use crate::entry_layers::LayerAtSelection;
 use crate::selectable_definition::type_parameters_in;
 use crate::{ClientId, CompilationProfile, IsographDb};
 
-/// Each `Cell` and each enum with one type argument, from the outside in, up
-/// to the first type that is neither. Lists are passed over. An enum with a
-/// variant such as `Done(Option<T>)` is not a layer, because its payload is
-/// not the type argument.
+/// Each list, each `Cell` and each enum with one type argument, from the outside
+/// in, up to the first type that is none of them. An enum with a variant such as
+/// `Done(Option<T>)` is not a layer, because its payload is not the type
+/// argument.
 pub(crate) fn type_layers<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     type_: &FieldType,
-) -> Vec<EntityName> {
+) -> Vec<LayerAtSelection> {
     std::iter::successors(outermost_layer(db, client, type_), |(_, inner)| {
         outermost_layer(db, client, inner)
     })
-    .map(|(name, _)| name)
-    .filter(|name| *name != *ARRAY)
+    .map(|(entity, _)| LayerAtSelection {
+        entity,
+        entry: None,
+        removed_by: None,
+    })
     .collect()
 }
 
@@ -37,11 +41,10 @@ fn outermost_layer<'a, TProfile: CompilationProfile>(
     let [inner] = entity.arguments() else {
         return None;
     };
-    let name = entity.name();
-    is_layer(db, client, name)
+    is_layer(db, client, entity.name())
         .dereference()
         .to_option()
-        .map(|()| (name, inner))
+        .map(|()| (entity.name(), inner))
 }
 
 #[memo]

@@ -18,11 +18,11 @@ use swc_ecma_ast::{
     Stmt, Str, ThrowStmt, TplElement, TsAsExpr, TsConditionalType, TsEntityName,
     TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType, TsInferType,
     TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType,
-    TsPropertySignature, TsQualifiedName, TsTplLitType, TsTupleElement, TsTupleType, TsType,
-    TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp,
-    TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr,
-    TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind,
-    VarDeclarator,
+    TsPropertySignature, TsQualifiedName, TsSatisfiesExpr, TsTplLitType, TsTupleElement,
+    TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator,
+    TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery,
+    TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp,
+    VarDecl, VarDeclKind, VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter, Node};
@@ -701,6 +701,11 @@ fn expr(expression: &Expression) -> Box<Expr> {
             span: DUMMY_SP,
             expr: expr(as_expression.expression.reference()),
             type_ann: ts_type(as_expression.type_.reference()),
+        }),
+        Expression::Satisfies(satisfies) => Expr::TsSatisfies(TsSatisfiesExpr {
+            span: DUMMY_SP,
+            expr: expr(satisfies.expression.reference()),
+            type_ann: ts_type(satisfies.type_.reference()),
         }),
         Expression::Call(call) => Expr::Call(CallExpr {
             span: DUMMY_SP,

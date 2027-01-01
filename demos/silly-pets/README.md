@@ -15,7 +15,7 @@ The program `isograph` does not have this plugin, so `isograph-test-plugin` comp
 ## What the plugin defines
 
 - `Root.silly` is the text of [`silly.txt`](./silly.txt). An edit of this file changes the page. An exclamation mark in the file is an error.
-- `Root.sillyPet` is a `SillyPet`. This struct has the members `name` and `toys`, and the plugin defines the fields `shout`, `birthday` and `bring` on it. `shout` has the global `voice`, which [`main.tsx`](./src/main.tsx) passes. `bring<U>(toy: U)` returns its argument.
+- `Root.sillyPet` is a `SillyPet`. This struct has the members `name` and `toys`, which is a `Cell`, and the plugin defines the fields `shout`, `birthday` and `bring` on it. `shout` has the global `voice`, which [`main.tsx`](./src/main.tsx) passes. `bring<U>(toy: U)` returns its argument.
 - `log(text: String)` is a field of every type. It prints its text to the console of the browser when it is constructed and at its cleanup.
 
 The plugin also adds a `log` to the start and the end of each `fn` and of each record of `Root.sillyPet`.

@@ -1,15 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{DiagnosticResult, SelectableName, SelectionName, VariableName};
+use common_lang_types::{
+    Diagnostic, DiagnosticResult, SelectableName, SelectionName, VariableName,
+};
 use indexmap::IndexSet;
 use intern::Lookup;
 use isograph_compiler::{
     AddedStep, ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, ExportOfPlugin,
-    IsographDb, LayerType, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanData,
-    PlanIndex, PlanLayers, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
-    RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey,
-    StepIndex, ValueIndex, VariantStep, additions, field_cells_at_outside, field_function,
-    global_value, nested_record_plan, reached_plans, received_values,
+    IsographDb, LayerStep, LayerType, LoadablePlanKey, LoadableStep, LocalOrGlobal,
+    MatchProjection, OutsideLayer, PlanData, PlanIndex, PlanLayers, PlanReader, PlanSelectionSet,
+    PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet,
+    SelectableFunction, SelectableKey, StepIndex, ValueIndex, VariantStep, additions,
+    field_function, field_outside_layers, global_value, nested_record_plan, reached_plans,
+    received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -19,9 +22,10 @@ use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, RuntimeTypeName};
 use crate::iso_type_alias::{WrapperForm, wrapper_form};
 use crate::module::{
-    ArrowFunction, AsExpression, CallExpression, Const, Expression, NullishAssign, ObjectProperty,
-    TypeScriptItem, TypeScriptKeyword, TypeScriptType, TypedName,
+    ArrowFunction, AsExpression, CallExpression, Const, Expression, FunctionType, NullishAssign,
+    ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptType, TypedName,
 };
+use crate::param_type::outside_layer_type;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum GeneratedPlan {
@@ -286,6 +290,10 @@ fn step_expression<TProfile: CompilationProfile>(
             let nested = of_records(variant.nested.reference(), imports)?;
             variant_step_expression(variant, nested, imports)?
         }
+        PlanStep::Layer(layer) => {
+            let nested = of_records(layer.nested.reference(), imports)?;
+            layer_step_expression(layer, nested, imports)?
+        }
         PlanStep::SelectionSet(set) => selection_set_step_expression(set, positions, imports)?,
         PlanStep::Loadable(loadable) => {
             let plan = generated_root(db, client, loadable.plan_key()).clone()?;
@@ -317,6 +325,25 @@ fn added_step_expression(
         argument_entries(arguments, imports)?,
         Expression::Null,
         None,
+    )
+}
+
+fn layer_step_expression(
+    layer: &LayerStep,
+    nested: Expression,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    let field = imports.runtime_function(match layer.layer {
+        OutsideLayer::Cell => RuntimeFunctionName::ConstructOnCellValue,
+        OutsideLayer::Array => RuntimeFunctionName::ConstructOnItems,
+    })?;
+    step_object(
+        SelectableDeclarationDirectiveSet::None,
+        field,
+        None,
+        Vec::new(),
+        Expression::Null,
+        nested.wrap_some(),
     )
 }
 
@@ -434,10 +461,6 @@ fn layers_expression(
                 property("arms", Expression::Array(arms))?.wrap_vec(),
             )
         }
-        PlanLayers::Cell(payload) => {
-            let payload = layers_expression(payload.as_ref().wrap_some(), imports)?;
-            ("Cell", property("payload", payload)?.wrap_vec())
-        }
         PlanLayers::Object(selections) => {
             let selections = layers_of_selections_expression(selections, imports)?;
             ("Object", property("selections", selections)?.wrap_vec())
@@ -458,6 +481,10 @@ fn layers_expression(
                     )?,
                 ],
             )
+        }
+        PlanLayers::List(item) => {
+            let payload = layers_expression(item.as_ref().wrap_some(), imports)?;
+            ("List", property("payload", payload)?.wrap_vec())
         }
     };
     let kind = property("kind", Expression::String(kind.to_owned()))?;
@@ -517,36 +544,63 @@ fn function_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let name = match field_function(db, client, field).clone_err()? {
-        SelectableFunction::Attached | SelectableFunction::Plugin(_) => {
-            let on_cell_value = match directive_set {
-                SelectableDeclarationDirectiveSet::None => {
-                    RuntimeFunctionName::ConstructOnCellValue
-                }
-                SelectableDeclarationDirectiveSet::Disposable => {
-                    RuntimeFunctionName::ConstructOnCellValueDisposable
-                }
-            };
-            let cells = *field_cells_at_outside(db, client, field).clone_err()?;
-            return (0..cells)
-                .try_fold(imports.resolver(field)?, |function, _| {
-                    Expression::Call(
-                        CallExpression {
-                            callee: imports.runtime_function(on_cell_value)?,
-                            args: function.wrap_vec(),
-                        }
-                        .boxed(),
-                    )
-                    .wrap_ok::<IdentifierError>()
-                })?
-                .wrap_ok();
+        SelectableFunction::Attached => {
+            return imports.resolver(field).map_err(Diagnostic::from);
+        }
+        SelectableFunction::Plugin(_) => {
+            let function = imports.resolver(field)?;
+            let layers = field_outside_layers(db, client, field).clone_err()?;
+            return function_that_returns(layers, function, directive_set, imports)
+                .map_err(Diagnostic::from);
         }
         SelectableFunction::SelectMember => RuntimeFunctionName::SelectMember,
-        SelectableFunction::SelectListMember => RuntimeFunctionName::SelectListMember,
     };
     Expression::Call(
         CallExpression {
             callee: imports.runtime_function(name)?,
             args: Expression::String(field.selectable.lookup().to_owned()).wrap_vec(),
+        }
+        .boxed(),
+    )
+    .wrap_ok()
+}
+
+/// No `iso` call checks the function of a plugin.
+fn function_that_returns(
+    layers: &[OutsideLayer],
+    function: Expression,
+    directive_set: SelectableDeclarationDirectiveSet,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    if layers.is_empty() {
+        return function.wrap_ok();
+    }
+    let unknown = TypeScriptType::Keyword(TypeScriptKeyword::Unknown);
+    let record = layers.iter().try_rfold(unknown, |value, layer| {
+        outside_layer_type(*layer, value, imports)
+    })?;
+    let value =
+        imports.generic_runtime_type(RuntimeTypeName::ConstructedField, record.wrap_vec())?;
+    let return_type = match directive_set {
+        SelectableDeclarationDirectiveSet::None => value,
+        SelectableDeclarationDirectiveSet::Disposable => imports.item_cleanup_pair(value)?,
+    };
+    let type_ = TypeScriptType::Function(
+        FunctionType {
+            type_params: Vec::new(),
+            params: TypedName {
+                name: imports.identifier(LocalName::Generated("input"))?,
+                type_: TypeScriptType::Keyword(TypeScriptKeyword::Never),
+            }
+            .wrap_vec(),
+            return_type,
+        }
+        .boxed(),
+    );
+    Expression::Satisfies(
+        AsExpression {
+            expression: function,
+            type_,
         }
         .boxed(),
     )
@@ -854,6 +908,20 @@ fn match_expression(
     .wrap_ok()
 }
 
+fn read_value_expression(
+    index: ValueIndex,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    Expression::Call(
+        CallExpression {
+            callee: imports.runtime_function(RuntimeFunctionName::ReadValue)?,
+            args: value_index_expression(index, imports)?.wrap_vec(),
+        }
+        .boxed(),
+    )
+    .wrap_ok()
+}
+
 fn record_plan_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -888,6 +956,9 @@ fn record_plan_expression<TProfile: CompilationProfile>(
                         }
                         PlanReader::Match(projection) => {
                             match_expression(projection, positions, imports)
+                        }
+                        PlanReader::Layer(index) => {
+                            read_value_expression(positions[index.0], imports)
                         }
                     })
                     .collect::<Result<Vec<_>, _>>()?,

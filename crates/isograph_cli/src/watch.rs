@@ -859,6 +859,7 @@ mod tests {
             _field: Option<isograph_compiler::SelectableKey>,
             _item: &isograph_compiler::ReaderSelectionItem<VariableName>,
             _layers: Option<&isograph_compiler::PlanLayers>,
+            _stays: Option<isograph_compiler::UnwrapPosition>,
         ) -> common_lang_types::DiagnosticResult<String> {
             String::new().wrap_ok()
         }

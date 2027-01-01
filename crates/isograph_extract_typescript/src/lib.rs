@@ -10,6 +10,7 @@ use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityNameAndSelectableName, ExtractedIsoLiterals,
     FileSpan, HostLanguage, IncludeFile, IsoLiteral, IsoLiteralExtraction, IsoLiteralStartIndex,
     IsoType, IsographDb, LiteralSpan, PlanLayers, PluginName, ReaderSelectionItem, SelectableKey,
+    UnwrapPosition,
 };
 use isograph_parser::{
     IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node, ParsedIsoLiteral,
@@ -79,8 +80,9 @@ impl HostLanguage for TypeScriptHostLanguage {
         field: Option<SelectableKey>,
         item: &ReaderSelectionItem<VariableName>,
         layers: Option<&PlanLayers>,
+        stays: Option<UnwrapPosition>,
     ) -> DiagnosticResult<String> {
-        typescript_artifacts::reader_item_type_text(db, client, field, item, layers)
+        typescript_artifacts::reader_item_type_text(db, client, field, item, layers, stays)
     }
 
     fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {

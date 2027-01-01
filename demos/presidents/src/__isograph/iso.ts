@@ -49,14 +49,13 @@ import type loadable__08c2036814789e76 from './loadables/08c2036814789e76/loadab
 import type loadable__108f2bd260eae3c5 from './loadables/108f2bd260eae3c5/loadable';
 import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
-import type loadable__eabf00c830081827 from './loadables/eabf00c830081827/loadable';
+import type loadable__b117c77aff3d02c5 from './loadables/b117c77aff3d02c5/loadable';
 import type {
   Async,
   Connection,
   Facts,
   Option,
   President,
-  PresidentList,
   Result,
   Term,
 } from './types';
@@ -198,7 +197,7 @@ export function iso<$T>(
   F extends (
     input: Root__presidents__param,
   ) => ItemCleanupPair<
-    ConstructedField<ReadonlyCell<Async<Result<PresidentList>>>>
+    ConstructedField<ReadonlyCell<Async<Result<ReadonlyArray<President>>>>>
   >,
 >(field: F) => F;
 export function iso<$T>(
@@ -252,16 +251,14 @@ export function iso<$T>(
       `
   // The list waits for one request, and each Card then requests its president.
   fn(ids: Array<PresidentId>) => Cell* Result* Async* presidents(ids) {
-    presidents {
-      terms {
-        FavoriteCard
-      }
+    terms {
+      FavoriteCard
     }
   }
 `,
       $T
     >,
-): typeof loadable__eabf00c830081827;
+): typeof loadable__b117c77aff3d02c5;
 export function iso<$T>(
   literal: $T & MatchesExactString<`fn() => MountRushmorePage`, $T>,
 ): typeof loadable__69e1e2a1a39aa6e7;

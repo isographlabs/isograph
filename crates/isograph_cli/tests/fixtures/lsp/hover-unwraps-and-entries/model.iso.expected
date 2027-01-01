@@ -1,3 +1,7 @@
 struct Pet {
   id: String
 }
+
+struct Litter {
+  pets: Array<Pet>
+}

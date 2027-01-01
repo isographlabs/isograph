@@ -1,4 +1,8 @@
-import type { InfalliblePromise, nominal } from '@isograph/runtime';
+import type {
+  InfalliblePromise,
+  ReadonlyCell,
+  nominal,
+} from '@isograph/runtime';
 import type { Voice as Voice__entity } from './plugins/test/voice';
 
 export type Async<T> =
@@ -70,7 +74,7 @@ export type SillyPet = {
   /** What the pet is called. */
   readonly name: SillyName;
   /** What the pet hides. */
-  readonly toys: SillyPair<string>;
+  readonly toys: ReadonlyCell<SillyPair<string>>;
 } & {
   readonly [nominal]: readonly ['SillyPet'];
 };

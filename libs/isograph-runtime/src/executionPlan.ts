@@ -202,43 +202,38 @@ export const applyDirectly = <R>(
 });
 
 /**
- * `field` returns a `ConstructedField` whose record is a cell. The selections
- * below the field are constructed on each value that the cell holds, and each
+ * The selections are constructed on each value that the cell holds, and each
  * reader gets a cell.
  */
-export function constructOnCellValue<TInput, R>(
-  field: (input: TInput) => ConstructedField<ReadonlyCell<R>>,
-): (input: TInput) => ConstructedField<R> {
-  return (input) => onCellValue(field(input));
-}
+export const constructOnCellValue = <R>({
+  self,
+}: {
+  readonly self: ReadonlyCell<R>;
+}) => ({
+  mergedSelectionSet: <C>(
+    constructRecord: (record: R) => ItemCleanupPair<C>,
+  ): ItemCleanupPair<ReadonlyCell<C>> => constructLatest(self, constructRecord),
+  readerSelectionSet: <C, T>(
+    constructed: ReadonlyCell<C>,
+    read: (constructedRecord: C) => T,
+  ): ReadonlyCell<T> => mapCell(constructed, read),
+});
 
-/** The same for a field with `@disposable`. */
-export function constructOnCellValueDisposable<TInput, R>(
-  field: (input: TInput) => ItemCleanupPair<ConstructedField<ReadonlyCell<R>>>,
-): (input: TInput) => ItemCleanupPair<ConstructedField<R>> {
-  return (input) => {
-    const [constructedField, cleanup] = field(input);
-    return [onCellValue(constructedField), cleanup];
-  };
-}
-
-function onCellValue<R>(
-  inner: ConstructedField<ReadonlyCell<R>>,
-): ConstructedField<R> {
-  return {
-    mergedSelectionSet: (constructRecord) =>
-      inner.mergedSelectionSet((cell) =>
-        constructLatest(cell, constructRecord),
-      ),
-    readerSelectionSet: <C, T>(
-      constructed: never,
-      read: (constructedRecord: C) => T,
-    ) =>
-      inner.readerSelectionSet(constructed, (cell: ReadonlyCell<C>) =>
-        mapCell(cell, read),
-      ),
-  };
-}
+/** The selections are constructed on each item, and each reader gets a list. */
+export const constructOnItems = <R>({
+  self,
+}: {
+  readonly self: ReadonlyArray<R>;
+}) => ({
+  mergedSelectionSet: <C>(
+    constructRecord: (record: R) => ItemCleanupPair<C>,
+  ): ItemCleanupPair<ReadonlyArray<C>> =>
+    joinCleanupsOfArray(self.map((item) => constructRecord(item))),
+  readerSelectionSet: <C, T>(
+    constructed: ReadonlyArray<C>,
+    read: (constructedRecord: C) => T,
+  ): ReadonlyArray<T> => constructed.map((item) => read(item)),
+});
 
 const noCleanup: CleanupFn = () => {};
 
@@ -266,24 +261,6 @@ export const selectMember =
   <Name extends string>(name: Name) =>
   ({ self }: { readonly self: { readonly [member in Name]: unknown } }) =>
     applyDirectly(self[name]);
-
-export const selectListMember =
-  <Name extends string>(name: Name) =>
-  ({
-    self,
-  }: {
-    readonly self: { readonly [member in Name]: ReadonlyArray<unknown> };
-  }) => ({
-    mergedSelectionSet: <C>(
-      constructRecord: (record: unknown) => ItemCleanupPair<C>,
-    ): ItemCleanupPair<ReadonlyArray<C>> =>
-      joinCleanupsOfArray(self[name].map(constructRecord)),
-    readerSelectionSet: <C>(
-      constructed: ReadonlyArray<C>,
-      read: (constructedRecord: C) => unknown,
-    ): ReadonlyArray<unknown> =>
-      read === readRecord ? self[name] : constructed.map(read),
-  });
 
 export const returnData = <D>({ data }: { readonly data: D }): D => data;
 
@@ -505,6 +482,11 @@ function constructLoadable(
 }
 
 export const readRecord: Reader = ({ record }) => record;
+
+export const readValue =
+  (index: ValueIndex): Reader =>
+  ({ values }) =>
+    values[index];
 
 const wholeRecordPlan: NestedPlan = { steps: [], selectionSets: [readRecord] };
 
