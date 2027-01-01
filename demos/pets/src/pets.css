@@ -1,54 +1,329 @@
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  --paper: #fcf9f2;
+  --ink: #193f34;
+  --soft: #5d665e;
+  --rule: #dadbd0;
+  --accent: #ffc262;
+  --display: Georgia, 'Times New Roman', serif;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    100%/1.5 'Avenir Next',
+    system-ui,
+    sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #142c25;
+    --ink: #fff7e4;
+    --soft: #c5cfbe;
+    --rule: #395248;
+  }
 }
 
 body {
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 1.5rem;
+  width: min(90%, 65rem);
+  margin: auto;
+  padding-bottom: 3rem;
 }
 
-header a {
+a {
   color: inherit;
-  font-weight: 600;
   text-decoration: none;
 }
 
-h1 {
-  font-size: 1.5rem;
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 5px;
 }
 
-h2 {
-  font-size: 1.125rem;
+header,
+header a {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
 }
 
-main {
-  margin-top: 1.5rem;
+header {
+  justify-content: space-between;
+  padding: 1.15rem 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--soft);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+header a {
+  color: var(--ink);
+  font: bold 1.875rem/1 var(--display);
+  letter-spacing: -0.055em;
+}
+
+h1,
+.profile [role='heading'] {
+  margin: 0;
+  font: normal clamp(2.6rem, 6vw, 4.75rem) / 1.12 var(--display);
+  letter-spacing: -0.06em;
+}
+
+.directory {
+  padding: 0.5em 0 0.62em;
+  background: url('./pets-fetch.svg') right center / min(26%, 16rem) auto
+    no-repeat;
+}
+
+.directory em {
+  position: relative;
+}
+
+.directory em::after {
+  content: '';
+  position: absolute;
+  inset: auto -0.08em -0.17em;
+  height: 0.12em;
+  border-top: 0.065em solid var(--accent);
+  border-radius: 50%;
+  transform: rotate(-4deg);
 }
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.25rem 1.5rem;
 }
 
 .card {
   display: grid;
-  padding: 1rem;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  border-radius: 0.5rem;
-  color: inherit;
-  text-decoration: none;
+  position: relative;
+  border-radius: 1rem;
+  align-items: center;
 }
 
-.card:hover {
-  border-color: currentColor;
+.card[href='#/pets/pet-1'] {
+  --photo: url('./portraits/makayla.jpg') 50% 58%;
+}
+
+.card[href='#/pets/pet-2'] {
+  --photo: url('./portraits/mimi.jpg') 50% 62%;
+}
+
+.card[href='#/pets/pet-3'] {
+  --photo: url('./portraits/henry.jpg') 50% 10%;
+}
+
+.card[href='#/pets/pet-4'] {
+  --photo: url('./portraits/tiberius.jpg') 50% 8%;
+}
+
+.card[href='#/pets/pet-5'] {
+  --photo: url('./portraits/kiki.jpg') 50% 24%;
+}
+
+.card[href='#/pets/pet-6'] {
+  --photo: url('./portraits/rezor.jpg') 50% 48%;
+}
+
+.card::before {
+  content: '';
+  aspect-ratio: 1.55;
+  border-radius: inherit;
+  background: var(--rule) var(--photo) / cover;
+}
+
+.card strong {
+  font: normal 2rem/1.16 var(--display);
+  letter-spacing: -0.045em;
+}
+
+.card span {
+  grid-column: 1;
+  color: var(--soft);
+}
+
+.card small {
+  position: absolute;
+  inset: 0.85rem auto auto 0.85rem;
+  border-radius: 2rem;
+  padding: 0.25rem 0.75rem;
+  background: #fffdf5;
+  color: #193f34;
+  font:
+    600 0.8125rem/1.5 'Avenir Next',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0;
+}
+
+.cards .card {
+  grid-template-columns: 1fr auto;
+}
+
+.cards .card::before {
+  grid-column: 1 / -1;
+  margin-bottom: 1rem;
+}
+
+.cards .card::after,
+.back::before {
+  content: '';
+  width: 1.5rem;
+  height: 1.5rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 12h17m-7-7 7 7-7 7' stroke='black' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.cards .card::after {
+  grid-area: 2 / 2 / 4;
+  transform: rotate(-45deg);
+  margin-right: 0.5rem;
+}
+
+.cards .card:is(:hover, :focus-visible) strong,
+.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cards .card::after {
+    transition: transform 160ms;
+  }
+
+  .cards .card:hover::after {
+    transform: translate(3px, -3px) rotate(-45deg);
+  }
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1.75rem 0;
+  font-weight: 600;
+}
+
+.back::before {
+  transform: rotate(180deg);
+}
+
+.profile {
+  position: relative;
+  display: grid;
+  align-content: center;
+  padding-left: 54%;
+  min-height: min(43.2vw, 31.2rem);
+}
+
+.profile .card {
+  position: static;
+  gap: 0.65rem;
+}
+
+.profile .card::before {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 48%;
+  aspect-ratio: 1;
+}
+
+.profile .card strong {
+  font-size: 1em;
+}
+
+.profile .card span {
+  font: italic 1.625rem/1.25 var(--display);
+  letter-spacing: -0.02em;
+}
+
+.profile [aria-live] {
+  margin-top: 2rem;
 }
 
 button {
-  margin-top: 1rem;
-  padding: 0.5rem 1rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5rem;
+  border: none;
+  border-radius: 2rem;
+  padding: 0.8rem 1.4rem;
   font: inherit;
+  font-weight: 600;
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+
+button::after {
+  content: '';
+  width: 1rem;
+  height: 1rem;
+  background:
+    linear-gradient(currentColor 0 0) center / 100% 2px no-repeat,
+    linear-gradient(currentColor 0 0) center / 2px 100% no-repeat;
+}
+
+button:hover {
+  background: var(--accent);
+  color: #193f34;
+}
+
+.profile h2 {
+  margin: 1rem 0 0.25rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 1rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+
+.profile p {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+@media (max-width: 52rem) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .profile {
+    padding: 0;
+  }
+
+  .profile .card::before {
+    position: static;
+    width: 100%;
+    aspect-ratio: 1.2;
+    margin-bottom: 0.75rem;
+  }
+
+  .directory {
+    background-size: 32%;
+    font-size: 9vw;
+    padding: 0.85em 0 1em;
+  }
+
+  .back {
+    margin: 1.25rem 0;
+  }
+}
+
+@media (max-width: 32rem) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+
+  header span {
+    font-size: 0.75rem;
+  }
 }

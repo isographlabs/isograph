@@ -24,8 +24,17 @@ export const PetPage = iso(`
     const { PetCard, loadDetails } = page.value.value.value.pet;
     return (
       <>
-        <PetCard />
-        <ShowMore load={loadDetails} />
+        <a className="back" href="#/">
+          All pets
+        </a>
+        <article className="profile">
+          <div role="heading" aria-level={1}>
+            <PetCard />
+          </div>
+          <div aria-live="polite">
+            <ShowMore load={loadDetails} />
+          </div>
+        </article>
       </>
     );
   };

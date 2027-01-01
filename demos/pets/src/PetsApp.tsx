@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { iso } from './__isograph/iso';
 import type { GraphQLFetch } from './__isograph/plugins/graphql/fetch';
 import { createGraphQLStore } from './__isograph/plugins/graphql/store';
+import paw from './pets-paw.svg';
 
 const graphqlStore = createGraphQLStore();
 
@@ -45,7 +46,11 @@ export function App() {
   return (
     <>
       <header>
-        <a href="#/">Pets</a>
+        <a href="#/">
+          <img src={paw} alt="" width="36" height="36" />
+          Pets
+        </a>
+        <span>Isograph GraphQL demo</span>
       </header>
       <main>
         <Page />

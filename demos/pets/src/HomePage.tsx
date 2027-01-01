@@ -40,7 +40,9 @@ export const HomePage = iso(`
     const pets = useCell(data);
     return (
       <>
-        <h1>Pets</h1>
+        <h1 className="directory">
+          Meet the <em>pets</em>
+        </h1>
         <div className="cards">
           <Card pet={pets.makayla} />
           <Card pet={pets.mimi} />
