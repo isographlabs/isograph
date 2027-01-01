@@ -4,15 +4,17 @@ The GitHub demo is a proposed client for reading code, reviewing pull requests a
 
 The first experience worth building is a second review. A reviewer returns after a force push, finds the three lines that answer their question, checks the new test and submits a real review under their own GitHub identity. They should have no reason to open another tab to remember what they asked or which version they read.
 
+[What i2 needs for a working review](./github-demo-readiness.md) covers the blockers. The GraphQL plugin can read part of a PR today. A usable demo also needs typed mutations, confirmation from GitHub and a way to keep open screens up to date after a write.
+
 These are product ideas. The reports linked below describe problems developers encountered. GitHub has since changed parts of the interface. Each report gives us a task to try in the demo.
 
 ## Screen designs and research
 
 - [The desktop and phone layouts](./github-screen-layouts.md) show where controls stay as data arrives, how the phone diff uses its width and how one list spans repositories.
-- [A review across three revisions](./github-review-rounds.md) follows two reviewers through a rebase.
+- [A review across three revisions](./github-review-rounds.md) follows two reviewers through a rebase, an agent-assisted change and a failing check.
 - [Code navigation](./github-code-navigation.md) follows a feature across packages, from the editor to the compiler.
 - [Actions](./github-actions-screens.md) covers the interval between starting a workflow and seeing its result, including the choices when a job fails.
-- [Maintainer screens](./github-maintainer-screens.md) follow an issue from triage through a release.
+- [Maintainer screens](./github-maintainer-screens.md) follow an issue from keyboard triage through cross-repository planning to release.
 - [The product comparison](./github-product-comparison.md) examines which interactions developers value in Linear, Origin and other tools.
 - [Three ways to count unresolved conversations](./github-pico-and-cells.md) explore the same interaction with Cells, Pico and a combination of the two. The choice remains open.
 
