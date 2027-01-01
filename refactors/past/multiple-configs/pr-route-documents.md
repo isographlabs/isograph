@@ -2,7 +2,7 @@ not behavior-preserving
 
 ## What
 
-`isograph lsp` uses the nearest config at or above each open file's folder. The editor can show the definitions, types and errors of two projects in one window. Each rename and each search for references runs in the project of the document where the user asked. With `--config`, that config answers for the whole window.
+[PR #2537](https://github.com/isographlabs/isograph/pull/2537) makes `isograph lsp` use the nearest config at or above each open file's folder. The editor can show the definitions, types and errors of two projects in one window. Each rename and each search for references runs in the project of the document where the user asked. With `--config`, that config answers for the whole window.
 
 ## Why
 
@@ -28,24 +28,24 @@ The reader of `didOpen` finds `admin/isograph.config.json` for the second file. 
 
 ## Discovery
 
-[adapter.rs](../../../crates/isograph_cli/src/adapter.rs) exposes the existing URI conversion. [discover.rs](../../../crates/isograph_cli/src/discover.rs) uses it for the document's folder.
+[adapter.rs](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/adapter.rs#L471) converts only `file` URIs to absolute paths. [discover.rs](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/discover.rs#L137) uses it for the document's folder.
 
 ```rust
-pub(crate) fn file_path(uri: &Uri) -> Result<AbsolutePath, UriPathError>;
+pub(crate) fn file_path(uri: &lsp_types::Uri) -> Result<AbsolutePath, UriPathError>;
 
 pub(crate) fn config_for_document(
-    document: &Uri,
+    document: &lsp_types::Uri,
     flag: Option<&Path>,
 ) -> Result<Option<ConfigPath>, DiscoverError>;
 ```
 
 - An explicit path goes through `config_path`, including a relative path or a file with a custom name. A failed lookup is an error.
 - Without a flag, a non-file URI or a path with a `node_modules` component gives `Ok(None)`. For a file, `nearest_config` starts at its parent, even for an unsaved file. At each folder it checks `CONFIG_FILE_NAMES` in order. The first match goes through `config_path` so two paths to the same config share a daemon. No match gives `Ok(None)`.
-- The search reads no globs. An excluded file still belongs to the nearest project. The [shared help text](../../../crates/isograph_cli/src/lib.rs#L169-L175) for `--config` says that without a flag, `lsp` searches upward from each file's folder and the other commands search upward from the current directory.
+- The search reads no globs. An excluded file still belongs to the nearest project. The [shared help text](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lib.rs#L169-L175) for `--config` says that without a flag, `lsp` searches upward from each file's folder and the other commands search upward from the current directory.
 
 ## Events and effects
 
-[lsp_stdio.rs](../../../crates/isograph_cli/src/lsp_stdio.rs) starts `connect_without_config` once in `run`. Its reader and the editor reader send events to the same loop. The editor reader passes the flag from `args.id.config` to `editor_event`. Only a valid `didOpen` becomes `Open`. The reader does the lookup before reading the next message. Other input stays in `Editor`.
+[lsp_stdio.rs](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_stdio.rs#L66) starts `connect_without_config` once in `run`. Its reader and the editor reader send events to the same loop. The editor reader passes the flag from `args.id.config` to `editor_event`. Only a valid `didOpen` becomes `Open`. The reader does the lookup before reading the next message. Other input stays in `Editor`.
 
 ```rust
 struct ProxyIo {
@@ -79,11 +79,11 @@ fn spawn_daemon_reader(
     active: Receiver<Infallible>,
     events: Sender<ProxyEvent>,
 );
-fn run_event_loop(received: &Receiver<ProxyEvent>, io: ProxyIo) -> ExitCode;
+fn run_event_loop(received: &Receiver<ProxyEvent>, mut io: ProxyIo) -> ExitCode;
 fn perform(io: &mut ProxyIo, effect: ProxyEffect) -> ControlFlow<ExitCode>;
 ```
 
-In [lsp_proxy.rs](../../../crates/isograph_cli/src/lsp_proxy.rs), each worker receives a new serial number from `next_connection`. Each event from that worker carries the same ID. The proxy ignores the event if the project has gone away, the attempt has failed or the serial number no longer matches.
+In [lsp_proxy.rs](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_proxy.rs#L342), each worker receives a new serial number from `next_connection`. Each event from that worker carries the same ID. The proxy ignores the event if the project has gone away, the attempt has failed or the serial number no longer matches.
 
 ```rust
 pub(crate) struct ConnectionId {
@@ -102,6 +102,7 @@ pub(crate) enum ProxyEvent {
 
 pub(crate) struct OpenEvent {
     pub item: TextDocumentItem,
+    pub frame: Frame,
     pub config: Result<Option<ConfigPath>, DiscoverError>,
 }
 
@@ -139,7 +140,7 @@ pub(crate) struct WriteDaemonEffect {
 }
 ```
 
-`perform` installs the writer from `spawn_connect` on `Connect` and removes it on `Disconnect`. The worker passes the config path to [connect](../../../crates/isograph_cli/src/lsp_client.rs) and the ID to `spawn_daemon_reader`. The first write queues `initialize` immediately, so `Connected` and `DaemonConnection.config` go away.
+`perform` installs the writer from `spawn_connect` on `Connect` and removes it on `Disconnect`. The worker passes the config path to [connect](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_client.rs#L157) and the ID to `spawn_daemon_reader`. The first write queues `initialize` immediately, so `Connected` and `DaemonConnection.config` go away.
 
 ```rust
 pub(crate) struct DaemonConnection {
@@ -149,7 +150,7 @@ pub(crate) struct DaemonConnection {
 }
 ```
 
-The writer shuts down both halves of the socket on channel close or failed write, so the reader ends even when the daemon is waiting for `initialize`. The reader cannot take a message from the writer's queue to tell whether the proxy dropped the writer. Each writer therefore holds the sole sender of an empty channel, `active`, and drops it before `sender`. When the socket closes the reader checks `active.try_recv()` once. If disconnected, the proxy ended the session and the reader returns. Otherwise the reader calls [DaemonProcess::exit](../../../crates/isograph_cli/src/lsp_client.rs#L123-L152) and reports the close. An intentional disconnect never waits for the daemon's lock.
+The writer shuts down both halves of the socket on channel close or failed write, so the reader ends even when the daemon is waiting for `initialize`. The reader cannot take a message from the writer's queue to tell whether the proxy dropped the writer. Each writer therefore holds the sole sender of an empty channel, `active`, and drops it before `sender`. When the socket closes the reader checks `active.try_recv()` once. If disconnected, the proxy ended the session and the reader returns. Otherwise the reader calls [DaemonProcess::exit](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_client.rs#L123-L152) and reports the close. An intentional disconnect never waits for the daemon's lock.
 
 The editor's `exit` goes only to the in-process server. After the last effect, `run_event_loop` passes the final state and exit code to `io.finish`. That method drops all senders and joins the workers for which `is_connected` finds `Connection::Connected`. Workers still starting a daemon cannot delay exit.
 
@@ -212,16 +213,16 @@ fn open_document(
     config: Result<Option<ConfigPath>, DiscoverError>,
     open: Queued,
 ) -> Vec<ProxyEffect>;
-fn close_document(state: &mut ProxyState, uri: &Uri) -> Vec<ProxyEffect>;
+fn close_document(state: &mut ProxyState, uri: &Uri, frame: Option<Frame>) -> Vec<ProxyEffect>;
 fn from_daemon(state: &mut ProxyState, event: DaemonMessageEvent) -> Vec<ProxyEffect>;
 fn daemon_closed(state: &mut ProxyState, event: DaemonClosedEvent) -> Vec<ProxyEffect>;
 fn disconnect(state: &mut ProxyState, config: &ConfigPath) -> Vec<ProxyEffect>;
 fn next_step(daemon: &mut Daemon, at: Instant) -> NextStep;
 ```
 
-The proxy queues each received request and notification as `Queued::Editor`. It inspects [`Frame.message`](../../../crates/isograph_cli/src/lsp_frame.rs#L25-L28) to route a request, match a cancellation or remove messages on close. Replay forwards `Frame.bytes` unchanged, so waiting for initialization preserves extension fields and the exact JSON representation of large numbers. The proxy uses `Queued::Composed` for messages it creates, including a new `didOpen` with the latest text after a restart or project change. [Replies to daemon requests](./pr-proxy-refresh.md) bypass the queue.
+While a project initializes, the proxy queues editor requests and notifications for that project as `Queued::Editor`. It inspects [`Frame.message`](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_frame.rs#L27-L30) to route a request, match a cancellation or remove messages on close. Replay forwards `Frame.bytes` unchanged, so waiting for initialization preserves extension fields and the exact JSON representation of large numbers. The proxy uses `Queued::Composed` for messages it creates, including a new `didOpen` with the latest text after a disconnect. [Replies to daemon requests](./pr-proxy-refresh.md) bypass the queue.
 
-The CLI sends `isograph/compile`, `isograph/errors`, `isograph/graph` and `isograph/watchErrors` [directly to the daemon](../../../crates/isograph_cli/src/state.rs#L191-L234). The proxy answers these four methods on editor stdio with the [usual MethodNotFound response](../../../crates/isograph_cli/src/state.rs#L285-L294) and the request's ID. The [server in the proxy](../../../crates/isograph_cli/src/daemon.rs#L186-L220) has no disk reader to complete a project read.
+The CLI sends `isograph/compile`, `isograph/errors`, `isograph/graph` and `isograph/watchErrors` [directly to the daemon](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_client.rs#L251-L272). After `initialized` and before `shutdown`, the proxy answers these four methods on editor stdio with [`MethodNotFound` and the request's ID](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_proxy.rs#L473-L491). During the handshake and after shutdown, requests go to the in-process server. The [server in the proxy](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/daemon.rs#L186-L220) has no disk reader to complete a project read.
 
 1. The in-process server answers `initialize` and gets `initialized`. Its capabilities and the editor's initialization parameters stay in `handshake`. It handles editor messages without a document, including `shutdown`. A response from the editor returns to the connection whose `requests_to_editor` contains the ID. A cancellation follows the corresponding pending or queued request.
 2. `open_document` records the item and lookup result. On a discovery error the proxy shows the error through `NoDaemon::NotConnected` and stores `Err(())`. The in-process server gets that file, a file with no config or a file whose daemon is `NotStarted`. The proxy answers formatting, `willSaveWaitUntil`, definition, references, prepare rename and rename with `null` for these files.
@@ -232,22 +233,22 @@ The CLI sends `isograph/compile`, `isograph/errors`, `isograph/graph` and `isogr
 
 ## Diagnostics
 
-Each server keeps its last nonempty publication for each URI in `diagnosed`. An empty list removes that entry. For an open document, only its current server can replace or clear the editor's list. The proxy recomputes the visible list on a change of server, including the loss of a connection. A late empty list from another server cannot erase the new errors. The cache matters because [publish_to_client](../../../crates/isograph_cli/src/diagnostics.rs) sends only changes.
+Each server keeps its last nonempty publication for each URI in `diagnosed`. An empty list removes that entry. For an open document, only its current server can replace or clear the editor's list. The proxy recomputes the visible list on a change of server, including the loss of a connection. A late empty list from another server cannot erase the new errors. The cache matters because [publish_to_client](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/diagnostics.rs#L92) sends only changes.
 
-The proxy compares file URIs by decoded path so that `file:///work/%61.md` and `file:///work/a.md` refer to the same open buffer. It publishes to the URI the editor opened. Closing the buffer removes the in-process server's diagnostics for that buffer.
+The proxy [matches diagnostics by decoded file path](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_proxy_diagnostics.rs#L14-L34). If the editor opens `file:///work/%61.md` and `file:///work/a.md`, each open URI receives its current server’s diagnostics for `/work/a.md`. Closing the last fallback buffer for that path removes the in-process server’s cached diagnostics for it.
 
 For a closed file, the proxy uses the nearest connected project whose folder contains that file, in `CONFIG_FILE_NAMES` order within a folder. With `--config` the selected project supplies all its diagnostics.
 
-For a closed file outside all project folders, the proxy combines the current diagnostics from every connected project that reports the file. It sends one list because [each publication replaces the previous list for that URI](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.17/language/publishDiagnostics.md). If Pets and Presidents report errors in the same plugin file and Pets clears its errors or disconnects, the editor still shows the Presidents errors.
+For a closed file outside every connected project folder, the proxy combines the current diagnostics from every connected project that reports the file. It sends one list because [each publication replaces the previous list for that URI](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.17/language/publishDiagnostics.md). If Pets and Presidents report errors in the same plugin file and Pets clears its errors or disconnects, the editor still shows the Presidents errors. The list follows config-path order and preserves the order within each project. It includes a version only when every reporting project supplies the same version.
 
 When a daemon closes without open documents, `disconnect` removes the daemon entry and its publications, drops the sender through `Disconnect` and updates the editor for every affected URI. Connecting a nearer project can change the visible diagnostics of a closed file even if the new project has no errors there.
 
 ## Tests and demo
 
-- In [cli.rs](../../../crates/ts_graphql_react_isograph_cli/tests/cli.rs), one stdio session checks the two definition locations above and semantic tokens for a Markdown file at the root. The startup, shared daemon, explicit config, restart and crash cases open a document and wait for an answer before inspecting or stopping the daemon. Empty input starts none. The invalid config and exhausted retry cases check the message, ask for tokens through the fallback and close stdin before waiting for the proxy.
-- In `lsp_proxy.rs`, events for two projects check that a waiting connection blocks only its own messages, that replay uses each edit exactly once and that closing or losing one project leaves the other project's requests and diagnostics intact. A late clear from the outer project leaves the nested project's diagnostics visible. The discovery cases cover a nested config, `node_modules` and an explicit path.
-- A failed private initialization followed by a late close leaves the replacement connection intact. An `isograph/compile` request over stdio gets `MethodNotFound` without waiting for a project read.
-- [The event model](../../../docs-website/docs/design-docs/event-model.md#outer) describes the two kinds of connection, discovery on open and failure per project. Both demos already have a config. [The editor settings PR](../../pending/multiple-configs/pr-editor-settings.md) covers the binaries that run the demos.
+- In [cli.rs](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/ts_graphql_react_isograph_cli/tests/cli.rs#L539), one stdio session checks the two definition locations in temporary `app` and `admin` projects and semantic tokens for a Markdown file outside both. The startup, shared daemon, explicit config, restart and crash cases open a document and wait for an answer before inspecting or stopping the daemon. Empty input starts no daemon. The invalid config and exhausted retry cases check the message, ask for tokens through the fallback and close stdin before waiting for the proxy.
+- In [the proxy tests](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_proxy_tests.rs#L193), events for two projects check that a waiting connection blocks only its own messages, that replay uses each edit exactly once and that closing or losing one project leaves the other project's requests and diagnostics intact. [The diagnostics tests](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_proxy_diagnostics_tests.rs#L34) check that a late clear from an outer project leaves the nested project's errors visible. [The discovery tests](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/discover.rs#L632) cover a nested config, `node_modules` and an explicit path.
+- After [a failed private initialization](https://github.com/isographlabs/isograph/blob/9aea3b3a52e9661e734ffd026623bac39d1e82d4/crates/isograph_cli/src/lsp_proxy_tests.rs#L362), the proxy ignores a late close from that attempt and continues serving the project’s files in-process. An `isograph/compile` request over stdio gets `MethodNotFound` without waiting for a project read.
+- [The event model](../../../docs-website/docs/design-docs/event-model.md#editor-connections) describes the two kinds of connection, discovery on open and failure per project. Both demos already have a config. [The editor settings PR](../../pending/multiple-configs/pr-editor-settings.md) covers the binaries that run the demos.
 
 ## Checks
 
@@ -258,4 +259,4 @@ cargo test -p ts_graphql_react_isograph_cli --test cli
 
 ## Dependencies and review
 
-This PR follows [the proxy request IDs](./pr-proxy-refresh.md). An independent subagent reviews the PR and the owner approves it before landing.
+This PR follows [the proxy request IDs](./pr-proxy-refresh.md). The routing change landed in [commit `9aea3b3a52`](https://github.com/isographlabs/isograph/commit/9aea3b3a52e9661e734ffd026623bac39d1e82d4).
