@@ -1,166 +1,191 @@
-# A component suspends on `Pending` and throws the error of `Err`
+# `readAsync` suspends a component on `Async.Pending`
 
-These three PRs put a promise into `Async.Pending` and the error into `Result.Err`, and add two functions to `@isograph/react` that a component calls on a plain value. One throws the promise of a `Pending` value, so that a `Suspense` boundary shows its fallback. The other throws the error of an `Err` value, so that an error boundary shows it. The selection set and the execution plan do not change. Nothing here is built, and nothing has run. A statement about React says whether it is read from the source (`react-dom.development.js` of react-dom 18.3.1) or from the docs. The owner has made none of the choices in [Not decided](#not-decided), and the doc is written with the first option of each. The names `suspend`, `orThrow`, `Promise` and `Error` are placeholders.
+`readAsync(value)` takes an `Async<T>`, returns the payload of `Ready`, and throws the promise that `Pending` holds, so that React shows the fallback of the nearest `Suspense` boundary. The cell that holds the `Pending` value makes this promise and resolves it at its next change. `Result` and `Option` keep their declarations, and selection sets and execution plans keep their form.
 
-## The code today
-
-- `Pending` and `Err` declare no payload ([built_ins.iso](../../../crates/isograph_compiler/src/built_ins.iso#L5-L34)), and both have `value: null` in `types.ts` ([Async](../../../demos/pets/src/__isograph/types.ts#L10-L20), [Result](../../../demos/pets/src/__isograph/types.ts#L68-L78)).
-- A provided built-in entity such as `String` is a variant of `OpaqueBuiltIn` ([built_in.rs](../../../crates/iso_types/src/built_in.rs#L25-L32)) and has a TypeScript type through `native_type` ([native_type.rs](../../../crates/typescript_artifacts/src/native_type.rs#L16-L24)).
-- A cell of the GraphQL store makes one `Pending` object when it is created and holds it until the first write. `writeError` takes no argument, and `clearError` sets the same `Pending` object again ([store.ts](../../../crates/graphql_plugin/src/store.ts#L36-L65)). `fetch.ts` calls `clearError` before a request ([fetch.ts](../../../crates/graphql_plugin/src/fetch.ts#L125)) and drops the reason of a failed request ([fetch.ts](../../../crates/graphql_plugin/src/fetch.ts#L150-L156)).
-- The response cache of the presidents demo returns a `PromiseWrapper` ([fetchCache.ts](../../../demos/presidents/src/data-layer/fetchCache.ts#L13-L15)). `loaded` makes a cell from it, with one `Pending` object for each call, and drops `result.error` ([latestRecord.ts](../../../demos/presidents/src/data-layer/latestRecord.ts#L10-L33)). A cancelled request never settles ([fakeEndpoint.ts](../../../demos/presidents/src/data-layer/fakeEndpoint.ts#L31)), and a failed response is not kept ([fetchCache.ts](../../../demos/presidents/src/data-layer/fetchCache.ts#L36)).
-- A call of a `fn` returns the value of its plan at once ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L299-L317)). An arm of a `match` gives the object of its selection set in place of the payload, so `Pending => {}` gives `{ kind: 'Async.Pending', value: {} }` ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L214-L224)).
-- `useCell` passes `cell.getUnsafe` to `useSyncExternalStore` as `getSnapshot` ([index.ts](../../../libs/isograph-react/src/index.ts#L12-L26)). Both demos use React 18.3.1 ([pets](../../../demos/pets/package.json#L19), [presidents](../../../demos/presidents/package.json#L17)), which exports no `use` (source), and `@isograph/react` accepts React 18 and 19 ([package.json](../../../libs/isograph-react/package.json#L24)).
-- `AsyncResult` of `@isograph/react` has `value: unknown` in `Pending`. The pagination hooks pass a `Pending` value on unchanged and put `{ retry }` into `Err` ([asyncResult.ts](../../../libs/isograph-react/src/asyncResult.ts#L1-L24)).
-- `readPromise` of `@isograph/runtime` throws the promise or the error of a `PromiseWrapper` ([PromiseWrapper.ts](../../../libs/isograph-runtime/src/PromiseWrapper.ts#L69-L80)). No demo calls it, and no demo has a `Suspense` element or an error boundary.
+Nothing here is built. The types in this doc were checked with TypeScript 5.6.3. The promises of derived cells were checked in a throwaway test with `mapCell` and `removeLayers` of today. Nothing has run in React.
 
 ## The declarations
 
 ```iso
-entity Error @readonly @provided @description("The value that a failed operation threw.")
-entity Promise @readonly @provided @description("A promise that resolves when a pending value has been replaced.")
-enum Async<T> @readonly @description(
+entity Promise @readonly @provided @description("A promise that resolves when the cell that holds it changes.")
+
+enum Async<T> @readonly @unwrappable @description(
   "A value that can still be loading. It is `Ready` with a value of type `T`, or `Pending` with a promise."
 ) {
   Pending(Promise)
   Ready(T)
 }
-enum Result<T> @readonly @description(
-  "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err` with the error."
-) {
-  Err(Error)
-  Ok(T)
-}
 ```
+
+`Promise` is a provided built-in entity, as `Cell` is. Its TypeScript type is `CellChange` of `@isograph/runtime`:
 
 ```ts
+// libs/isograph-runtime/src/cell.ts
+declare const cellChangeBrand: unique symbol;
+export type CellChange = { readonly [cellChangeBrand]: true };
+
+// types.ts of a project, without the part that makes the type nominal
 type Async<T> =
-  | { kind: 'Async.Pending'; value: Promise<void> }
-  | { kind: 'Async.Ready'; value: T };
-type Result<T> =
-  | { kind: 'Result.Err'; value: unknown }
-  | { kind: 'Result.Ok'; value: T };
+  | { readonly kind: 'Async.Pending'; readonly value: CellChange }
+  | { readonly kind: 'Async.Ready'; readonly value: T };
 ```
 
-- `types.ts` keeps the `readonly` and the brand of today. `Error` and `Promise` are provided built-in entities. Each one is a new variant of `OpaqueBuiltIn` and of `NativeType`, and `typescript_entity_type` writes `unknown` and `Promise<void>` for them.
-- No value in an iso literal is a `Promise` or an `Error`, so a literal can no longer write `Async.Pending` or `Result.Err` as a value. A search found no literal that does.
-- An arm `Pending => {}` or `Err => {}` selects on `Promise` or `Error` in place of `Unit`. Its value stays the object of the arm, so a value that went through a `match` has no promise and no error.
-- In [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md), the sentences "`Err` holds no value" and "It never holds a promise" and the two types with `value: null` change.
+At run time, a `CellChange` is a `Promise<void>`. In TypeScript it has no `then`, and no other promise is assignable to it. An author can pass it on and throw it.
 
 ## The functions
 
 ```ts
-// libs/isograph-react/src/suspend.ts
-export function suspend<T>(
+// libs/isograph-runtime/src/readAsync.ts
+export function readAsync<T>(
   value:
-    | { readonly kind: 'Async.Pending'; readonly value: PromiseLike<unknown> }
+    | { readonly kind: 'Async.Pending'; readonly value: CellChange }
     | { readonly kind: 'Async.Ready'; readonly value: T },
 ): T;
-// libs/isograph-react/src/orThrow.ts
-export function orThrow<T>(
-  value:
-    | { readonly kind: 'Result.Err'; readonly value: unknown }
-    | { readonly kind: 'Result.Ok'; readonly value: T },
-): T;
+
+// libs/isograph-runtime/src/cell.ts
+export function createCellWithPromise<T>(
+  initial: (changed: CellChange) => T,
+): ReadonlyCell<T> & {
+  readonly set: (next: (changed: CellChange) => T) => void;
+};
 ```
 
-- `suspend` throws `value.value` for `Pending` and returns `value.value` for `Ready`. `orThrow` throws `value.value` for `Err` and returns `value.value` for `Ok`. `libs/isograph-react/src/index.ts` exports both, and no other file of the library changes.
-- Neither function is a hook, and neither calls `use`. Each takes a plain value, so a component calls it on any part of what `useCell` returned, at any depth, and for `Async` and `Result` in any order.
-- The parameter types are written out, as `AsyncResult` is, because the library cannot import the `types.ts` of a project. It has not been run whether TypeScript infers `T` through the brand of a project's `Async<T>`, and whether it rejects a value from a `match` arm.
-- React treats a thrown object with a function `then` as a suspension. It calls `then` on the object, shows the fallback of the nearest `Suspense` boundary, and renders the children of the boundary again when the promise settles (source: `throwException`, `attachPingListener` and `attachSuspenseRetryListeners`, and `throwException` of 19.3.1 has the same test). The docs describe only `use` with a promise that is the same object in each render, and do not mention a thrown promise.
+- `readAsync` is no hook. A component calls it on any `Async` that it has, also on one inside the value of a cell.
+- `createCellWithPromise` makes one promise for each value of the cell and passes it to the function that returns this value. `set` resolves the promise of the previous value and sets the next one in the same synchronous call. The callbacks of a promise run after that call, so the cell holds the new value when React renders again.
+- `getUnsafe` returns the same object until the next `set`, as `createCell` does.
 
-## Who makes the promise and who resolves it
+TypeScript infers these types, with the brand that `types.ts` has today:
 
-The code that replaces a `Pending` value in a cell resolves the promise of that value in the same synchronous call. A callback of a promise runs after that call, so the cell holds the new value when React renders.
+- `readAsync` returns `string` for `Async<string>`, and `Result<ReadonlyArray<string>>` for `Async<Result<ReadonlyArray<string>>>`.
+- `readAsync(useCell(cell))` returns `Result<Option<string>>` for a `ReadonlyCell<Async<Result<Option<string>>>>`.
+- A `Result`, an `Option` and the value of an arm `Pending => {}` are type errors.
 
-- In a cell of the GraphQL store, `createStoreCell` makes the `Pending` object with a new promise and keeps the function that resolves it. `write` and `writeError` set the new value and then resolve the promise. `clearError` sets a new `Pending` object with a new promise. Every read between two of these calls returns the same object, and `mapAsyncResult` passes it on unchanged ([mapAsyncResult.ts](../../../crates/graphql_plugin/src/mapAsyncResult.ts#L3-L12)).
-- In the presidents demo, the response cache keeps returning a `PromiseWrapper`. `loaded` makes the `Pending` object once for each call, and its promise is `wrapper.promise.then(update, update)`, where `update` sets the cell. The request settles it. Two fields that share one cached request have two cells, two `Pending` objects and two promises.
-- A call of a `fn` makes no promise. The `Pending` values in what it returns come from the fields of its plan. In the GraphQL plugin, the request that the first step of the plan sends later calls `write` or `writeError`.
-- A block, once the PR of [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md) is built, makes no promise and no error. A block that is `Pending` holds the `Pending` object of the first layer that it removed and that is `Pending`, in the order in which the block reads its layers. A block that is `Err` holds the `Err` object of the first such layer. When that promise resolves and another layer is still `Pending`, the block holds the object of that layer, and the function throws its promise.
-- React calls `getSnapshot` in each render and after each commit, and compares the results with `Object.is` (source: `updateSyncExternalStore` and `updateStoreInstance`). If `getUnsafe` made a new `Pending` object at each read, React would render again after each commit without an end. Each cell above, and the cell of a block, therefore returns the same object until a value has changed.
-- A field goes from one `Pending` value to another only when its record changes to another source, such as another cell of the store. Those two values are different objects today as well, so the promise adds no new object to `data`. The component then renders with the second value, and the function throws the second promise. React keeps a set of the promises that it listens to and calls `then` on each new one (source: `pingCache` and `retryCache`), so a second promise does not keep it waiting.
+## Example
 
-## The pets demo, from the first render to the second
-
-`PetDetails` is the value of the nested `fn` `loadDetails`, so its request starts at a click. Today the component returns `<p>Loading…</p>` and `<p>The request failed.</p>` itself ([PetDetails.tsx](../../../demos/pets/src/PetDetails.tsx#L10-L37)), and `ShowMore` renders `<Details />` without a boundary ([ShowMore.tsx](../../../demos/pets/src/ShowMore.tsx#L15-L21)). After the change, the file is this:
+`PetDetails` of the pets demo is the value of the nested `fn` `loadDetails`, so its request starts at a click. Its iso literal does not change:
 
 ```tsx
 export const PetDetails = iso(`
-  field Pet.PetDetails => {
-    nicknames
-    favoritePhrase
+  field Pet.PetDetails => Cell* Async(*await) Result* {
+    *await nicknames
+    *_ favoritePhrase
   }
 `)(({ data }) => {
   return function PetDetailsComponent() {
-    // data: { nicknames: ReadonlyCell<Async<Result<ReadonlyArray<string>>>>; favoritePhrase: ReadonlyCell<Async<Result<Option<string>>>> }
-    const nicknames = orThrow(suspend(useCell(data.nicknames))); // ReadonlyArray<string>
-    const favoritePhrase = orThrow(suspend(useCell(data.favoritePhrase))); // Option<string>
-    return …;
+    const details = readAsync(useCell(data));
+    if (details.kind === 'Result.Err') {
+      return <p>The request failed.</p>;
+    }
+    const { nicknames, favoritePhrase } = details.value;
+    const phrase = readAsync(favoritePhrase); // Option<string>
+    return (
+      <>
+        <h2>Nicknames</h2>
+        <p>{nicknames.length === 0 ? 'None' : nicknames.join(', ')}</p>
+        <h2>Favorite phrase</h2>
+        <p>{phrase.value ?? 'None'}</p>
+      </>
+    );
   };
 });
 ```
 
-The elements keep their form, with `nicknames.join(', ')` and `favoritePhrase.value ?? 'None'`. `ShowMore` renders `<Details />` inside `<Suspense fallback={<p>Loading…</p>}>` inside `<RequestErrorBoundary>`, a class component in `RequestErrorBoundary.tsx` whose `getDerivedStateFromError` makes it show `<p>The request failed.</p>`. `HomePage` and `PetPage` keep their `match` on `pet(id)`, whose `Pending` has no promise.
+[ShowMore.tsx](../../../demos/pets/src/ShowMore.tsx#L20) renders `<Suspense fallback={<p>Loading…</p>}><Details /></Suspense>`.
 
-1. The user clicks "Show more" on the page of Makayla. `loadDetails()` sends the request and constructs both fields, whose store cells hold `Pending` with the promises P1 and P2.
-2. React renders `PetDetailsComponent`. `useCell(data.nicknames)` returns the `Pending` object, and `suspend` throws P1. React calls `P1.then` and shows `<p>Loading…</p>`. The render is not committed, so the effect in which `useSyncExternalStore` subscribes does not run (source: `mountSyncExternalStore` passes `subscribeToStore` to `mountEffect`). The component is subscribed to no cell.
-3. The response arrives. `write` sets the cell of `nicknames` to `Ready(Ok(…))` and resolves P1, and does the same for `favoritePhrase` and P2 ([fetch.ts](../../../crates/graphql_plugin/src/fetch.ts#L81-L97)). The changed cells call no function of React.
-4. The callback of P1 runs, and React renders `PetDetailsComponent` as for the first time. Both calls of `useCell` return `Ready(Ok(…))`, the component returns its elements, React commits them, and `useCell` subscribes.
+1. The user clicks "Show more" on the page of Makayla. The store makes a cell for `nicknames` with the promise P1 and one for `favoritePhrase` with the promise P2. Both hold `Pending`.
+2. `useCell(data)` returns the `Pending` object of `nicknames`, and `readAsync` throws P1. React shows `Loading…`. The component was never committed, so it is subscribed to no cell.
+3. The response arrives. `sendRequest` writes both cells in one synchronous call, which sets them to `Ready(Ok(…))` and resolves P1 and P2.
+4. P1 makes React render the component again. Both calls of `readAsync` return, React commits the elements, and `useCell` subscribes.
 
-The resolved promise makes React render again, and the changed cell does not. It was not read in the source whether a component that was committed before it suspended keeps its subscription. It does not need one, because the promise resolves in both cases. `useCell` does not change. The component needs two properties of a cell. `getUnsafe` returns the current value without a subscription, and it returns the same object until a value has changed. The cell of a block has both ([enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#the-value-of-a-block-at-run-time) and [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md)), so a component whose declaration has `Cell*` in front calls `useCell(data)` once and the functions on the keys of the object. The promise does not cover one case. A record above the `Pending` value is replaced while the component has never been committed, and the old source is never written, as for a cancelled request of the presidents demo. The cell of that record then holds a new value, and nothing renders the component.
+React 18.3.1 and 19.3.1 treat a thrown object with a function `then` as a suspension (`throwException` in `react-dom`).
 
-## The error, and the presidents demo
+## Who makes and resolves the promise
 
-- `writeError(error: unknown)` of the GraphQL store sets `Ready(Err(error))`. `fetch.ts` passes the reason of the rejected promise, which is what `graphqlFetch` threw or `new Error('The GraphQL request failed.')` ([fetch.ts](../../../crates/graphql_plugin/src/fetch.ts#L139-L141)). `loaded` puts `result.error` into `Err`.
-- `orThrow` throws that value, and the nearest error boundary receives it in `getDerivedStateFromError`. The boundary renders its fallback in place of the component, which is then subscribed to nothing, and it renders its children again only when the app resets its state (docs: a boundary is a class component whose `render` chooses by its own state).
-- A retry is another call of the `fn`. In the GraphQL plugin, `clearError` then replaces `Ready(Err(error))` with a new `Pending` object, and the error is gone from the store. In the presidents demo, the call constructs the field again, with a new cell and a new request.
+Two places in the repository create an `Async.Pending` outside of tests, and both use `createCellWithPromise` after the change.
 
-Today `FunFact` returns the three states itself, and its "Try again" button calls `load` ([RevealFunFact.tsx](../../../demos/presidents/src/application/components/RevealFunFact.tsx#L52-L74)). After the change, the iso literal of `RevealFunFact` is the same, and `FunFact` is `return <p>{orThrow(suspend(useCell(funFact)))}</p>;`. `ErrorBoundary.tsx` in `application/components` is a class component that passes the error and its function `reset` to `fallback`, and `reset` calls `onReset` and clears the error. `Birthplace` changes in the same way. `RevealFunFactComponent` renders `FunFact` with `state.funFact`, a `ReadonlyCell<Async<Result<string>>>`:
+- The GraphQL store makes one cell for each field of an object and its arguments ([store.ts](../../../crates/graphql_plugin/src/store.ts#L35-L65)). The cell is `Pending` with its first promise until the first `write` or `writeError`, and each of these resolves it. `clearError`, which [fetch.ts](../../../crates/graphql_plugin/src/fetch.ts#L125) calls before a request, sets a new `Pending` with a new promise if the cell holds an error.
+- `loaded` of the presidents demo makes one cell for each call from a `PromiseWrapper` ([latestRecord.ts](../../../demos/presidents/src/data-layer/latestRecord.ts#L10-L33)). It sets the cell when the request settles, which resolves the promise. Two fields that share a cached request have two cells and two promises. A cancelled request never settles, so its promise never resolves.
 
-```tsx
-<ErrorBoundary
-  onReset={load}
-  fallback={(error, reset) => (
-    <>
-      <p>The fun fact did not load. {String(error)}</p>
-      <button type="button" className="step" onClick={reset}>
-        Try again
-      </button>
-    </>
-  )}
->
-  <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
-    <FunFact funFact={state.funFact} />
-  </Suspense>
-</ErrorBoundary>
+```ts
+// demos/presidents/src/data-layer/latestRecord.ts
+const cell = createCellWithPromise((changed) => asyncResult(wrapper, changed));
+if (wrapper.result == null) {
+  const update = () => cell.set((changed) => asyncResult(wrapper, changed));
+  wrapper.promise.then(update, update);
+}
 ```
 
-## The differences from upstream
+`asyncResult` returns `{ kind: 'Async.Pending', value: changed }` while the wrapper has no result.
 
-- Upstream throws inside its read, and the options `suspendIfInFlight` and `throwOnNetworkError` of the hook decide it ([read.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/read.ts#L91-L121)). Here the component calls a function on one value. The reason is that the type of each field says whether it loads and whether it can fail.
-- Upstream makes a new promise at each throw, which resolves at the next change of the record that lacked a value ([cache.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/cache.ts#L135-L149)). Here the source of the `Pending` value makes one promise. The reason is that the function gets a plain value and has no cell to subscribe to.
-- Upstream has one `networkRequest` for a fragment and throws its promise or its error ([maybeUnwrapNetworkRequest.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/react/maybeUnwrapNetworkRequest.ts#L4-L17)). Here each `Pending` value has its promise and each `Err` value its error. The reason is the same as for the first difference.
+## Derived cells
+
+A derived cell makes no promise. Its `Pending` holds the promise of the cell that it reads, and its `getUnsafe` returns the same object until a cell that it reads changes.
+
+- `mapCell`: [readField.ts](../../../crates/graphql_plugin/src/readField.ts#L11-L13) passes a `Pending` value on unchanged. The derived cell changes exactly when the source changes, which resolves the promise.
+- A list of objects: [readLinks.ts](../../../crates/graphql_plugin/src/readLinks.ts#L19-L32) passes the `Pending` value on into a cell that it sets inside the `set` of the source. After its cleanup this cell stays `Pending`, although the promise can still resolve.
+- The unwraps `Cell* Async* Result*`: the value around the braces is the `Pending` object of the first field in the braces that is `Pending`. When its promise resolves and another field is still `Pending`, the value is the `Pending` object of that field, and `readAsync` throws the next promise.
+- The unwraps `Cell* Result* Async*`: the value is `Ok` with the `Pending` object of the first field that is `Pending`. If another field becomes `Err`, the value becomes `Err` before that promise resolves.
+- A cell in a cell, such as the name of the pet that a field points to: if the outer cell changes to another pet, the value changes, and the promise of the first pet's name does not resolve.
+
+In the last two cases, a component that suspended before its first commit keeps its fallback until the old promise resolves or a parent renders it again, because it is not subscribed.
+
+## Iso literals
+
+- A literal cannot write `Async.Pending` as a value. `Async.Pending` without a payload gets the error `` `Async.Pending` takes one value, so it is written `Async.Pending(<value>)`. ``, and a literal has no value of the type `Promise`, because it is opaque. No literal in the repository writes one today.
+- An arm `Pending => { … }` selects on `Promise`, where it selected on `Unit` before. The value of the arm is still the object of its braces, so `Pending => {}` gives `{ kind: 'Async.Pending', value: {} }` without the promise, and `readAsync` does not accept it.
+- `Result.Err` holds nothing, as before. A literal writes it and matches it as before.
+- A project or a schema with a type `Promise` of its own gets the error ``Entity `Promise` is defined more than once.``
+
+`AsyncResult` of `@isograph/react` keeps `value: unknown` in `Pending`, because [TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx#L30-L78) passes the value of an arm `Pending => {}` to a pagination hook. `readAsync` therefore does not accept `latest` of these hooks.
+
+## The difference from upstream
+
+Upstream throws a promise that resolves at the next change of the record that lacks a value ([cache.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/cache.ts#L135-L149)), and makes it at the throw. Here the cell makes it together with the value, because `readAsync` receives a plain value and no cell.
 
 ## The PRs
 
-1. `Err` holds the error. The PR changes `built_ins.iso`, `built_in.rs`, `native_type.rs`, `iso_type_alias.rs`, `store.ts`, `fetch.ts` and `latestRecord.ts`, the generated files, the tests that list the built-in names or build an `Err`, and the pages `mental-model.md`, `fields.md`, `isograph-rules.md`, `plugins/graphql.md` and `plugins/graphql-reference.md`. It deletes the line about `Err` in `known-bugs.md`. It depends on no other PR. It changes a built-in enum, so the owner approves it.
-2. `Pending` holds a promise. The PR changes the same files without `fetch.ts`, and the tests that build a `Pending`. It depends on no other PR, and the owner approves it.
-3. The PR adds the two functions with their tests in `libs/isograph-react/test`, changes both demos as above, and updates the pages `loadable-fields.md`, `plugins/graphql.md`, `plugins/graphql-reference.md` and `presidents-demo.md`. It depends on PRs 1 and 2. `@isograph/react` is a core library, so the owner approves it.
+None of these PRs changes `@isograph/react`, disposable state, `react-disposable-state` or `pico-js`.
+
+1. `@isograph/runtime` exports `createCellWithPromise` and `CellChange`. The PR changes `cell.ts`, `index.ts` and `cell.test.ts`.
+
+   ```ts
+   export type CellChange = { readonly [cellChangeBrand]: true };
+   export function createCellWithPromise<T>(initial: (changed: CellChange) => T): ReadonlyCell<T> & { readonly set: (next: (changed: CellChange) => T) => void };
+   ```
+
+2. `Promise` is a built-in entity with the TypeScript type `CellChange`. The PR depends on PR 1 and changes `built_ins.iso`, `built_in.rs`, `native_type.rs`, `iso_type_alias.rs`, `imports.rs`, the expected outputs that list the built-in entities, one test in `generate_artifacts.rs` that declares an entity `Promise`, and the lists of built-in types in `mental-model.md`, `fields.md` and `isograph-rules.md`.
+
+   ```rust
+   pub enum OpaqueBuiltIn { Array, Boolean, Cell, Number, Promise, Root, String, Unit }
+   pub(crate) enum NativeType { String, Number, Boolean, Array, Cell, Null, Promise }
+   ```
+
+3. `Async.Pending` holds the promise of its cell. The PR depends on PR 2 and changes `built_ins.iso`, `store.ts`, `latestRecord.ts`, the generated files, the tests and expected outputs that compare a `Pending` value, the copy of `loaded` in `pagination.md`, and the types in `plugins/graphql-reference.md`.
+
+   ```ts
+   type Async<T> = { kind: 'Async.Pending'; value: CellChange } | { kind: 'Async.Ready'; value: T };
+   ```
+
+4. `@isograph/runtime` exports `readAsync`, and `PetDetails` uses it. The PR depends on PR 3 and adds `readAsync.ts` with a test, changes `index.ts`, `PetDetails.tsx` and `ShowMore.tsx`, and describes `readAsync` in `how-isograph-works/runtime.md`, `isograph-rules.md`, `plugins/graphql.md` and `plugins/graphql-reference.md`.
+
+   ```ts
+   export function readAsync<T>(value: { kind: 'Async.Pending'; value: CellChange } | { kind: 'Async.Ready'; value: T }): T;
+   ```
+
+[pr-stores-cache-an-error.md](./pr-stores-cache-an-error.md) can land before or after them. Without `clearError`, a cell of the GraphQL store is `Pending` only before its first write and needs only its first promise.
 
 ## Not decided
 
-These seven choices are independent of each other. The doc is written with the first option of each.
+The doc is written with the first option of each choice.
 
-1. Where is the promise? It is the payload of `Pending`, and `built_ins.iso` declares it. Or it is a property next to `value` that only the TypeScript type has. Then `built_ins.iso` stays as it is, and the compiler writes the type of `Pending` as a special case.
-2. What does the promise hold? It holds nothing, resolves when its `Pending` value has been replaced, and never rejects. Or it holds the value of `Ready` and rejects with the error. Then `Pending` declares `Promise<T>`, React 19 can read the value with `use`, and a block has to make a promise of its own, because the promise of one field does not hold the value of the block.
-3. What does `Err` hold? It holds the value that the source caught, with the type `unknown`. Or it holds an `Error` object, and each source wraps a value that is none. Or it holds a value of a second type parameter, which [result-with-one-type-parameter.md](../../past/async-enum/result-with-one-type-parameter.md) removed, and every field declares the type of its error.
-4. How many layers does one call remove? One function for each enum removes one layer of that enum. Or one function removes one layer of either enum, as in `unwrap(unwrap(card))`. Or one function removes every `Async` and `Result` layer around the first other value, as in `unwrap(card)`. A component can then no longer suspend on an `Async<Result<T>>` and keep the `Result`.
-5. Which package has the functions? It is `@isograph/react`. Or it is `@isograph/runtime`, where `readPromise` is. Then the PR changes no core library, and the runtime gets a function that only React gives a meaning to.
-6. What does a block hold that is `Pending` or `Err` because of several layers? The block has the value of the first such layer, which is the same object. Or the block makes a value of its own, whose promise resolves when the block is no longer `Pending`, and whose error can hold all errors. React then renders a suspended component once and not once for each field. The block has to subscribe to its values while no reader does, and it needs a cleanup.
-7. What makes React render a component that threw a promise? Only that promise does, and the case that it does not cover becomes a line in `known-bugs.md`. Or the cleanup of the field that made the promise resolves it too. Then `loaded` returns a cleanup, and `readField` makes a promise for each construction, because a cell of the store has no cleanup. Or the next change of the cell does too. Then the function is `suspend(cell, value)` and subscribes at the throw, as `onNextChangeToRecord` of upstream does.
-
-These questions are open as well.
-
-- The owner chooses the names of the two functions, the two entities and the two files. The owner said `unwrap`.
-- Does `Option` get a function, and what does that function do for `None`, which holds nothing to throw?
-- Can `latest` of the pagination hooks be passed to the functions? Today its `Pending` has the type `unknown`, and its `Err` holds `{ retry }` and not the error.
-- Who makes the promise after [pr-stores-cache-an-error.md](./pr-stores-cache-an-error.md), which removes `writeError` and `clearError`? The PRs above are written against the store of today. What a cell of the GraphQL store holds before its first write decides it, and "Built as written" of that file has it.
+1. What resolves the promise when the value of a derived cell changes before its source does, as in the last two cases of [Derived cells](#derived-cells)?
+   - Nothing does, and the two cases are one line in `known-bugs.md`.
+   - The cell that the unwraps make has a promise of its own, which resolves at each change of that cell. It then subscribes to its sources while nothing reads it, and nothing ends that subscription if the component never renders again. The runtime also has to find each `Pending` inside the value to replace its promise.
+2. How does a cell get its promise?
+   - A second function, `createCellWithPromise`, passes it to the function that makes the value. The runtime knows nothing about `Async`, and the `Pending` can be at any depth of the value.
+   - `createCell` does this itself, and each of its callers passes a function.
+   - A function makes a cell of an `Async` and has `setPending()` and `setReady(value)`. An author then cannot put the promise anywhere else, and the runtime knows the two variants of `Async`.
+3. Which package has `readAsync`?
+   - `@isograph/runtime` has it, next to `readPromise`, which throws the promise of a `PromiseWrapper`.
+   - `@isograph/react` has it, next to `useCell`. Then PR 4 changes a library whose changes the owner approves separately.
+4. What are the names? `readAsync`, `createCellWithPromise` and `CellChange` are proposals, and `Promise` is the owner's word for the payload of `Pending`.
