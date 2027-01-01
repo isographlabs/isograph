@@ -58,14 +58,14 @@ The [schema parser](../../crates/graphql_plugin/src/graphql_schema.rs) reports s
 
 ### What the author writes
 
-[PetCard](../../demos/pets/src/PetCard.tsx) groups the fields under one `Cell* Async* Result*` selection set.
+[PetCard](../../demos/pets/src/PetCard.tsx) uses `Cell* Result* Async*` so it can show a failure while another field is still pending.
 
 ```tsx
 import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
-  field Pet.PetCard => Cell* Async* Result* {
+  field Pet.PetCard => Cell* Result* Async* {
     id
     name
     age
@@ -74,11 +74,11 @@ export const PetCard = iso(`
 `)(({ data }) => {
   return function PetCardComponent() {
     const card = useCell(data);
-    if (card.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (card.value.kind === 'Result.Err') {
+    if (card.kind === 'Result.Err') {
       return <p>The request failed.</p>;
+    }
+    if (card.value.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
     }
     const { id, name, age, tagline } = card.value.value;
     return (
@@ -92,7 +92,7 @@ export const PetCard = iso(`
 });
 ```
 
-The [generated parameter type](../../demos/pets/src/__isograph/entities/Pet/fields/PetCard/param_type.ts) gives the component one `ReadonlyCell`. After `Async.Ready` and `Result.Ok`, the card reads `age` as a number and `id`, `name` and `tagline` as strings.
+The [generated parameter type](../../demos/pets/src/__isograph/entities/Pet/fields/PetCard/param_type.ts) gives the component one `ReadonlyCell`. After `Result.Ok` and `Async.Ready`, the card reads `age` as a number and `id`, `name` and `tagline` as strings.
 
 ## 2. The architecture
 
