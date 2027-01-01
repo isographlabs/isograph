@@ -10,7 +10,7 @@ The editor interprets each semantic token index using the legend it received at 
 
 ## The config of the connection
 
-[connect](../../../crates/isograph_cli/src/lsp_client.rs#L157) returns the canonical `ConfigPath` that it passed to `start --config`. The command client in `request` ignores this field. The worker in [lsp_stdio.rs](../../../crates/isograph_cli/src/lsp_stdio.rs) sends the path with `Connected`. At startup `run` passes the path to `run_event_loop`, which creates `ProxyState` with it. On a reconnect `handle` replaces `state.config` when it receives `Connected`, before any message from that daemon.
+[connect](https://github.com/isographlabs/isograph/blob/4ad81c137c53b6c6d17ccc3da852ea324cf3d2ce/crates/isograph_cli/src/lsp_client.rs#L158-L197) returns the canonical `ConfigPath` that it passed to `start --config`. The command client in `request` ignores this field. The worker in [lsp_stdio.rs](https://github.com/isographlabs/isograph/blob/4ad81c137c53b6c6d17ccc3da852ea324cf3d2ce/crates/isograph_cli/src/lsp_stdio.rs#L167-L198) sends the path with `Connected`. At startup `run` passes the path to `run_event_loop`, which creates `ProxyState` with it. On a reconnect `handle` replaces `state.config` when it receives `Connected`, before any message from that daemon.
 
 ```rust
 pub(crate) struct DaemonConnection {
@@ -38,7 +38,7 @@ fn run_event_loop(
 
 ## The two answers to initialize
 
-In [lsp_proxy.rs](../../../crates/isograph_cli/src/lsp_proxy.rs), the successful response to the editor's `initialize` supplies `result.capabilities`. `InitializedServer` holds that JSON value together with the editor's original parameters. `ProxyState::new` replaces `ProxyState::default`.
+In [lsp_proxy.rs](https://github.com/isographlabs/isograph/blob/4ad81c137c53b6c6d17ccc3da852ea324cf3d2ce/crates/isograph_cli/src/lsp_proxy.rs#L371-L392), the successful response to the editor's `initialize` supplies `result.capabilities`. `InitializedServer` holds that JSON value together with the editor's original parameters. `ProxyState::new` replaces `ProxyState::default`.
 
 ```rust
 pub(crate) struct ProxyState {
@@ -83,7 +83,7 @@ fn capabilities_changed(executable: &str, config: &ConfigPath) -> Message;
 
 `daemon_closed` uses the stored parameters to initialize the replacement daemon.
 
-For a successful private response, `from_daemon` compares the two `result.capabilities` values by JSON equality. A difference produces one `CapabilitiesChanged` effect with the path of this connection. In `lsp_stdio.rs`, `perform` reads [executable_name](../../../crates/isograph_cli/src/lib.rs#L87), passes the name and path to `capabilities_changed` and writes the resulting `window/showMessage` notification at level `Warning` to the editor. `finish_replay` follows a successful response whether the capabilities changed or stayed the same. The capabilities that the editor received stay in `InitializedServer` for the next comparison.
+For a successful private response, `from_daemon` calls [`finish_replay`](https://github.com/isographlabs/isograph/blob/4ad81c137c53b6c6d17ccc3da852ea324cf3d2ce/crates/isograph_cli/src/lsp_proxy.rs#L494-L525), which compares the two `result.capabilities` values by JSON equality. A difference produces one `CapabilitiesChanged` effect with the path of this connection. In `lsp_stdio.rs`, `perform` reads [executable_name](https://github.com/isographlabs/isograph/blob/4ad81c137c53b6c6d17ccc3da852ea324cf3d2ce/crates/isograph_cli/src/lib.rs#L87), passes the name and path to `capabilities_changed` and writes the resulting `window/showMessage` notification at level `Warning` to the editor. The proxy replays the open documents and queued messages in either case. The capabilities that the editor received stay in `InitializedServer` for the next comparison.
 
 ## Example and checks
 

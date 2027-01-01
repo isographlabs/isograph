@@ -10,7 +10,7 @@ A JavaScript config can take time to run. The thread that handles editor message
 
 ## The connection
 
-In [lsp_stdio.rs](../../../crates/isograph_cli/src/lsp_stdio.rs), `run` reads the executable path once. `spawn_connect` returns the sender of an unbounded channel and the worker's thread handle immediately. The worker takes the receiver and calls [connect](../../../crates/isograph_cli/src/lsp_client.rs#L157) with the executable and the optional config flag.
+In [lsp_stdio.rs](https://github.com/isographlabs/isograph/blob/8a6e0f8e74b23804c3b2894d3ad6a5a4c2ced311/crates/isograph_cli/src/lsp_stdio.rs#L55), `run` reads the executable path once. `spawn_connect` returns the sender of an unbounded channel and the worker's thread handle immediately. The worker takes the receiver and calls [connect](https://github.com/isographlabs/isograph/blob/8a6e0f8e74b23804c3b2894d3ad6a5a4c2ced311/crates/isograph_cli/src/lsp_client.rs#L157) with the executable and the optional config flag.
 
 ```rust
 struct ProxyIo<'a> {
@@ -39,7 +39,7 @@ fn spawn_connect(
 fn write_daemon(writer: TcpStream, outgoing: Receiver<Outgoing>) -> io::Result<()>;
 ```
 
-In [lsp_proxy.rs](../../../crates/isograph_cli/src/lsp_proxy.rs), `Connected` reports that the socket opened. The LSP handshake still follows.
+In [lsp_proxy.rs](https://github.com/isographlabs/isograph/blob/8a6e0f8e74b23804c3b2894d3ad6a5a4c2ced311/crates/isograph_cli/src/lsp_proxy.rs#L28-L34), `Connected` reports that the socket opened. The LSP handshake still follows.
 
 ```rust
 #[derive(Debug)]
@@ -59,7 +59,7 @@ impl ProxyState {
 - On success the worker sends `Connected` before it starts `spawn_daemon_reader`. It calls `write_daemon`, which writes each `Outgoing` to `to_daemon` in channel order with `write` until the channel closes or a write fails. The reader alone reports `DaemonClosed`, including after a failed write.
 - On failure the worker sends `ReconnectFailed` with the error and the time of failure. The worker then drops the receiver. Each attempt has its own channel, so the next attempt receives only the messages that the proxy sends to it.
 - At startup, `run` waits for the first result before it starts reading standard input. Only the worker can send an event at this point. On success `run` starts the editor reader and the event loop. On failure `run` keeps the existing `serve_without_daemon` path, which needs standard input itself. Even with empty input, a valid config starts a daemon and an invalid one gives the command a failing exit code.
-- On `Reconnect`, `perform` replaces `io.daemon` with the writer from `spawn_connect` and returns immediately. `WriteDaemon` sends to `io.daemon.sender`. A failed send needs no second report because the worker or the reader reports the failure. `handle` returns no effects for `Connected` during a reconnect. The existing retry limit, shutdown handling and `Connection::Replaying` queue stay in [lsp_proxy.rs](../../../crates/isograph_cli/src/lsp_proxy.rs).
+- On `Reconnect`, `perform` replaces `io.daemon` with the writer from `spawn_connect` and returns immediately. `WriteDaemon` sends to `io.daemon.sender`. A failed send needs no second report because the worker or the reader reports the failure. `handle` returns no effects for `Connected` during a reconnect. The existing retry limit, shutdown handling and `Connection::Replaying` queue stay in [lsp_proxy.rs](https://github.com/isographlabs/isograph/blob/8a6e0f8e74b23804c3b2894d3ad6a5a4c2ced311/crates/isograph_cli/src/lsp_proxy.rs#L128).
 
 ## Exit
 
@@ -69,9 +69,9 @@ When the editor sends `exit` on an open connection, `from_editor` returns `Write
 
 ## Example and checks
 
-The editor has initialized the connection and opened version 1 of `Home.ts`. The daemon stops. `daemon_closed` returns `Reconnect` and a private `initialize` request. The worker receives that request on its channel. While the worker connects, the editor sends version 2 and a hover request. Both frames wait in `Connection::Replaying`. When the daemon answers `initialize`, `finish_replay` sends `initialized`, `didOpen` with version 1, `didChange` with version 2 and the hover request in that order.
+The editor has initialized the connection and opened version 2 of `Home.ts`. The daemon stops. `daemon_closed` returns `Reconnect` and a private `initialize` request. The worker receives that request on its channel. While the worker connects, the editor sends version 3 and a hover request. Both frames wait in `Connection::Replaying`. When the daemon answers `initialize`, `finish_replay` sends `initialized`, `didOpen` with version 2, `didChange` with version 3 and the hover request in that order.
 
-A test of `handle` supplies those events in order and checks the outgoing frames. A test in `lsp_stdio.rs` runs `write_daemon` on one end of a loopback TCP connection, sends `initialized` and `exit` through the channel and calls `finish` with an initialized connection. The peer reads both frames in order and then EOF. The [CLI tests](../../../crates/ts_graphql_react_isograph_cli/tests/cli.rs) exercise the worker with a real start, failure, empty input and restart. Neither demo changes because the editor protocol stays the same.
+The [replay test](https://github.com/isographlabs/isograph/blob/8a6e0f8e74b23804c3b2894d3ad6a5a4c2ced311/crates/isograph_cli/src/lsp_proxy.rs#L667) checks the outgoing frames in order. The [writer test](https://github.com/isographlabs/isograph/blob/8a6e0f8e74b23804c3b2894d3ad6a5a4c2ced311/crates/isograph_cli/src/lsp_stdio.rs#L295) runs `write_daemon` on one end of a loopback TCP connection, sends `initialized` and `exit` through the channel and calls `finish` with an initialized connection. The peer reads both frames in order and then EOF. The [CLI tests](https://github.com/isographlabs/isograph/blob/8a6e0f8e74b23804c3b2894d3ad6a5a4c2ced311/crates/ts_graphql_react_isograph_cli/tests/cli.rs#L475) exercise the worker with a real start, failure, empty input and restart. Neither demo changes because the editor protocol stays the same.
 
 ```sh
 cargo test -p isograph_cli --lib lsp_

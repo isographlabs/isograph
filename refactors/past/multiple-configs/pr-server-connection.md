@@ -10,7 +10,7 @@ A daemon that restarts can no longer answer its requests. When two projects shar
 
 ## The change
 
-In [lsp_proxy.rs](../../../crates/isograph_cli/src/lsp_proxy.rs), the two sets move into `ServerConnection`.
+In [lsp_proxy.rs](https://github.com/isographlabs/isograph/blob/2f111e270117990f83d6204ba4b1f899fdf7e089/crates/isograph_cli/src/lsp_proxy.rs#L85-L98), the two sets move into `ServerConnection`.
 
 ```rust
 #[derive(Default)]
@@ -41,7 +41,7 @@ impl ServerConnection {
 
 An editor asks for hover with ID 7. The daemon publishes an error in `Home.ts` and stops before replying. The editor receives `ContentModified` for 7 and an empty list for `Home.ts`. A second disconnect sends neither again.
 
-The tests in [lsp_proxy.rs](../../../crates/isograph_cli/src/lsp_proxy.rs) cover shutdown, diagnostics and reopening files. The example checks that the proxy drains both sets once. Neither demo changes because the editor receives the same messages.
+The tests in [lsp_proxy.rs](https://github.com/isographlabs/isograph/blob/2f111e270117990f83d6204ba4b1f899fdf7e089/crates/isograph_cli/src/lsp_proxy.rs#L482) cover shutdown, diagnostics and reopening files. Neither demo changes because the editor receives the same messages.
 
 ```sh
 cargo test -p isograph_cli --lib lsp_proxy
