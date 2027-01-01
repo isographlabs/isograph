@@ -14,6 +14,7 @@ import {
 } from './FragmentReference';
 import {
   assertLink,
+  type DataTypeValueLinked,
   type IsographEnvironment,
   type StoreLink,
 } from './IsographEnvironment';
@@ -170,6 +171,12 @@ function defineCachedProperty<T>(
   });
 }
 
+function getLinkedValue(newValue: any): DataTypeValueLinked {
+  return Array.isArray(newValue)
+    ? newValue.map(getLinkedValue)
+    : assertLink(newValue?.__link);
+}
+
 function readUpdatableData<TReadFromStore extends UnknownTReadFromStore>(
   environment: IsographEnvironment,
   storeLayer: StoreLayer,
@@ -258,13 +265,7 @@ function readUpdatableData<TReadFromStore extends UnknownTReadFromStore>(
           'isUpdatable' in field && field.isUpdatable
             ? (newValue) => {
                 const storeRecord = getOrInsertRecord(storeLayer.data, root);
-                if (Array.isArray(newValue)) {
-                  storeRecord[storeRecordName] = newValue.map((node) =>
-                    assertLink(node?.__link),
-                  );
-                } else {
-                  storeRecord[storeRecordName] = assertLink(newValue?.__link);
-                }
+                storeRecord[storeRecordName] = getLinkedValue(newValue);
                 const updatedIds = insertEmptySetIfMissing(
                   mutableUpdatedIds,
                   root.__typename,

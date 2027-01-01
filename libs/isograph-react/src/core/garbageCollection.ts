@@ -4,6 +4,7 @@ import type { Variables } from './FragmentReference';
 import {
   assertLink,
   type DataId,
+  type DataTypeValueLinked,
   type IsographEnvironment,
   type StoreRecord,
   type StoreLayerData,
@@ -12,6 +13,7 @@ import {
 } from './IsographEnvironment';
 import type { BaseStoreLayer } from './optimisticProxy';
 import { type PromiseWrapper, type PromiseWrapperOk } from './PromiseWrapper';
+import { isArray } from './util';
 
 export type RetainedQuery = {
   readonly normalizationAst: PromiseWrapper<NormalizationAst>;
@@ -142,6 +144,14 @@ function recordReachableIds(
   }
 }
 
+function getLinks(linkedValue: DataTypeValueLinked): StoreLink[] {
+  if (isArray(linkedValue)) {
+    return linkedValue.flatMap(getLinks);
+  }
+  const link = assertLink(linkedValue);
+  return link != null ? [link] : [];
+}
+
 function recordReachableIdsFromRecord(
   dataLayer: StoreLayerData,
   currentRecord: StoreRecord,
@@ -164,22 +174,7 @@ function recordReachableIdsFromRecord(
         continue;
       case 'Linked':
         const linkKey = getParentRecordKey(selection, variables ?? {});
-        const linkedFieldOrFields = currentRecord[linkKey];
-
-        const links: StoreLink[] = [];
-        if (Array.isArray(linkedFieldOrFields)) {
-          for (const maybeLink of linkedFieldOrFields) {
-            const link = assertLink(maybeLink);
-            if (link != null) {
-              links.push(link);
-            }
-          }
-        } else {
-          const link = assertLink(linkedFieldOrFields);
-          if (link != null) {
-            links.push(link);
-          }
-        }
+        const links = getLinks(currentRecord[linkKey]);
 
         let typeStore =
           selection.concreteType != null

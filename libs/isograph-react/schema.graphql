@@ -3,6 +3,11 @@ type Query {
   you: Economist!
   node(id: ID!): Node
   query: Query!
+  board: [[Square]]!
+}
+
+type Square {
+  label: String!
 }
 
 type Economist implements Node {

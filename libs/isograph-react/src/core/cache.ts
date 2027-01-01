@@ -14,7 +14,6 @@ import type {
 import {
   type DataId,
   type DataTypeValueLinked,
-  getLink,
   type IsographEnvironment,
   ROOT_ID,
   type StoreLink,
@@ -49,8 +48,7 @@ export function getOrCreateItemInSuspenseCache<
 export type NetworkResponsePlural<T> =
   | null
   | T
-  | readonly T[]
-  | readonly (null | T)[];
+  | readonly NetworkResponsePlural<T>[];
 export type NetworkResponseScalarValue = string | number | boolean | unknown;
 
 export type NetworkResponseValue =
@@ -267,76 +265,60 @@ function normalizeLinkedField(
   const parentRecordKey = getParentRecordKey(astNode, variables);
   const existingValue = targetParentRecord[parentRecordKey];
 
-  if (networkResponseData == null) {
-    targetParentRecord[parentRecordKey] = null;
-    return existingValue === undefined || existingValue != null;
-  }
+  const newValue = normalizeLinkedValue(
+    environment,
+    storeLayer,
+    astNode,
+    networkResponseData,
+    targetParentRecordLink,
+    variables,
+    [],
+    mutableEncounteredIds,
+  );
+  targetParentRecord[parentRecordKey] = newValue;
+  return (
+    existingValue === undefined || !dataIdsAreTheSame(existingValue, newValue)
+  );
+}
 
+function normalizeLinkedValue(
+  environment: IsographEnvironment,
+  storeLayer: StoreLayerWithData,
+  astNode: NormalizationLinkedField,
+  networkResponseData: NetworkResponsePlural<NetworkResponseObject> | undefined,
+  targetParentRecordLink: StoreLink,
+  variables: Variables,
+  indexes: readonly number[],
+  mutableEncounteredIds: EncounteredIds,
+): DataTypeValueLinked {
+  if (networkResponseData == null) {
+    return null;
+  }
   if (isArray(networkResponseData)) {
     // TODO check astNode.plural or the like
-    const dataIds: (StoreLink | null)[] = [];
-    for (let i = 0; i < networkResponseData.length; i++) {
-      const networkResponseObject = networkResponseData[i];
-      if (networkResponseObject == null) {
-        dataIds.push(null);
-        continue;
-      }
-      const newStoreRecordId = normalizeNetworkResponseObject(
+    return networkResponseData.map((item, index) =>
+      normalizeLinkedValue(
         environment,
         storeLayer,
         astNode,
-        networkResponseObject,
+        item,
         targetParentRecordLink,
         variables,
-        i,
+        [...indexes, index],
         mutableEncounteredIds,
-      );
-
-      const __typename =
-        astNode.concreteType ?? networkResponseObject[TYPENAME_FIELD_NAME];
-      if (__typename == null) {
-        throw new Error(
-          'Unexpected missing __typename in network response when normalizing a linked field. ' +
-            'This is indicative of a bug in Isograph.',
-        );
-      }
-      dataIds.push({
-        __link: newStoreRecordId,
-        __typename: __typename as TypeName,
-      });
-    }
-    targetParentRecord[parentRecordKey] = dataIds;
-    return !dataIdsAreTheSame(existingValue, dataIds);
-  } else {
-    const newStoreRecordId = normalizeNetworkResponseObject(
-      environment,
-      storeLayer,
-      astNode,
-      networkResponseData,
-      targetParentRecordLink,
-      variables,
-      null,
-      mutableEncounteredIds,
+      ),
     );
-
-    let __typename =
-      astNode.concreteType ?? networkResponseData[TYPENAME_FIELD_NAME];
-
-    if (__typename == null) {
-      throw new Error(
-        'Unexpected missing __typename in network response when normalizing a linked field. ' +
-          'This is indicative of a bug in Isograph.',
-      );
-    }
-
-    targetParentRecord[parentRecordKey] = {
-      __link: newStoreRecordId,
-      __typename: __typename as TypeName,
-    };
-
-    const link = getLink(existingValue);
-    return link?.__link !== newStoreRecordId || link.__typename !== __typename;
   }
+  return normalizeNetworkResponseObject(
+    environment,
+    storeLayer,
+    astNode,
+    networkResponseData,
+    targetParentRecordLink,
+    variables,
+    indexes,
+    mutableEncounteredIds,
+  );
 }
 
 /**
@@ -371,25 +353,21 @@ function normalizeInlineFragment(
 
 function dataIdsAreTheSame(
   existingValue: DataTypeValueLinked,
-  newDataIds: (StoreLink | null)[],
+  newValue: DataTypeValueLinked,
 ): boolean {
-  if (isArray(existingValue)) {
-    if (newDataIds.length !== existingValue.length) {
-      return false;
-    }
-    for (let i = 0; i < newDataIds.length; i++) {
-      const maybeLink = getLink(existingValue[i]);
-      if (
-        newDataIds[i]?.__link !== maybeLink?.__link ||
-        newDataIds[i]?.__typename !== maybeLink?.__typename
-      ) {
-        return false;
-      }
-    }
-    return true;
-  } else {
+  if (isArray(existingValue) && isArray(newValue)) {
+    return (
+      newValue.length === existingValue.length &&
+      newValue.every((item, i) => dataIdsAreTheSame(existingValue[i], item))
+    );
+  }
+  if (isArray(existingValue) || isArray(newValue)) {
     return false;
   }
+  return (
+    existingValue?.__link === newValue?.__link &&
+    existingValue?.__typename === newValue?.__typename
+  );
 }
 
 function normalizeNetworkResponseObject(
@@ -399,15 +377,15 @@ function normalizeNetworkResponseObject(
   networkResponseData: NetworkResponseObject,
   targetParentRecordLink: StoreLink,
   variables: Variables,
-  index: number | null,
+  indexes: readonly number[],
   mutableEncounteredIds: EncounteredIds,
-): DataId /* The id of the modified or newly created item */ {
+): StoreLink {
   const newStoreRecordId = getDataIdOfNetworkResponse(
     targetParentRecordLink,
     networkResponseData,
     astNode,
     variables,
-    index,
+    indexes,
   );
   const __typename =
     astNode.concreteType ?? networkResponseData[TYPENAME_FIELD_NAME];
@@ -436,7 +414,7 @@ function normalizeNetworkResponseObject(
     mutableEncounteredIds,
   );
 
-  return newStoreRecordId;
+  return link;
 }
 
 declare const linkedParentRecordKeyBrand: unique symbol;
@@ -599,7 +577,7 @@ function getDataIdOfNetworkResponse(
   dataToNormalize: NetworkResponseObject,
   astNode: NormalizationLinkedField,
   variables: Variables,
-  index: number | null,
+  indexes: readonly number[],
 ): DataId {
   const __typename =
     astNode.concreteType ?? dataToNormalize[TYPENAME_FIELD_NAME];
@@ -624,7 +602,7 @@ function getDataIdOfNetworkResponse(
   }
 
   let storeKey = `${parentRecordLink.__typename}:${parentRecordLink.__link}.${astNode.fieldName}`;
-  if (index != null) {
+  for (const index of indexes) {
     storeKey += `.${index}`;
   }
 

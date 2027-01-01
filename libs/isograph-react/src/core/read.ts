@@ -19,6 +19,7 @@ import type {
   Variables,
 } from './FragmentReference';
 import type {
+  DataTypeValueLinked,
   DataTypeValueScalar,
   IsographEnvironment,
 } from './IsographEnvironment';
@@ -49,7 +50,7 @@ import type {
   ReaderScalarField,
 } from './reader';
 import { getOrCreateCachedStartUpdate } from './startUpdate';
-import type { Arguments } from './util';
+import { isArray, type Arguments } from './util';
 
 export type WithEncounteredRecords<T> = {
   readonly encounteredRecords: EncounteredIds;
@@ -703,36 +704,49 @@ export function readLinkedFieldData(
     value = link;
   }
 
-  if (Array.isArray(value)) {
-    const results = [];
-    for (const item of value) {
-      const link = assertLink(item);
-      if (link === undefined) {
-        return {
-          kind: 'MissingData',
-          reason:
-            'No link for ' +
-            storeRecordName +
-            ' on root ' +
-            root.__link +
-            '. Link is ' +
-            JSON.stringify(item),
-          recordLink: root,
-        };
-      } else if (link == null) {
-        results.push(null);
-        continue;
-      }
+  if (isArray(value)) {
+    const readList = (
+      list: readonly DataTypeValueLinked[],
+    ): ReadDataResult<unknown[]> => {
+      const results = [];
+      for (const item of list) {
+        if (isArray(item)) {
+          const result = readList(item);
+          if (result.kind === 'MissingData') {
+            return result;
+          }
+          results.push(result.data);
+          continue;
+        }
 
-      if (isClientPointer(field)) {
-        const result = readClientPointerData(
-          environment,
-          field,
-          link,
-          variables,
-          nestedRefetchQueries,
-          readData,
-        );
+        const link = assertLink(item);
+        if (link === undefined) {
+          return {
+            kind: 'MissingData',
+            reason:
+              'No link for ' +
+              storeRecordName +
+              ' on root ' +
+              root.__link +
+              '. Link is ' +
+              JSON.stringify(item),
+            recordLink: root,
+          };
+        } else if (link == null) {
+          results.push(null);
+          continue;
+        }
+
+        const result = isClientPointer(field)
+          ? readClientPointerData(
+              environment,
+              field,
+              link,
+              variables,
+              nestedRefetchQueries,
+              readData,
+            )
+          : readData(field.selections, link);
         if (result.kind === 'MissingData') {
           return {
             kind: 'MissingData',
@@ -748,30 +762,13 @@ export function readLinkedFieldData(
           };
         }
         results.push(result.data);
-        continue;
       }
-
-      const result = readData(field.selections, link);
-      if (result.kind === 'MissingData') {
-        return {
-          kind: 'MissingData',
-          reason:
-            'Missing data for ' +
-            storeRecordName +
-            ' on root ' +
-            root.__link +
-            '. Link is ' +
-            JSON.stringify(item),
-          nestedReason: result,
-          recordLink: result.recordLink,
-        };
-      }
-      results.push(result.data);
-    }
-    return {
-      kind: 'Success',
-      data: results,
+      return {
+        kind: 'Success',
+        data: results,
+      };
     };
+    return readList(value);
   }
   let link = assertLink(value);
 
