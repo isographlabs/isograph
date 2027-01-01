@@ -1,4 +1,3 @@
-import type { ReadonlyCell } from '@isograph/runtime';
 import type { President__tabTitle__output_type } from '../../../../entities/President/fields/tabTitle/output_type';
 import type { PresidentRef__fetch__read } from '../../../../entities/PresidentRef/fields/fetch/output_type';
 import type { Root__term__read } from '../../../../entities/Root/fields/term/output_type';
@@ -46,7 +45,7 @@ type Type3__Term = {
   };
 };
 export type Root__LineagePage__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: {
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
     readonly term: ReturnType<
       typeof Root__term__read<
@@ -56,7 +55,7 @@ export type Root__LineagePage__param = {
         }
       >
     >;
-  }>;
+  };
   readonly parameters: Root__LineagePage__parameters;
   readonly self: null;
 };

@@ -37,15 +37,14 @@ export const WeightRow = iso(`
   }
 `)(({ data }) => {
   return function WeightRowComponent() {
-    const { weight } = useCell(data);
-    const wrapper = useCell(weight.latest);
+    const wrapper = useCell(data.weight.latest);
     return (
       <ErrorBoundary
         fallback={(reset) => (
           <button
             type="button"
             onClick={() => {
-              weight.refetch();
+              data.weight.refetch();
               reset();
             }}
           >
@@ -58,7 +57,7 @@ export const WeightRow = iso(`
             {(kilograms) => <p>{kilograms} kg</p>}
           </ReadPromiseWrapper>
         </Suspense>
-        <button type="button" onClick={weight.refetch}>
+        <button type="button" onClick={data.weight.refetch}>
           Weigh again
         </button>
       </ErrorBoundary>
@@ -123,7 +122,7 @@ All components on this pet that select `weight` receive the same object, so all 
 
 ## Refetching with `fn`
 
-A function that a component gets from [`fn`](./loadable-fields.md) sends a new request with each call, if the page does not also select the field without `fn`. In the [example with the medical history](./loadable-fields.md#a-field-that-loads-after-a-click), another `setState(loadHistory())` replaces the old history with a new one. Only the component that keeps the value in its state shows it.
+A function that a component gets from [`fn`](./loadable-fields.md) sends a new request with each call, if the page does not also select the field without `fn`. In the [example with the medical history](./loadable-fields.md#a-field-that-loads-after-a-click), another `setState(data.loadHistory())` replaces the old history with a new one. Only the component that keeps the value in its state shows it.
 
 If the page also selects the field without `fn`, a call [returns the value that the page already has](./loadable-fields.md#fields-that-the-page-already-has).
 

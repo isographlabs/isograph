@@ -50,8 +50,7 @@ export const Nameplate = iso(`
   log('constructing', `Term(${self}).Nameplate`);
 
   return function NameplateComponent() {
-    const selected = useCell(data);
-    const fetch = useCell(selected.president.fetch);
+    const fetch = useCell(data.president.fetch);
     if (fetch.kind === 'Async.Pending') {
       return <figcaption className="nameplate">Loading…</figcaption>;
     }
@@ -63,7 +62,7 @@ export const Nameplate = iso(`
       );
     }
     const president = fetch.value.value;
-    const { id, yearsInOffice, termEnd } = selected;
+    const { id, yearsInOffice, termEnd } = data;
 
     function termEndNote() {
       switch (termEnd.kind) {

@@ -29,8 +29,7 @@ export const Card = iso(`
 `)(({ data, self }) => {
   log('constructing', `Term(${self}).Card`);
   return function CardComponent({ onSelect }: SelectProps) {
-    const selected = useCell(data);
-    const fetch = useCell(selected.president.fetch);
+    const fetch = useCell(data.president.fetch);
     if (fetch.kind === 'Async.Pending') {
       return <PendingFrame>Loading…</PendingFrame>;
     }
@@ -38,7 +37,7 @@ export const Card = iso(`
       return <EmptyFrame>The president did not load.</EmptyFrame>;
     }
     const president = fetch.value.value;
-    const { id, yearsInOffice, luckyNumber } = selected;
+    const { id, yearsInOffice, luckyNumber } = data;
     return (
       <button
         type="button"

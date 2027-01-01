@@ -65,9 +65,8 @@ export const GalleryPage = iso(`
 `)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.GalleryPage(${termId})`);
   return function GalleryPageComponent({ onSelect }: SelectProps) {
-    const selected = useCell(data);
-    const predecessor = useCell(selected.predecessor);
-    const successor = useCell(selected.successor);
+    const predecessor = useCell(data.predecessor);
+    const successor = useCell(data.successor);
     const neighborCard = (neighbor: typeof predecessor, noneNote: string) => {
       if (neighbor.kind === 'Async.Pending') {
         return (
@@ -101,7 +100,7 @@ export const GalleryPage = iso(`
             {neighborCard(predecessor, 'Someone had to be first')}
           </section>
           <figure className="hero">
-            <ReadCell cell={selected.term}>
+            <ReadCell cell={data.term}>
               {(term) => {
                 if (term.kind === 'Async.Pending') {
                   return (
@@ -170,7 +169,7 @@ export const GalleryPage = iso(`
             {neighborCard(successor, 'Not in the collection')}
           </section>
         </div>
-        <selected.Stepper onSelect={onSelect} />
+        <data.Stepper onSelect={onSelect} />
       </main>
     );
   };

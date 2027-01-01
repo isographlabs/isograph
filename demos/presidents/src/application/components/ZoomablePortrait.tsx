@@ -14,15 +14,14 @@ export const ZoomablePortrait = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self}).ZoomablePortrait`);
   return function ZoomablePortraitComponent() {
-    const selected = useCell(data);
-    const zoom = useCell(selected.zoom);
+    const zoom = useCell(data.zoom);
     return (
       <span
         className="portrait-zoom"
         style={{ '--zoom': zoom } as React.CSSProperties}
       >
-        <selected.Portrait width={272} />
-        <selected.ZoomControls />
+        <data.Portrait width={272} />
+        <data.ZoomControls />
       </span>
     );
   };
@@ -37,8 +36,7 @@ export const ZoomControls = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self}).ZoomControls`);
   return function ZoomControlsComponent() {
-    const selected = useCell(data);
-    const zoom = useCell(selected.zoom);
+    const zoom = useCell(data.zoom);
     const index = zoomLevels.indexOf(zoom);
     const smaller = zoomLevels[index - 1];
     const larger = zoomLevels[index + 1];
@@ -53,7 +51,7 @@ export const ZoomControls = iso(`
           aria-label="Zoom out"
           title="Zoom out"
           disabled={smaller == null}
-          onClick={() => selected.zoom.set(smaller ?? zoom)}
+          onClick={() => data.zoom.set(smaller ?? zoom)}
         >
           −
         </button>
@@ -62,7 +60,7 @@ export const ZoomControls = iso(`
           aria-label="Zoom in"
           title="Zoom in"
           disabled={larger == null}
-          onClick={() => selected.zoom.set(larger ?? zoom)}
+          onClick={() => data.zoom.set(larger ?? zoom)}
         >
           +
         </button>
@@ -71,7 +69,7 @@ export const ZoomControls = iso(`
           aria-label="Reset zoom"
           title="Reset zoom"
           disabled={zoom === 1}
-          onClick={() => selected.zoom.set(1)}
+          onClick={() => data.zoom.set(1)}
         >
           ×
         </button>

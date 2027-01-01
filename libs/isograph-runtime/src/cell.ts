@@ -11,13 +11,6 @@ export type Cell<T> = ReadonlyCell<T> & {
   readonly set: (next: T) => void;
 };
 
-export function createConstantCell<T>(value: T): ReadonlyCell<T> {
-  return {
-    subscribe: () => [value, () => {}],
-    getUnsafe: () => value,
-  };
-}
-
 export function createCell<T>(initial: T): Cell<T> {
   let current = initial;
   const listeners = new Set<(value: T) => void>();

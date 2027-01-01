@@ -100,7 +100,7 @@ Without a selection set, the value is the record itself. `viewer` is an `Async<R
 
 ### `id`
 
-The compiler adds `id` to the query for every object. In a component, `pet.id` is a plain `string`, so it needs no `useCell`. A field that the project declares on an object type, such as `field Pet.PetCard`, receives the ID as `self`.
+The compiler adds `id` to the query for every object. In a component on a pet, `data.id` is a plain `string`, so it needs no `useCell`. A field that the project declares on an object type, such as `field Pet.PetCard`, receives the ID as `self`.
 
 If the query type has a field `id`, it is a field on `Root` like every other one, and its value is a cell.
 
@@ -128,7 +128,7 @@ The page exists before the response arrives, and a later response can change a v
 `useCell` from `@isograph/react` returns the content and renders the component again when it changes. The component then checks each `kind`:
 
 ```tsx
-const name = useCell(pet.name);
+const name = useCell(data.name);
 if (name.kind === 'Async.Pending') {
   return <p>Loading…</p>;
 }
@@ -142,13 +142,7 @@ return <strong>{name.value.value}</strong>;
 - `Result.Err` means that the request failed. It does not hold the error. A component never throws because of a GraphQL field.
 - A component calls `useCell` for all its fields before its first `return`, because `useCell` is a hook. A field inside an arm of a `match` exists only after the checks, so a component of its own reads it, such as the `PetCard` in `Some => { PetCard }`.
 
-`data` is a cell too, so the first field on `Root` needs `useCell` twice:
-
-```tsx title="demos/pets/src/PetPage.tsx"
-const pet = useCell(useCell(data).pet);
-```
-
-Outside a component, `pet.name.getUnsafe()` returns the current `Async`.
+Outside a component, `data.name.getUnsafe()` returns the current `Async`.
 
 ## `graphqlFetch` and `graphqlStore`
 

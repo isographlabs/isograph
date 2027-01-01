@@ -1,4 +1,3 @@
-import type { ReadonlyCell } from '@isograph/runtime';
 import type { Name__asString__read } from '../../../../entities/Name/fields/asString/output_type';
 import type { President__NameplateControls__output_type } from '../../../../entities/President/fields/NameplateControls/output_type';
 import type { PresidentRef__fetch__read } from '../../../../entities/PresidentRef/fields/fetch/output_type';
@@ -46,7 +45,7 @@ type Type1__President = {
   >;
 };
 export type Term__Nameplate__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: {
     /** Washington is 1. The two Cleveland presidencies are 22 and 24. */
     readonly id: TermId;
     /** Cleveland held office as the 22nd and 24th president. */
@@ -90,7 +89,7 @@ export type Term__Nameplate__param = {
     readonly yearsInOffice: ReturnType<
       typeof Term__yearsInOffice__read<string>
     >;
-  }>;
+  };
   readonly parameters: {};
   readonly self: TermId;
 };

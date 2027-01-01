@@ -36,9 +36,8 @@ export const Stepper = iso(`
 `)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.Stepper(${termId})`);
   return function StepperComponent({ onSelect }: SelectProps) {
-    const selected = useCell(data);
-    const previous = useCell(selected.previous);
-    const next = useCell(selected.next);
+    const previous = useCell(data.previous);
+    const next = useCell(data.next);
     const stepTo = (neighbor: typeof previous) => {
       if (
         neighbor.kind === 'Async.Pending' ||

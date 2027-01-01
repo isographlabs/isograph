@@ -60,8 +60,6 @@ The Stepper selects `id` in the arm for `Some`, because it needs only a neighbor
 
 ## How components share a cell
 
-The function of a field receives the object of its selection set in a cell, `data`. A component starts with `useCell(data)`, which returns the object. A function that needs a value only while it constructs the field calls `data.getUnsafe()`, as `Term.yearsInOffice` does for the two years. [`tabTitle`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/tabTitle.ts) is not a component and sets the title of the tab, so it calls `data.subscribe`. The value of these cells never changes yet.
-
 Each mutable field returns a cell that components read with `useCell` from `@isograph/react`. Calling `set` updates every component subscribed to that cell.
 
 - [`Portrait`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/Portrait.tsx) and [`NameplateControls`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/components/NameplateControls.tsx) share `President.isFavorite`. The Favorite button writes `'true'` or `'false'` to local storage. The medal appears on the large portrait and on cards, even after a reload. [`favorites.ts`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/favorites.ts) creates these cells with `createLocalStorage`. While a component reads one of them, a change in another tab also updates it.

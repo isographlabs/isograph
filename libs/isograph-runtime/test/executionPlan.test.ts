@@ -17,7 +17,6 @@ import {
   type ArgumentName,
   type NestedPlan,
   type PromiseWrapper,
-  type ReadonlyCell,
   type SelectionName,
   type ValueIndex,
   type VariableIndex,
@@ -44,7 +43,7 @@ beforeEach(() => {
 });
 
 type Input = {
-  readonly data: ReadonlyCell<{ readonly [alias: string]: unknown }> | null;
+  readonly data: { readonly [alias: string]: unknown } | null;
   readonly parameters: { readonly [name: string]: unknown };
   readonly self: unknown;
 };
@@ -69,7 +68,7 @@ const argument = (name: string, value: Argument['value']): Argument => ({
   value,
 });
 
-const selected = ({ data }: Input) => data!.getUnsafe();
+const selected = ({ data }: Input) => data!;
 
 function deferred<T>(): {
   readonly promise: Promise<T>;
@@ -310,21 +309,6 @@ describe('execute', () => {
       ];
       const [value] = execute(plan, [], null);
       expect(value).toEqual({ first: 1, second: 2 });
-    });
-
-    test('both functions of the cell that a field receives return the same object', () => {
-      const plan: ExecutionPlan = [
-        {
-          kind: 'ConstructOpaqueField',
-          field: opaque('a', ({ data }) => data),
-          selfKey: null,
-          args: [],
-          data: [],
-        },
-      ];
-      const cell = execute(plan, [], null)[0] as NonNullable<Input['data']>;
-      const [value] = cell.subscribe(() => {});
-      expect(value).toBe(cell.getUnsafe());
     });
 
     test('the step of a selection set returns an object of earlier values', () => {

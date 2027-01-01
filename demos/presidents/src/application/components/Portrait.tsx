@@ -17,10 +17,9 @@ export const Portrait = iso(`
     isFavorite
   }
 `)(({ data }) => {
-  log('constructing', `President(${data.getUnsafe().name}).Portrait`);
+  log('constructing', `President(${data.name}).Portrait`);
   return function PortraitComponent({ width }: { readonly width: number }) {
-    const { name, portrait, isFavorite } = useCell(data);
-    const favorite = useCell(isFavorite) === 'true';
+    const favorite = useCell(data.isFavorite) === 'true';
     // A browser paints a WebP that is still arriving from the top down. The
     // portrait stays hidden until the whole image has loaded.
     const [loaded, setLoaded] = useState(false);
@@ -29,8 +28,8 @@ export const Portrait = iso(`
         <img
           className={loaded ? 'portrait' : 'portrait portrait-loading'}
           onLoad={() => setLoaded(true)}
-          src={portrait.url}
-          alt={`Portrait of ${name}. ${portrait.credit}.`}
+          src={data.portrait.url}
+          alt={`Portrait of ${data.name}. ${data.portrait.credit}.`}
           width={width}
           height={(width * 5) / 4}
         />

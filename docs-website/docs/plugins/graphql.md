@@ -63,10 +63,9 @@ export const PetCard = iso(`
   }
 `)(({ data }) => {
   return function PetCardComponent() {
-    const pet = useCell(data);
-    const name = useCell(pet.name);
-    const age = useCell(pet.age);
-    const tagline = useCell(pet.tagline);
+    const name = useCell(data.name);
+    const age = useCell(data.age);
+    const tagline = useCell(data.tagline);
     if (
       name.kind === 'Async.Pending' ||
       age.kind === 'Async.Pending' ||
@@ -82,7 +81,7 @@ export const PetCard = iso(`
       return <p>The request failed.</p>;
     }
     return (
-      <a className="card" href={`#/pets/${pet.id}`}>
+      <a className="card" href={`#/pets/${data.id}`}>
         <strong>{name.value.value}</strong>
         <span>{tagline.value.value}</span>
         <small>Age: {age.value.value}</small>
@@ -92,7 +91,7 @@ export const PetCard = iso(`
 });
 ```
 
-The name comes from a request, so it might not be there when the card first renders, and the request can fail. `useCell(pet.name)` is therefore an enum inside an enum, `Async<Result<String>>`. Its `kind` is `Async.Pending` until the response arrives, and then `Async.Ready`. In that case, `name.value` is either `Result.Err` or `Result.Ok`, and `Result.Ok` holds the name. TypeScript only lets you use the name after you've checked both, and then it knows that `name.value.value` is a `string`. The card renders again when the response arrives, and when a later response has a different name for this pet.
+The name comes from a request, so it might not be there when the card first renders, and the request can fail. `useCell(data.name)` is therefore an enum inside an enum, `Async<Result<String>>`. Its `kind` is `Async.Pending` until the response arrives, and then `Async.Ready`. In that case, `name.value` is either `Result.Err` or `Result.Ok`, and `Result.Ok` holds the name. TypeScript only lets you use the name after you've checked both, and then it knows that `name.value.value` is a `string`. The card renders again when the response arrives, and when a later response has a different name for this pet.
 
 The literal also adds a field called `PetCard` to the type `Pet`. It exists only in your app, and its value is the component. The home page can therefore select `PetCard` on each pet that it shows. This is its literal, shortened to two of the six pets:
 
@@ -183,7 +182,7 @@ export const PetPage = iso(`
   }
 `)(({ data }) => {
   return function PetPageComponent() {
-    const pet = useCell(useCell(data).pet);
+    const pet = useCell(data.pet);
     if (pet.kind === 'Async.Pending') {
       return <p>Loading…</p>;
     }

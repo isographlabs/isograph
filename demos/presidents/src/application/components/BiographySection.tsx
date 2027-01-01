@@ -25,8 +25,7 @@ export const BiographySection = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self}).BiographySection`);
   return function BiographySectionComponent() {
-    const selected = useCell(data);
-    const biography = useCell(selected.Biography);
+    const biography = useCell(data.Biography);
     if (biography.kind === 'Async.Pending') {
       return <div className="biography">Loading…</div>;
     }

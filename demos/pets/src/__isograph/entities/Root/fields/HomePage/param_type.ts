@@ -1,4 +1,3 @@
-import type { ReadonlyCell } from '@isograph/runtime';
 import type { Pet__PetCard__output_type } from '../../../../entities/Pet/fields/PetCard/output_type';
 import type { Root__pet__read } from '../../../../entities/Root/fields/pet/output_type';
 
@@ -26,7 +25,7 @@ type Type2__Pet = {
   };
 };
 export type Root__HomePage__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: {
     /** Fetch a pet by its ID */
     readonly henry: ReturnType<typeof Root__pet__read<Type1 | Type2__Pet>>;
     /** Fetch a pet by its ID */
@@ -39,7 +38,7 @@ export type Root__HomePage__param = {
     readonly rezor: ReturnType<typeof Root__pet__read<Type1 | Type2__Pet>>;
     /** Fetch a pet by its ID */
     readonly tiberius: ReturnType<typeof Root__pet__read<Type1 | Type2__Pet>>;
-  }>;
+  };
   readonly parameters: {};
   readonly self: null;
 };

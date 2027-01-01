@@ -1,4 +1,3 @@
-import type { ReadonlyCell } from '@isograph/runtime';
 import type { President__BiographySection__output_type } from '../../../../entities/President/fields/BiographySection/output_type';
 import type { President__RevealFunFact__output_type } from '../../../../entities/President/fields/RevealFunFact/output_type';
 import type { President__ZoomablePortrait__output_type } from '../../../../entities/President/fields/ZoomablePortrait/output_type';
@@ -74,7 +73,7 @@ type Type5__Term = {
   };
 };
 export type Root__GalleryPage__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: {
     /** The left and right arrow keys do the same thing as Previous and Next. */
     readonly Stepper: Root__Stepper__output_type;
     /** The demo returns None before Washington and after Nixon. */
@@ -94,7 +93,7 @@ export type Root__GalleryPage__param = {
         }
       >
     >;
-  }>;
+  };
   readonly parameters: Root__GalleryPage__parameters;
   readonly self: null;
 };

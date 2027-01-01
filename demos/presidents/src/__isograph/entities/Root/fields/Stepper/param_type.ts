@@ -1,4 +1,3 @@
-import type { ReadonlyCell } from '@isograph/runtime';
 import type { Root__neighbor__read } from '../../../../entities/Root/fields/neighbor/output_type';
 import type { TermId } from '../../../../types';
 import type { Root__Stepper__parameters } from './parameters_type';
@@ -28,7 +27,7 @@ type Type2__TermId = {
   };
 };
 export type Root__Stepper__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: {
     /** The demo returns None before Washington and after Nixon. */
     readonly next: ReturnType<
       typeof Root__neighbor__read<Type1 | Type2__TermId>
@@ -37,7 +36,7 @@ export type Root__Stepper__param = {
     readonly previous: ReturnType<
       typeof Root__neighbor__read<Type1 | Type2__TermId>
     >;
-  }>;
+  };
   readonly parameters: Root__Stepper__parameters;
   readonly self: null;
 };

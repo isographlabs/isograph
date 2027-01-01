@@ -1,4 +1,3 @@
-import type { ReadonlyCell } from '@isograph/runtime';
 import type { President__facts__read } from '../../../../entities/President/fields/facts/output_type';
 import type { PresidentRef__fetch__read } from '../../../../entities/PresidentRef/fields/fetch/output_type';
 import type { Term__Card__output_type } from '../../../../entities/Term/fields/Card/output_type';
@@ -44,12 +43,12 @@ type Type3__President = {
   >;
 };
 export type Term__TimelineRow__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: {
     /** Selecting the portrait opens that president’s gallery. */
     readonly Card: Term__Card__output_type;
     /** Cleveland held office as the 22nd and 24th president. */
     readonly president: Type3__President;
-  }>;
+  };
   readonly parameters: {};
   readonly self: TermId;
 };

@@ -21,7 +21,7 @@ export const RevealFunFact = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self}).RevealFunFact`);
   return function RevealFunFactComponent() {
-    const { loadFacts } = useCell(data);
+    const { loadFacts } = data;
     const { state, setState, clearState } =
       useUpdatableDisposableClearableState<ReturnType<typeof loadFacts>[0]>();
     const load = () => setState(loadFacts());

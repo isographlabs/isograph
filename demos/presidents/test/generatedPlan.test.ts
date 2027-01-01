@@ -4,12 +4,12 @@ import type { Root__TimelinePage__param } from '../src/__isograph/entities/Root/
 import { iso } from '../src/__isograph/iso';
 import { noCache } from '../src/data-layer/fetchCache';
 
-type TimelineData = ReturnType<Root__TimelinePage__param['data']['getUnsafe']>;
+type TimelineData = Root__TimelinePage__param['data'];
 
 // The generated plan imports this module. The page is its data here, and not a
 // component.
 vi.mock('../src/application/pages/TimelinePage', () => ({
-  TimelinePage: ({ data }: Root__TimelinePage__param) => data.getUnsafe(),
+  TimelinePage: ({ data }: Root__TimelinePage__param) => data,
 }));
 // This module needs `window`.
 vi.mock('../src/favorites', () => ({ favorite: () => null }));

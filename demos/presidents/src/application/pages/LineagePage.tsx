@@ -1,4 +1,3 @@
-import { useCell } from '@isograph/react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
@@ -35,7 +34,6 @@ export const LineagePage = iso(`
 `)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.LineagePage(${termId})`);
   return function LineagePageComponent({ onSelect }: SelectProps) {
-    const selected = useCell(data);
     return (
       <main className="lineage-page">
         <h2 className="headline">Predecessors</h2>
@@ -43,7 +41,7 @@ export const LineagePage = iso(`
           Each predecessor is requested after the one after it arrives.
         </p>
         <ol className="lineage">
-          <ReadCell cell={selected.term}>
+          <ReadCell cell={data.term}>
             {(term) => {
               if (term.kind === 'Async.Pending') {
                 return <li className="lineage-pending">Loading…</li>;

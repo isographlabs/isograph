@@ -26,7 +26,6 @@ Isograph does not send requests. A field is a function that you write, and that 
 This is a React component that shows the photo of a pet:
 
 ```tsx title="src/pets/Avatar.tsx"
-import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const Avatar = iso(`
@@ -36,8 +35,7 @@ export const Avatar = iso(`
   }
 `)(({ data }) => {
   return function AvatarComponent() {
-    const { name, photoUrl } = useCell(data);
-    return <img src={photoUrl} alt={name} width={48} />;
+    return <img src={data.photoUrl} alt={data.name} width={48} />;
   };
 });
 ```
@@ -46,12 +44,11 @@ The literal declares a field named `Avatar` on the type `Pet`. The braces after 
 
 The function after the literal constructs the value of the field. Isograph calls it once for each pet that needs an `Avatar`. Here the value is a React component. It can be anything: a string, a function, an object or a promise.
 
-`data` holds what the field selects. The compiler generates its type, so TypeScript knows that `name` is a string. `data` is a cell, which is an object that holds a value. The hook `useCell` returns the value of a cell.
+`data` is an object with what the field selects. The compiler generates its type, so TypeScript knows that `name` is a string.
 
 Another component can select `Avatar` like any other field of a pet:
 
 ```tsx title="src/pets/PetCard.tsx"
-import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const PetCard = iso(`
@@ -65,11 +62,10 @@ export const PetCard = iso(`
   }: {
     readonly onSelect: () => void;
   }) {
-    const { Avatar, name } = useCell(data);
     return (
       <button type="button" onClick={onSelect}>
-        <Avatar />
-        {name}
+        <data.Avatar />
+        {data.name}
       </button>
     );
   };
@@ -86,7 +82,6 @@ export const PetCard = iso(`
 `Root` is the type where an app starts. A page is a field on `Root`:
 
 ```tsx title="src/pets/PetPage.tsx"
-import { useCell } from '@isograph/react';
 import { Suspense } from 'react';
 import { iso } from '../__isograph/iso';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
@@ -99,10 +94,9 @@ export const PetPage = iso(`
   }
 `)(({ data }) => {
   return function PetPageComponent() {
-    const { pet } = useCell(data);
     return (
       <Suspense fallback="Loading…">
-        <ReadPromiseWrapper wrapper={pet}>
+        <ReadPromiseWrapper wrapper={data.pet}>
           {({ PetCard }) => <PetCard onSelect={() => {}} />}
         </ReadPromiseWrapper>
       </Suspense>

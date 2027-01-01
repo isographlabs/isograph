@@ -25,9 +25,8 @@ export const croppedPhotoUrl = iso(`
     photoUrl
   }
 `)(({ data, parameters: { crop, format } }) => {
-  const { photoUrl } = data.getUnsafe();
   const extension = format.kind === 'PhotoFormat.Jpeg' ? 'jpg' : 'webp';
-  return `${photoUrl}/${crop.width}x${crop.height}.${extension}`;
+  return `${data.photoUrl}/${crop.width}x${crop.height}.${extension}`;
 });
 ```
 
@@ -44,7 +43,6 @@ A field without parameters receives an empty object.
 A selection passes arguments in parentheses, in the order of the parameters:
 
 ```tsx title="src/pets/Banner.tsx"
-import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const Banner = iso(`
@@ -55,12 +53,11 @@ export const Banner = iso(`
   }
 `)(({ data, parameters: { width } }) => {
   return function BannerComponent() {
-    const { name, small, large } = useCell(data);
     return (
       <img
-        src={large}
-        srcSet={`${small} 320w, ${large} ${width}w`}
-        alt={name}
+        src={data.large}
+        srcSet={`${data.small} 320w, ${data.large} ${width}w`}
+        alt={data.name}
       />
     );
   };

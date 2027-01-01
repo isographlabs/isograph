@@ -190,9 +190,8 @@ export const PetFeed = iso(`
   }
 `)(({ data }) => {
   function Pets({ firstPage }: PetsProps) {
-    const { loadMore } = useCell(data);
     const { results, latest } = useConnectionSpecPagination(
-      loadMore,
+      data.loadMore,
       firstPage,
     );
     return (
@@ -208,7 +207,7 @@ export const PetFeed = iso(`
   }
 
   return function PetFeedComponent() {
-    const firstPage = useCell(useCell(data).firstPage);
+    const firstPage = useCell(data.firstPage);
     if (firstPage.kind === 'Async.Pending') {
       return <p>Loading…</p>;
     }
@@ -311,8 +310,10 @@ export const PetTable = iso(`
   }
 `)(({ data }) => {
   function Rows({ firstPage }: { readonly firstPage: ReadonlyArray<Pet> }) {
-    const { loadMore } = useCell(data);
-    const { results, latest } = useSkipLimitPagination(loadMore, firstPage);
+    const { results, latest } = useSkipLimitPagination(
+      data.loadMore,
+      firstPage,
+    );
     const fetchMore =
       latest.kind === 'Async.Ready' && latest.value.kind === 'Result.Ok'
         ? latest.value.value.fetchMore
@@ -334,7 +335,7 @@ export const PetTable = iso(`
   }
 
   return function PetTableComponent() {
-    const firstPage = useCell(useCell(data).firstPage);
+    const firstPage = useCell(data.firstPage);
     if (firstPage.kind === 'Async.Pending') {
       return <p>Loading…</p>;
     }

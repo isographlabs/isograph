@@ -109,7 +109,7 @@ export const pickupTime = iso(`
   field Kennel.pickupTime to Moment => {
     pickup
   }
-`)(({ data }) => applyDirectly(new Date(data.getUnsafe().pickup)));
+`)(({ data }) => applyDirectly(new Date(data.pickup)));
 
 export const weekday = iso(`
   field Moment.weekday to String
@@ -128,7 +128,7 @@ The file has to export every field, because the generated files import it. The n
 
 The function receives one object with three properties:
 
-- `data` is a cell, which is an object that holds a value. Here the value has what the field selects. `data` is `null` if the field has no selection set. A component calls `useCell(data)`. A function that needs a value while it constructs the field calls `data.getUnsafe()`. At present the value in this cell never changes.
+- `data` is an object with what the field selects. It is `null` if the field has no selection set.
 - `parameters` is an object with the [arguments](./parameters.md) of the field.
 - `self` identifies the record that the field is on.
 
@@ -162,12 +162,11 @@ export const greeting = iso(`
       }
     }
   }
-`)(({ data }) => {
-  const { name, owner } = data.getUnsafe();
-  return owner.Some == null
-    ? `Hello, ${name}`
-    : `Hello, ${name}. Is ${owner.Some.name} with you?`;
-});
+`)(({ data }) =>
+  data.owner.Some == null
+    ? `Hello, ${data.name}`
+    : `Hello, ${data.name}. Is ${data.owner.Some.name} with you?`,
+);
 ```
 
 A selection cannot have braces after such a field, because Isograph does not know its type.
@@ -204,7 +203,7 @@ export const tabTitle = iso(`
   }
 `)(({ data }) => {
   const previous = document.title;
-  document.title = data.getUnsafe().name;
+  document.title = data.name;
   return [
     null,
     () => {
@@ -241,10 +240,7 @@ export const isComplete = iso(`
     items
     total
   }
-`)(({ data }) => {
-  const { items, total } = data.getUnsafe();
-  return items.length === total;
-});
+`)(({ data }) => data.items.length === data.total);
 
 export const names = iso(`
   field Page<Pet>.names => {
@@ -252,7 +248,7 @@ export const names = iso(`
       name
     }
   }
-`)(({ data }) => data.getUnsafe().items.map(({ name }) => name));
+`)(({ data }) => data.items.map(({ name }) => name));
 ```
 
 - `field<T> Page<T>.isComplete` is on every `Page`. The `<T>` after `field` declares the type parameter.

@@ -11,14 +11,13 @@ export const NameplateControls = iso(`
 `)(({ data, self }) => {
   log('constructing', `President(${self}).NameplateControls`);
   return function NameplateControlsComponent() {
-    const { isFavorite } = useCell(data);
-    const favorite = useCell(isFavorite) === 'true';
+    const favorite = useCell(data.isFavorite) === 'true';
     return (
       <button
         type="button"
         className="favorite-toggle"
         aria-pressed={favorite}
-        onClick={() => isFavorite.set(favorite ? 'false' : 'true')}
+        onClick={() => data.isFavorite.set(favorite ? 'false' : 'true')}
       >
         <span aria-hidden="true" className="favorite-medal" /> Favorite
       </button>

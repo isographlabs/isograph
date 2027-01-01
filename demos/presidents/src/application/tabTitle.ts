@@ -16,20 +16,15 @@ export const tabTitle = iso(`
     name
   }
 `)(({ data }) => {
-  const subject = `President(${data.getUnsafe().name}).tabTitle`;
+  const subject = `President(${data.name}).tabTitle`;
   log('constructing', subject);
   const key = Symbol(subject);
-  const showName = ({ name }: { readonly name: string }) => {
-    titles.set(key, `${name} · ${almanackTitle}`);
-    showLastTitle();
-  };
-  const [selected, unsubscribe] = data.subscribe(showName);
-  showName(selected);
+  titles.set(key, `${data.name} · ${almanackTitle}`);
+  showLastTitle();
   return [
     null,
     function cleanup() {
       log('destroying', subject);
-      unsubscribe();
       titles.delete(key);
       showLastTitle();
     },

@@ -9,12 +9,12 @@ import { iso } from '../src/__isograph/iso';
 import type { GraphQLFetch } from '../src/__isograph/plugins/graphql/fetch';
 import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
 
-type PetPageData = ReturnType<Root__PetPage__param['data']['getUnsafe']>;
+type PetPageData = Root__PetPage__param['data'];
 
 // The generated plan imports this module. The page is its data here, and not a
 // component.
 vi.mock('../src/PetPage', () => ({
-  PetPage: ({ data }: Root__PetPage__param) => data.getUnsafe(),
+  PetPage: ({ data }: Root__PetPage__param) => data,
 }));
 
 function createGlobals() {

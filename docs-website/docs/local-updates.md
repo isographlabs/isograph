@@ -20,7 +20,7 @@ export const taglineCell = iso(`
   field Pet.taglineCell => {
     tagline
   }
-`)(({ data }) => createCell(data.getUnsafe().tagline));
+`)(({ data }) => createCell(data.tagline));
 ```
 
 One component shows the tagline, and another one changes it:
@@ -35,8 +35,7 @@ export const TaglineText = iso(`
   }
 `)(({ data }) => {
   return function TaglineTextComponent() {
-    const { taglineCell } = useCell(data);
-    return <p>{useCell(taglineCell)}</p>;
+    return <p>{useCell(data.taglineCell)}</p>;
   };
 });
 
@@ -46,18 +45,17 @@ export const TaglineInput = iso(`
   }
 `)(({ data }) => {
   return function TaglineInputComponent() {
-    const { taglineCell } = useCell(data);
     return (
       <input
-        value={useCell(taglineCell)}
-        onChange={(event) => taglineCell.set(event.target.value)}
+        value={useCell(data.taglineCell)}
+        onChange={(event) => data.taglineCell.set(event.target.value)}
       />
     );
   };
 });
 ```
 
-Each component calls `useCell` twice. The first call reads the selected fields, and the second one reads the tagline.
+`useCell` returns the value of the cell and renders the component again when that value changes.
 
 The member `tagline` keeps the text that came from the server. A component that shows changes therefore selects `taglineCell`.
 
@@ -98,13 +96,12 @@ export const FavoriteButton = iso(`
   }
 `)(({ data }) => {
   return function FavoriteButtonComponent() {
-    const { isFavorite } = useCell(data);
-    const favorite = useCell(isFavorite) === 'true';
+    const favorite = useCell(data.isFavorite) === 'true';
     return (
       <button
         type="button"
         aria-pressed={favorite}
-        onClick={() => isFavorite.set(favorite ? 'false' : 'true')}
+        onClick={() => data.isFavorite.set(favorite ? 'false' : 'true')}
       >
         Favorite
       </button>
@@ -130,7 +127,7 @@ export const TaglineTitle = iso(`
   const show = (text: string) => {
     document.title = text;
   };
-  const [text, unsubscribe] = data.getUnsafe().taglineCell.subscribe(show);
+  const [text, unsubscribe] = data.taglineCell.subscribe(show);
   show(text);
   return [null, unsubscribe];
 });

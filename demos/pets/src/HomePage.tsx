@@ -79,24 +79,23 @@ export const HomePage = iso(`
   }
 `)(({ data }) => {
   return function HomePageComponent() {
-    const pets = useCell(data);
     return (
       <>
         <h1>Pets</h1>
         <div className="cards">
-          <Card pet={pets.makayla} />
-          <Card pet={pets.mimi} />
-          <Card pet={pets.henry} />
-          <Card pet={pets.tiberius} />
-          <Card pet={pets.kiki} />
-          <Card pet={pets.rezor} />
+          <Card pet={data.makayla} />
+          <Card pet={data.mimi} />
+          <Card pet={data.henry} />
+          <Card pet={data.tiberius} />
+          <Card pet={data.kiki} />
+          <Card pet={data.rezor} />
         </div>
       </>
     );
   };
 });
 
-type Pets = ReturnType<Root__HomePage__param['data']['getUnsafe']>;
+type Pets = Root__HomePage__param['data'];
 
 function Card({ pet: cell }: { readonly pet: Pets[keyof Pets] }) {
   const pet = useCell(cell);

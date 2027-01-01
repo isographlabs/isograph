@@ -98,10 +98,10 @@ The `nominal` property exists only in the types. It prevents TypeScript from acc
 
 ```ts title="src/__isograph/entities/Pet/fields/Avatar/param_type.ts"
 export type Pet__Avatar__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: {
     readonly name: string;
     readonly photoUrl: string;
-  }>;
+  };
   readonly parameters: {};
   readonly self: PetId;
 };
@@ -109,7 +109,7 @@ export type Pet__Avatar__param = {
 
 `parameters_type.ts` has the type of the parameters. It exists only for a field that has parameters.
 
-As in `types.ts`, a key has its `@description` as a comment above it. A key of `data` has the description of the field that it selects, so TypeScript shows it on hover of `name` in `useCell(data).name`. A key in `parameters_type.ts` has the description of its parameter.
+As in `types.ts`, a key has its `@description` as a comment above it. A key of `data` has the description of the field that it selects, so TypeScript shows it on hover of `name` in `data.name`. A key in `parameters_type.ts` has the description of its parameter.
 
 `output_type.ts` has the type that a selection of the field receives. The compiler does not know what a function returns, so the file imports the function and lets TypeScript infer the type.
 

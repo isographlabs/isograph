@@ -48,7 +48,7 @@ export const pickupTime = iso(`
   field Kennel.pickupTime to Moment => {
     pickup
   }
-`)(({ data }) => applyDirectly(new Date(data.getUnsafe().pickup)));
+`)(({ data }) => applyDirectly(new Date(data.pickup)));
 ```
 
 - A literal selects a member of a struct by its name. Do not declare a field for it. A field with the name of a member is an error.
@@ -61,7 +61,8 @@ export const pickupTime = iso(`
 
 The function receives `{ data, parameters, self }`.
 
-- `data` is a cell with what the field selects. Read it with `useCell(data)` in a component and with `data.getUnsafe()` in the function itself. It is `null` without a selection set.
+- `data` is an object with what the field selects. It is `null` without a selection set.
+- The value of a selected field can be a cell. Read it with `useCell` in a component, as in `useCell(data.taglineCell)`.
 - `parameters` is an object with one property for each parameter: `({ parameters: { id } }) => ...`.
 - `self` is the ID of the record if the struct has a member with `@id`. In `field Pet.x`, `self` is a `PetId`, so `self.name` is an error. Select `name` instead.
 - `self` is the whole record if the type has no `@id`. It is `null` for a field on `Root`.
@@ -94,8 +95,7 @@ export const Avatar = iso(`
   }
 `)(({ data }) => {
   return function AvatarComponent() {
-    const { name, photoUrl } = useCell(data);
-    return <img src={photoUrl} alt={name} width={48} />;
+    return <img src={data.photoUrl} alt={data.name} width={48} />;
   };
 });
 ```
@@ -117,12 +117,11 @@ export const Banner = iso(`
   }
 `)(({ data, parameters: { width } }) => {
   return function BannerComponent() {
-    const { name, small, large } = useCell(data);
     return (
       <img
-        src={large}
-        srcSet={`${small} 320w, ${large} ${width}w`}
-        alt={name}
+        src={data.large}
+        srcSet={`${data.small} 320w, ${data.large} ${width}w`}
+        alt={data.name}
       />
     );
   };

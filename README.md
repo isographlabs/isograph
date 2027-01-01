@@ -20,8 +20,7 @@ export const Avatar = iso(`
   }
 `)(({ data }) => {
   return function AvatarComponent() {
-    const { name, photoUrl } = useCell(data);
-    return <img src={photoUrl} alt={name} width={48} />;
+    return <img src={data.photoUrl} alt={data.name} width={48} />;
   };
 });
 ```
@@ -38,11 +37,10 @@ export const PetCard = iso(`
   }
 `)(({ data }) => {
   return function PetCardComponent() {
-    const { Avatar, name } = useCell(data);
     return (
       <div>
-        <Avatar />
-        {name}
+        <data.Avatar />
+        {data.name}
       </div>
     );
   };

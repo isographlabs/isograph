@@ -10,10 +10,9 @@ export const PetCard = iso(`
   }
 `)(({ data }) => {
   return function PetCardComponent() {
-    const pet = useCell(data);
-    const name = useCell(pet.name);
-    const age = useCell(pet.age);
-    const tagline = useCell(pet.tagline);
+    const name = useCell(data.name);
+    const age = useCell(data.age);
+    const tagline = useCell(data.tagline);
     if (
       name.kind === 'Async.Pending' ||
       age.kind === 'Async.Pending' ||
@@ -29,7 +28,7 @@ export const PetCard = iso(`
       return <p>The request failed.</p>;
     }
     return (
-      <a className="card" href={`#/pets/${pet.id}`}>
+      <a className="card" href={`#/pets/${data.id}`}>
         <strong>{name.value.value}</strong>
         <span>{tagline.value.value}</span>
         <small>Age: {age.value.value}</small>

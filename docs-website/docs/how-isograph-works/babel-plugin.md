@@ -59,12 +59,11 @@ export const pickupTime = iso(`
   field Kennel.pickupTime to Moment => {
     pickup
   }
-`)(({ data }) => applyDirectly(new Date(data.getUnsafe().pickup)));
+`)(({ data }) => applyDirectly(new Date(data.pickup)));
 ```
 
 ```js
-export const pickupTime = ({ data }) =>
-  applyDirectly(new Date(data.getUnsafe().pickup));
+export const pickupTime = ({ data }) => applyDirectly(new Date(data.pickup));
 ```
 
 ### Type declarations

@@ -14,7 +14,7 @@ use prelude::{ErrClone, Postfix};
 
 use crate::generated_names::{FieldArtifact, GeneratedModule, PROPERTY_KEY, RECORD, RETURN_TYPE};
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{ImportedName, LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
+use crate::imports::{ImportedName, LocalName, ModuleImports, TypeOwner};
 use crate::loadable::loadable_function_type;
 use crate::module::{
     Member, MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
@@ -52,10 +52,7 @@ where
     let owner = TypeOwner::Field(field);
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        Some(data) => {
-            let object = object_type(db, client, owner, data, &mut imports)?;
-            imports.generic_runtime_type(RuntimeTypeName::ReadonlyCell, object.wrap_vec())?
-        }
+        Some(data) => object_type(db, client, owner, data, &mut imports)?,
     };
     let file = GeneratedModule::of_field(field, FieldArtifact::ParamType);
     let self_type = self_type(db, client, field, &mut imports)?;

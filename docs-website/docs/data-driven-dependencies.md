@@ -54,7 +54,6 @@ export const votes = iso(`
 Each item selects its content with `match`:
 
 ```tsx title="src/feed/FeedItemView.tsx"
-import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const FeedItemView = iso(`
@@ -70,19 +69,17 @@ export const FeedItemView = iso(`
   }
 `)(({ data }) => {
   return function FeedItemViewComponent() {
-    const { content } = useCell(data);
-    switch (content.kind) {
+    switch (data.content.kind) {
       case 'FeedContent.Text':
-        return <p>{content.value.body}</p>;
+        return <p>{data.content.value.body}</p>;
       case 'FeedContent.Poll':
-        return <content.value.PollView />;
+        return <data.content.value.PollView />;
     }
   };
 });
 ```
 
 ```tsx title="src/feed/PollView.tsx"
-import { useCell } from '@isograph/react';
 import { lazy, Suspense } from 'react';
 import { iso } from '../__isograph/iso';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
@@ -96,12 +93,11 @@ export const PollView = iso(`
   }
 `)(({ data }) => {
   return function PollViewComponent() {
-    const { question, votes } = useCell(data);
     return (
       <section>
-        <h3>{question}</h3>
+        <h3>{data.question}</h3>
         <Suspense fallback="Loading…">
-          <ReadPromiseWrapper wrapper={votes}>
+          <ReadPromiseWrapper wrapper={data.votes}>
             {(votes) => <PollChart votes={votes} />}
           </ReadPromiseWrapper>
         </Suspense>
@@ -140,7 +136,6 @@ In the example, the browser requests the code after the votes have arrived, beca
 ## The feed
 
 ```tsx title="src/feed/FeedPage.tsx"
-import { useCell } from '@isograph/react';
 import { Suspense } from 'react';
 import { iso } from '../__isograph/iso';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
@@ -154,10 +149,9 @@ export const FeedPage = iso(`
   }
 `)(({ data }) => {
   return function FeedPageComponent() {
-    const { feed } = useCell(data);
     return (
       <Suspense fallback="Loading…">
-        <ReadPromiseWrapper wrapper={feed}>
+        <ReadPromiseWrapper wrapper={data.feed}>
           {(items) =>
             items.map(({ id, FeedItemView }) => <FeedItemView key={id} />)
           }

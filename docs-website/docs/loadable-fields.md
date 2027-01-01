@@ -26,7 +26,6 @@ export const visits = iso(`
 This component sends the request when the user clicks:
 
 ```tsx title="src/pets/HistoryPanel.tsx"
-import { useCell } from '@isograph/react';
 import {
   UNASSIGNED_STATE,
   useUpdatableDisposableClearableState,
@@ -41,12 +40,13 @@ export const HistoryPanel = iso(`
   }
 `)(({ data }) => {
   return function HistoryPanelComponent() {
-    const { loadHistory } = useCell(data);
     const { state, setState, clearState } =
-      useUpdatableDisposableClearableState<ReturnType<typeof loadHistory>[0]>();
+      useUpdatableDisposableClearableState<
+        ReturnType<typeof data.loadHistory>[0]
+      >();
     if (state === UNASSIGNED_STATE) {
       return (
-        <button type="button" onClick={() => setState(loadHistory())}>
+        <button type="button" onClick={() => setState(data.loadHistory())}>
           Show history
         </button>
       );
@@ -104,7 +104,6 @@ This applies to a field that the `fn` itself selects, with the same arguments an
 Braces after `=>` select several fields. One call constructs all of them, and one cleanup cleans them up:
 
 ```tsx title="src/pets/Checkup.tsx"
-import { useCell } from '@isograph/react';
 import {
   UNASSIGNED_STATE,
   useUpdatableDisposableState,
@@ -123,15 +122,14 @@ export const Checkup = iso(`
   }
 `)(({ data }) => {
   return function CheckupComponent() {
-    const { loadCheckup } = useCell(data);
     const { state, setState } =
-      useUpdatableDisposableState<ReturnType<typeof loadCheckup>[0]>();
+      useUpdatableDisposableState<ReturnType<typeof data.loadCheckup>[0]>();
     return (
       <>
-        <button type="button" onClick={() => setState(loadCheckup(2026))}>
+        <button type="button" onClick={() => setState(data.loadCheckup(2026))}>
           2026
         </button>
-        <button type="button" onClick={() => setState(loadCheckup(2025))}>
+        <button type="button" onClick={() => setState(data.loadCheckup(2025))}>
           2025
         </button>
         {state !== UNASSIGNED_STATE && (

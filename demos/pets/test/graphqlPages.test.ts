@@ -233,8 +233,7 @@ describe('the store before the page opens', () => {
 
 describe('changes of a page', () => {
   const petsOf = (page: unknown) =>
-    (page as ReadonlyCell<{ readonly pets: ReadonlyCell<unknown> }>).getUnsafe()
-      .pets;
+    (page as { readonly pets: ReadonlyCell<unknown> }).pets;
 
   test('a component learns about a new value of its field and not about an equal one', async () => {
     const { open } = await createApp();

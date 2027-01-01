@@ -64,9 +64,8 @@ export const initials = iso(`
     name
   }
 `)(({ data }) =>
-  data
-    .getUnsafe()
-    .name.split(' ')
+  data.name
+    .split(' ')
     .map((word) => word.charAt(0))
     .join(''),
 );

@@ -36,7 +36,7 @@ The runtime does not depend on React. The value of a field can be anything, for 
 
 ## Why does a component need `useCell`?
 
-The function of a field receives its data in a cell, which is an object that holds a value. `useCell(data)` reads the value and subscribes the component to later values. At present the value in the cell `data` never changes, but the value in a cell that a field returns can change, as in [Local updates](./local-updates.md). During construction there is no component, and the function reads `data.getUnsafe()`.
+The function of a field can return a cell, which is an object that holds a value that can change, as in [Local updates](./local-updates.md). `useCell` returns the current value of the cell and renders the component again after each change.
 
 ## How do I pass props to a component?
 

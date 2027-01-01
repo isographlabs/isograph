@@ -108,10 +108,12 @@ export const allNames = iso(`
       allNames
     }
   }
-`)(({ data }): ReadonlyArray<string> => {
-  const { name, children } = data.getUnsafe();
-  return [name, ...children.flatMap((child) => child.allNames)];
-});
+`)(
+  ({ data }): ReadonlyArray<string> => [
+    data.name,
+    ...data.children.flatMap((child) => child.allNames),
+  ],
+);
 ```
 
 If several fields select each other, a return type on one of them is enough.

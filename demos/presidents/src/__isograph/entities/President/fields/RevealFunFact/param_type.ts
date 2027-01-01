@@ -6,7 +6,7 @@ import type { Async, Name, PresidentId, Result } from '../../../../types';
 
 type Type0__Result = Async<Result<string>>;
 export type President__RevealFunFact__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: {
     readonly loadFacts: () => ItemCleanupPair<{
       /** Each construction sends its own request, unless the fetch cache is on. */
       readonly birthplace: ReturnType<
@@ -19,7 +19,7 @@ export type President__RevealFunFact__param = {
       /** The gallery and browser tab use the same name. */
       readonly name: Name;
     }>;
-  }>;
+  };
   readonly parameters: {};
   readonly self: PresidentId;
 };

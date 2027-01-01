@@ -359,9 +359,8 @@ export const banner = iso(`
     }
   }
 `)(({ data }) => {
-  const { environment, flags } = data.getUnsafe();
-  const checkout = flags.newCheckout ? '/new-checkout' : '/checkout';
-  return `This is ${environment}. The checkout is at ${checkout}.`;
+  const checkout = data.flags.newCheckout ? '/new-checkout' : '/checkout';
+  return `This is ${data.environment}. The checkout is at ${checkout}.`;
 });
 
 export const loadBanner = iso(`fn() => banner`);

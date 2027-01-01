@@ -16,7 +16,6 @@ enum Stay @description("Where the pet is now.") {
 `match` in front of a selection replaces its selection set with one arm for each variant:
 
 ```tsx title="src/pets/StayNote.tsx"
-import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const StayNote = iso(`
@@ -34,15 +33,14 @@ export const StayNote = iso(`
   }
 `)(({ data }) => {
   return function StayNoteComponent() {
-    const { name, stay } = useCell(data);
-    switch (stay.kind) {
+    switch (data.stay.kind) {
       case 'Stay.AtHome':
-        return <p>{name} is at home.</p>;
+        return <p>{data.name} is at home.</p>;
       case 'Stay.Boarding':
         return (
           <p>
-            {name} is in kennel {stay.value.number} until{' '}
-            {stay.value.pickupTime.weekday}.
+            {data.name} is in kennel {data.stay.value.number} until{' '}
+            {data.stay.value.pickupTime.weekday}.
           </p>
         );
     }
@@ -72,7 +70,7 @@ export const nextStay = iso(`
   }
 `)(({ data }) =>
   applyDirectly(
-    data.getUnsafe().stay.kind === 'Stay.Boarding'
+    data.stay.kind === 'Stay.Boarding'
       ? brand<Option<Stay>>({
           kind: 'Option.Some',
           value: { kind: 'Stay.AtHome', value: null },
@@ -94,15 +92,14 @@ export const plan = iso(`
     }
   }
 `)(({ data }) => {
-  const { nextStay } = data.getUnsafe();
-  if (nextStay.kind === 'Option.None') {
+  if (data.nextStay.kind === 'Option.None') {
     return 'No change is planned.';
   }
-  switch (nextStay.value.kind) {
+  switch (data.nextStay.value.kind) {
     case 'Stay.AtHome':
       return 'The pet goes home.';
     case 'Stay.Boarding':
-      return `The pet moves to kennel ${nextStay.value.value.number}.`;
+      return `The pet moves to kennel ${data.nextStay.value.value.number}.`;
   }
 });
 ```
@@ -121,7 +118,7 @@ export const isBoarding = iso(`
       _ => {}
     }
   }
-`)(({ data }) => data.getUnsafe().stay.kind === 'Stay.Boarding');
+`)(({ data }) => data.stay.kind === 'Stay.Boarding');
 ```
 
 The arm of a wildcard can select only fields that are declared for every type, such as `field<T> T.describe`. This also holds if the wildcard stands for a single variant.
@@ -133,7 +130,6 @@ With a wildcard, the compiler no longer reports a variant that you add later.
 `when` selects from the payload of one variant. It stands in the selection set of the enum, next to other selections. Use it in a component that needs one variant and ignores the others:
 
 ```tsx title="src/pets/CallOwner.tsx"
-import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const CallOwner = iso(`
@@ -147,7 +143,7 @@ export const CallOwner = iso(`
   }
 `)(({ data }) => {
   return function CallOwnerComponent() {
-    const { Some: owner } = useCell(data).owner;
+    const owner = data.owner.Some;
     return owner == null ? (
       <p>This pet has no owner.</p>
     ) : (

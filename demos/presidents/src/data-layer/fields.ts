@@ -47,7 +47,7 @@ export const yearsInOffice = iso(`
     end
   }
 `)(({ data }) => {
-  const { start, end } = data.getUnsafe();
+  const { start, end } = data;
   log('constructing', `Term(${start}, ${end}).yearsInOffice`);
   const years = start === end ? String(start) : `${start}–${end}`;
   return applyDirectly(years);
@@ -147,7 +147,7 @@ export const fetchPresident = iso(`
     self.kind === 'PresidentRef.Record'
       ? loaded(wrapResolvedValue(self.value))
       : // `Id` is not null when `self.kind` is `PresidentRef.Id`.
-        data.getUnsafe().Id!.fetch,
+        data.Id!.fetch,
   );
 });
 
@@ -190,7 +190,7 @@ export const fetchTerm = iso(`
     self.kind === 'TermRef.Record'
       ? loaded(wrapResolvedValue(self.value))
       : // `Id` is not null when `self.kind` is `TermRef.Id`.
-        data.getUnsafe().Id!.fetch,
+        data.Id!.fetch,
   );
 });
 

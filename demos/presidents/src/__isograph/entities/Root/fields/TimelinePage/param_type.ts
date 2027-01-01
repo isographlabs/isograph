@@ -1,5 +1,4 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { ReadonlyCell } from '@isograph/runtime';
 import type { Root__presidentsConnection__read } from '../../../../entities/Root/fields/presidentsConnection/output_type';
 import type { Term__TimelineRow__output_type } from '../../../../entities/Term/fields/TimelineRow/output_type';
 import type { Cursor, Option, TermId } from '../../../../types';
@@ -37,7 +36,7 @@ type Type2__Term = {
   };
 };
 export type Root__TimelinePage__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: {
     /** The terms after the cursor. None starts with Washington. */
     readonly firstPage: ReturnType<
       typeof Root__presidentsConnection__read<Type1 | Type2__Term>
@@ -47,7 +46,7 @@ export type Root__TimelinePage__param = {
     ) => ItemCleanupPair<
       ReturnType<typeof Root__presidentsConnection__read<Type1 | Type2__Term>>
     >;
-  }>;
+  };
   readonly parameters: Root__TimelinePage__parameters;
   readonly self: null;
 };

@@ -122,7 +122,6 @@ export function ReadPromiseWrapper<T>({
 ```
 
 ```tsx title="src/pets/PetList.tsx"
-import { useCell } from '@isograph/react';
 import { Suspense } from 'react';
 import { iso } from '../__isograph/iso';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
@@ -140,10 +139,9 @@ export const PetList = iso(`
   }: {
     readonly onSelect: (name: string) => void;
   }) {
-    const { pets } = useCell(data);
     return (
       <Suspense fallback="Loading…">
-        <ReadPromiseWrapper wrapper={pets}>
+        <ReadPromiseWrapper wrapper={data.pets}>
           {(pets) =>
             pets.map(({ name, PetCard }) => (
               <PetCard key={name} onSelect={() => onSelect(name)} />
@@ -162,7 +160,7 @@ Two selections of one field share a request only if they are on the same record 
 
 ## Updates from the server
 
-A field can return a cell and change its value later. A component that reads the cell with `useCell` renders again after each change. This field listens to the location of a pet:
+A field can return a cell, which is an object that holds a value, and change that value later. A component that reads the cell with `useCell` renders again after each change. This field listens to the location of a pet:
 
 ```ts title="src/data/location.ts"
 import { createCell, type ReadonlyCell } from '@isograph/runtime';
@@ -189,8 +187,7 @@ export const PetLocation = iso(`
   }
 `)(({ data }) => {
   return function PetLocationComponent() {
-    const { location } = useCell(data);
-    return <p>{useCell(location) ?? 'Unknown'}</p>;
+    return <p>{useCell(data.location) ?? 'Unknown'}</p>;
   };
 });
 ```

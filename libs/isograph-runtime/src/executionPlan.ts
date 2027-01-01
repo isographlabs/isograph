@@ -3,7 +3,6 @@ import {
   type ItemCleanupPair,
   joinCleanupsOfArray,
 } from '@isograph/disposable-types';
-import { createConstantCell, type ReadonlyCell } from './cell';
 
 /**
  * Steps that run in order on one record. Each step appends its results to one
@@ -149,8 +148,7 @@ type Variables = { readonly [index: VariableIndex]: unknown };
 type Globals = { readonly [name: string]: unknown };
 
 type FieldInput = {
-  /** The objects of nested selection sets are not in cells. */
-  readonly data: ReadonlyCell<SelectionData> | null;
+  readonly data: SelectionData | null;
   readonly parameters: { readonly [name: string]: unknown };
   readonly self: unknown;
 };
@@ -247,11 +245,7 @@ export const selectListMember =
       read === readRecord ? self[name] : constructed.map(read),
   });
 
-export const returnData = <D>({
-  data,
-}: {
-  readonly data: ReadonlyCell<D>;
-}): D => data.getUnsafe();
+export const returnData = <D>({ data }: { readonly data: D }): D => data;
 
 type MatchArm = {
   readonly kind: `${string}.${string}`;
@@ -347,10 +341,7 @@ function runPlan(
       continue;
     }
     const input: FieldInput = {
-      data:
-        step.data == null
-          ? null
-          : createConstantCell(selectionData(step.data, values)),
+      data: step.data == null ? null : selectionData(step.data, values),
       parameters: substitute(step.args, variables, globals),
       self:
         step.selfKey == null

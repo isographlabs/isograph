@@ -215,10 +215,7 @@ export const banner = iso(`
   field Root.banner => {
     environment
   }
-`)(({ data }) => {
-  const { environment } = data.getUnsafe();
-  return `This is ${environment}.`;
-});
+`)(({ data }) => `This is ${data.environment}.`);
 
 export const loadBanner = iso(`fn() => banner`);
 ```
@@ -375,10 +372,7 @@ export const checkoutUrl = iso(`
   field Flags.checkoutUrl => {
     newCheckout
   }
-`)(({ data }) => {
-  const { newCheckout } = data.getUnsafe();
-  return newCheckout ? '/new-checkout' : '/checkout';
-});
+`)(({ data }) => (data.newCheckout ? '/new-checkout' : '/checkout'));
 ```
 
 To try out the error, change `true` to `"yes"` in `flags.json` and run `target/debug/isograph-flags errors --config demos/flags-app/isograph.config.json`:
@@ -465,10 +459,10 @@ export const banner = iso(`
       checkoutUrl
     }
   }
-`)(({ data }) => {
-  const { environment, flags } = data.getUnsafe();
-  return `This is ${environment}. The checkout is at ${flags.checkoutUrl}.`;
-});
+`)(
+  ({ data }) =>
+    `This is ${data.environment}. The checkout is at ${data.flags.checkoutUrl}.`,
+);
 
 export const loadBanner = iso(`fn() => banner`);
 ```

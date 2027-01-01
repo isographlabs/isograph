@@ -20,7 +20,7 @@ export const PetPage = iso(`
   }
 `)(({ data }) => {
   return function PetPageComponent() {
-    const pet = useCell(useCell(data).pet);
+    const pet = useCell(data.pet);
     if (pet.kind === 'Async.Pending') {
       return <p>Loading…</p>;
     }

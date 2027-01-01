@@ -57,7 +57,7 @@ export const TimelinePage = iso(`
   log('constructing', `Root.TimelinePage(${pageSize})`);
 
   function FirstPage({ onSelect }: SelectProps) {
-    const firstPage = useCell(useCell(data).firstPage);
+    const firstPage = useCell(data.firstPage);
     if (firstPage.kind === 'Async.Pending') {
       return <p className="next-page">Loading…</p>;
     }
@@ -68,7 +68,7 @@ export const TimelinePage = iso(`
   }
 
   function TermList({ firstPage, onSelect }: TermListProps) {
-    const { loadMoreTerms } = useCell(data);
+    const { loadMoreTerms } = data;
     const loadPage = useCallback(
       (_first: number, after: Option<Cursor>) => loadMoreTerms(after),
       [loadMoreTerms],

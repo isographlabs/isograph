@@ -32,7 +32,6 @@ export const saveTagline = iso(`
 The form selects `taglineCell`. This is the field from [Local updates](./local-updates.md#a-cell-in-memory), and its value is a cell with the text.
 
 ```tsx title="src/pets/TaglineForm.tsx"
-import { useCell } from '@isograph/react';
 import { useState } from 'react';
 import { iso } from '../__isograph/iso';
 
@@ -45,16 +44,15 @@ export const TaglineForm = iso(`
   }
 `)(({ data }) => {
   return function TaglineFormComponent() {
-    const { taglineCell, loadSaveTagline } = useCell(data);
-    const [text, setText] = useState(() => taglineCell.getUnsafe());
+    const [text, setText] = useState(() => data.taglineCell.getUnsafe());
     const [status, setStatus] = useState<Status>('Editing');
 
     async function submit() {
       setStatus('Saving');
-      const [response, cleanup] = loadSaveTagline(text);
+      const [response, cleanup] = data.loadSaveTagline(text);
       try {
         const pet = await response;
-        taglineCell.set(pet.tagline);
+        data.taglineCell.set(pet.tagline);
         setStatus('Saved');
       } catch {
         setStatus('Failed');
@@ -95,7 +93,6 @@ The component sets the cell, and not the function of `saveTagline`. If `saveTagl
 To show the change at once, set the cell before the request ends, and restore the earlier value if it fails:
 
 ```tsx title="src/pets/PraiseButton.tsx"
-import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const PraiseButton = iso(`
@@ -105,17 +102,15 @@ export const PraiseButton = iso(`
   }
 `)(({ data }) => {
   return function PraiseButtonComponent() {
-    const { taglineCell, loadSaveTagline } = useCell(data);
-
     async function praise() {
-      const previous = taglineCell.getUnsafe();
+      const previous = data.taglineCell.getUnsafe();
       const next = 'The best pet of all';
-      taglineCell.set(next);
-      const [response, cleanup] = loadSaveTagline(next);
+      data.taglineCell.set(next);
+      const [response, cleanup] = data.loadSaveTagline(next);
       try {
         await response;
       } catch {
-        taglineCell.set(previous);
+        data.taglineCell.set(previous);
       } finally {
         cleanup();
       }

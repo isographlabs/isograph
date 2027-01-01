@@ -33,8 +33,7 @@ export const TimelineRow = iso(`
 `)(({ data, self }) => {
   log('constructing', `Term(${self}).TimelineRow`);
   return function TimelineRowComponent({ onSelect }: SelectProps) {
-    const { Card, president } = useCell(data);
-    const fetch = useCell(president.fetch);
+    const fetch = useCell(data.president.fetch);
     if (fetch.kind === 'Async.Pending') {
       return <p className="fun-fact-pending">Loading…</p>;
     }
@@ -44,7 +43,7 @@ export const TimelineRow = iso(`
     const { facts } = fetch.value.value;
     return (
       <div className="timeline-row">
-        <Card onSelect={onSelect} />
+        <data.Card onSelect={onSelect} />
         <div className="timeline-facts">
           <ReadCell cell={facts}>
             {(facts) => {

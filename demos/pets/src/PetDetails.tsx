@@ -11,9 +11,8 @@ export const PetDetails = iso(`
   }
 `)(({ data }) => {
   return function PetDetailsComponent() {
-    const pet = useCell(data);
-    const nicknames = useCell(pet.nicknames);
-    const favoritePhrase = useCell(pet.favoritePhrase);
+    const nicknames = useCell(data.nicknames);
+    const favoritePhrase = useCell(data.favoritePhrase);
     if (
       nicknames.kind === 'Async.Pending' ||
       favoritePhrase.kind === 'Async.Pending'
