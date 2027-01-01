@@ -199,6 +199,170 @@ fn an_edit_of_the_config_asks_the_plugins_that_it_contains() {
     assert_eq!(asked.collect::<BTreeSet<_>>(), BTreeSet::from(["a."]));
 }
 
+#[test]
+fn additions_receives_the_entrypoints_of_the_source_files_without_an_error() {
+    let page = |entrypoint: &str| PAGE.replace("fn() => Page", entrypoint);
+    let cases = [
+        (
+            "no entrypoint",
+            ("src/page.ts", page("")).wrap_vec(),
+            "a.additions",
+        ),
+        (
+            "several",
+            (
+                "src/new.ts",
+                "iso(`fn() => Other`); iso(`fn() => pet { toy { name } }`);".to_owned(),
+            )
+                .wrap_vec(),
+            "a.additions fn() => Other, fn() => Page, fn() => pet { toy { name } }",
+        ),
+        (
+            "an equal one in another file",
+            vec![
+                ("src/new.ts", "iso(`fn() => Page`);".to_owned()),
+                ("src/other.ts", "iso(`fn() => Other`);".to_owned() + OTHER),
+            ],
+            "a.additions fn() => Other, fn() => Page",
+        ),
+        (
+            "a nested fn",
+            (
+                "src/page.ts",
+                page("fn() => { later: fn() => pet { name } }"),
+            )
+                .wrap_vec(),
+            "a.additions fn() => { later: fn() => pet { name } }",
+        ),
+        (
+            "one with an error",
+            (
+                "src/new.ts",
+                "iso(`fn() => missing`); iso(`fn() => Other`);".to_owned(),
+            )
+                .wrap_vec(),
+            "a.additions fn() => Other, fn() => Page",
+        ),
+        (
+            "one that reaches an error",
+            vec![
+                ("src/new.ts", "iso(`fn() => Other`);".to_owned()),
+                ("src/page.ts", PAGE.replace("name", "missing")),
+            ],
+            "a.additions fn() => Other",
+        ),
+        (
+            "one beside an error",
+            vec![
+                ("src/new.ts", "iso(`fn() => pet { name }`);".to_owned()),
+                ("src/other.ts", OTHER.replace("sound", "missing")),
+            ],
+            "a.additions fn() => Page, fn() => pet { name }",
+        ),
+    ];
+    for (name, files, expected) in cases {
+        let edits = files
+            .into_iter()
+            .map(|(path, text)| file_saved(path, text.as_str()));
+        let calls = calls_after(&mut project(), edits);
+        let additions = calls.iter().filter(|call| call.starts_with("a.additions"));
+        assert_eq!(additions.collect::<Vec<_>>(), [expected], "{name}");
+    }
+}
+
+#[test]
+fn additions_is_called_again_if_the_entrypoints_or_what_it_read_changed() {
+    let mut state = project();
+    let mut assert_calls = |name: &str, edit: IsographEvent, expected: &[&str]| {
+        let calls = calls_after(&mut state, edit.wrap_some());
+        let additions = calls.iter().filter(|call| call.contains("additions"));
+        assert_eq!(additions.collect::<Vec<_>>(), expected, "{name}");
+    };
+    let other = |text: String| file_saved("src/other.ts", text.as_str());
+    let with_step = format!("// step {{ \"function\": \"last\" }}\n{PETS}");
+
+    assert_calls(
+        "an entrypoint is added",
+        new_file("iso(`fn() => Other`);"),
+        &[
+            "a.additions fn() => Other, fn() => Page",
+            "b.additions fn() => Other, fn() => Page",
+        ],
+    );
+    assert_calls("it moves", new_file("read();\niso(`fn() => Other`);"), &[]);
+    assert_calls(
+        "its text changes",
+        new_file("iso(`fn() => { Other }`);"),
+        &[
+            "a.additions fn() => Page, fn() => { Other }",
+            "b.additions fn() => Page, fn() => { Other }",
+        ],
+    );
+    assert_calls(
+        "the function of a field changes",
+        other(OTHER.replace("read", "write")),
+        &[],
+    );
+    assert_calls(
+        "a selection changes, and the plugins did not read the plan",
+        other(OTHER.replace("sound", "name")),
+        &[],
+    );
+    assert_calls(
+        "a field without an entrypoint is added",
+        file_saved(
+            "src/field.ts",
+            "export const New = iso(`field Root.New`)(read);",
+        ),
+        &[],
+    );
+    assert_calls(
+        "the entrypoint is removed",
+        path_deleted("src/new.ts"),
+        &["a.additions fn() => Page", "b.additions fn() => Page"],
+    );
+    assert_calls(
+        "an entrypoint with an error is added, and the list stays the same",
+        new_file("iso(`fn() => missing`);"),
+        &["a.additions fn() => Page", "b.additions fn() => Page"],
+    );
+    assert_calls(
+        "it is removed",
+        path_deleted("src/new.ts"),
+        &["a.additions fn() => Page", "b.additions fn() => Page"],
+    );
+    assert_calls(
+        "the other one gets an error",
+        page(PAGE.replace("name", "missing").as_str()),
+        &["a.additions", "b.additions"],
+    );
+    assert_calls(
+        "the error is fixed",
+        page(PAGE),
+        &["a.additions fn() => Page", "b.additions fn() => Page"],
+    );
+    assert_calls(
+        "a file that `a` read changes, and `a` reads the plan now",
+        file_saved("a.ts", with_step.as_str()),
+        &["a.additions fn() => Page"],
+    );
+    assert_calls(
+        "the plan changes",
+        page(PAGE.replace("name", "sound").as_str()),
+        &["a.additions fn() => Page"],
+    );
+    assert_calls(
+        "the config changes, but not for the plugins",
+        config(r#"{"source_files":["src/**","lib/**"],"plugins":{"a":["a.ts"],"b":["b.ts"]}}"#),
+        &[],
+    );
+    assert_calls(
+        "the config of `a` changes",
+        config(r#"{"source_files":["src/**"],"plugins":{"a":["a.ts","c.graphql"],"b":["b.ts"]}}"#),
+        &["a.additions fn() => Page"],
+    );
+}
+
 fn answer_at(
     state: &mut IsographState<TestProfile>,
     client: &TestClient,
@@ -288,4 +452,37 @@ fn two_clients_with_different_unsaved_texts_receive_different_answers() {
         (of_second, true)
     );
     assert_eq!(calls_after(&mut state, None), BTreeSet::new());
+}
+
+#[test]
+fn additions_receives_the_unsaved_entrypoints_of_the_client() {
+    let mut state = project();
+    let first = live_client(&mut state);
+    let second = live_client(&mut state);
+    let additions = |state: &mut _, client: &TestClient| {
+        let (_, calls) = answer_at(state, client, HoverRequest::METHOD, "fn");
+        let calls = calls
+            .into_iter()
+            .filter(|(_, call)| call.starts_with("a.additions"));
+        calls
+            .map(|(asked_for, call)| {
+                assert_eq!(asked_for, client.client.wrap_some());
+                call
+            })
+            .collect::<Vec<_>>()
+    };
+    let unsaved = format!("{PAGE}iso(`fn() => Other`);");
+    handle(
+        &mut state,
+        did_open(first.client, PAGE_URI, unsaved.as_str()),
+    );
+    assert_eq!(
+        additions(&mut state, first.reference()),
+        ["a.additions fn() => Other, fn() => Page"]
+    );
+    assert_eq!(
+        additions(&mut state, second.reference()),
+        ["a.additions fn() => Page"]
+    );
+    assert_eq!(additions(&mut state, first.reference()), [""; 0]);
 }

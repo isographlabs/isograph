@@ -85,23 +85,20 @@ impl ReaderVariant<LocalOrGlobal, (), ()> {
     }
 }
 
-/// Variants depend on no other step, so they precede every field that could
-/// read them.
 #[derive(Default)]
 struct StepOrder<'db> {
-    /// The values that the plan receives, which no step constructs.
     captured: Vec<FieldValue<'db>>,
     variants: BTreeMap<VariantKey, BTreeSet<Reader<'db>>>,
-    /// Each step once, after those that it reads.
+    /// Each step is after those that it reads.
     order: Vec<StepId>,
     opaque: IndexMap<FieldKey<'db>, StepField<'db>>,
     to: IndexMap<FieldKey<'db>, StepTo<'db>>,
     loadables: IndexMap<&'db ReaderLoadable<LocalOrGlobal, (), ()>, Captured<'db>>,
 }
 
-/// The position of a step in the map of its kind. A `RecordPlanKey` from before
-/// an edit of a `to` clause can hold a selection with a target while a
-/// declaration selects the same field without one. These are two steps.
+/// A `RecordPlanKey` from before an edit of a `to` clause can hold a selection
+/// with a target while a declaration selects the same field without one. These
+/// are two steps.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum StepId {
     Opaque(usize),
@@ -109,26 +106,20 @@ enum StepId {
     Loadable(usize),
 }
 
-/// The values that a `fn` captures: each one in the plan of the step, and the
-/// selection of the same value in the variables of the `fn`.
 type Captured<'db> = BTreeMap<FieldValue<'db>, &'db ReaderSelection<LocalOrGlobal, (), ()>>;
 
 struct StepTo<'db> {
     field: StepField<'db>,
-    /// `None` is the reader of the whole record.
     readers: BTreeSet<Option<Reader<'db>>>,
 }
 
 pub(crate) type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<LocalOrGlobal>]);
 
-/// The value that a selection of a field reads.
 pub(crate) type FieldValue<'db> = (FieldKey<'db>, ValueTarget<'db>);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum ValueTarget<'db> {
-    /// The field is declared without `to`.
     Opaque,
-    /// `None` is the reader of the whole record.
     To(Option<Reader<'db>>),
 }
 
@@ -198,7 +189,6 @@ pub fn global_value(name: VariableName) -> (VariableName, ArgumentValue<LocalOrG
     (name, ArgumentValue::Variable(LocalOrGlobal::Global(name)))
 }
 
-/// The selection set with each variable replaced by its received value.
 #[memo]
 pub fn composed_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -256,8 +246,6 @@ pub fn received_values<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// Replaces each variable by its value in `received`, as each `compose_*`
-/// function does. The result is `None` only if a variable has no value there.
 fn compose_selection_set<V: Copy + Ord, A, R>(
     received: &BTreeMap<V, ArgumentValue<LocalOrGlobal>>,
     selection_set: &ReaderSelectionSet<V, A, R>,
@@ -395,8 +383,6 @@ fn local(index: usize) -> LocalOrGlobal {
     LocalOrGlobal::Local(PlanVariable(index))
 }
 
-/// Numbers the local variables of the function: those that it captures, then its
-/// parameters.
 fn compose_loadable<V: Copy + Ord, A, R>(
     received: &BTreeMap<V, ArgumentValue<LocalOrGlobal>>,
     loadable: &ReaderLoadable<V, A, R>,
@@ -452,11 +438,8 @@ fn compose_loadable<V: Copy + Ord, A, R>(
     .wrap_some()
 }
 
-/// Inserts the field of `selection` into `step_order` after the fields that its
-/// declaration selection set selects, so that their steps run first. When
-/// `step_order` already has the field with these arguments, adds this selection
-/// to its entry. The recursion ends only in a project without errors, where no
-/// field selects itself on the same record. A captured value needs no step.
+/// The recursion has no end if a field selects itself on the same record, which
+/// is an error of the project.
 fn insert_selection<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
@@ -537,8 +520,6 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
 }
 
 impl<'db> StepOrder<'db> {
-    /// The value in the plan that is equal to `value`, unless a step in
-    /// `excluded` constructs it.
     fn value(&self, value: FieldValue<'_>, excluded: &HashSet<StepId>) -> Option<FieldValue<'db>> {
         let captured = self.captured.iter().find(|captured| **captured == value);
         if let Some(captured) = captured {
@@ -561,7 +542,6 @@ impl<'db> StepOrder<'db> {
         }
     }
 
-    /// The step of the field of `value`. It can have other readers only.
     fn id_of_value(&self, (key, target): FieldValue<'_>) -> Option<StepId> {
         match target {
             ValueTarget::Opaque => self
@@ -572,8 +552,6 @@ impl<'db> StepOrder<'db> {
         }
     }
 
-    /// `loadable`, and each step that reads a step in the result. The steps are
-    /// in an order in which each one follows those that it reads.
     fn readers_of(&self, loadable: StepId) -> HashSet<StepId> {
         let mut readers = HashSet::from([loadable]);
         self.order.iter().copied().for_each(|id| {
@@ -602,7 +580,6 @@ impl<'db> StepOrder<'db> {
             .is_some_and(|set| self.selects_any(set, steps))
     }
 
-    /// Whether `set` selects a step in `steps` on the record of `set`.
     fn selects_any(
         &self,
         set: &ReaderSelectionSet<LocalOrGlobal, (), ()>,
@@ -622,11 +599,6 @@ impl<'db> StepOrder<'db> {
     }
 }
 
-/// Decides which values each `fn` in `step_order` captures, one `fn` after the
-/// other. If it captures any, its step moves behind each step that does not
-/// read it, so that the captured values precede it. A step reads the `fn`
-/// directly, or through a field that it selects or a value that an earlier `fn`
-/// captured.
 fn capture_values(step_order: &mut StepOrder<'_>) {
     let loadables = step_order
         .loadables
@@ -646,8 +618,6 @@ fn capture_values(step_order: &mut StepOrder<'_>) {
     }
 }
 
-/// The values of `parent` that `loadable` captures: those of the fields that it
-/// selects. `readers` are the steps that read `loadable`.
 fn captured_values<'db>(
     parent: &StepOrder<'db>,
     readers: &HashSet<StepId>,
@@ -674,9 +644,6 @@ fn captured_values<'db>(
     captured
 }
 
-/// `selection` with each variable of a `fn` replaced by the variable of the
-/// enclosing plan that it captures. `None` if `selection` uses a parameter of
-/// the `fn`.
 fn renumbered(
     selection: &ReaderSelection<LocalOrGlobal, (), ()>,
     variables: &[CapturedVariable<LocalOrGlobal>],
@@ -838,16 +805,21 @@ pub fn reached_plans<TProfile: CompilationProfile>(
     plans.wrap_ok()
 }
 
-/// The plan of each of `literals` and of each nested `fn` that they reach,
-/// once. The plans can have no end if `loadable_has_errors`.
-pub fn plans_of_fns<TProfile: CompilationProfile>(
+/// Returns the plan of the entrypoint `entrypoint`, such as `fn() => HomePage`,
+/// and of each nested `fn` that it reaches. Each plan is in the list once.
+///
+/// If a plan cannot be built, this function returns an error, and the project
+/// already has an error with the same cause. If `loadable_has_errors` is true
+/// for the entrypoint, the plans can have no end, and this function then never
+/// returns.
+#[memo]
+pub fn plans_of_entrypoint<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    literals: impl Iterator<Item = LoadableText>,
-) -> DiagnosticResult<IndexSet<LoadablePlanKey>> {
-    let mut of_fns = literals
-        .map(|text| loadable_record_plan_key(db, client, text).clone())
-        .collect::<DiagnosticResult<IndexSet<_>>>()?;
+    entrypoint: LoadableText,
+) -> DiagnosticResult<Vec<LoadablePlanKey>> {
+    let root = loadable_record_plan_key(db, client, entrypoint).clone_err()?;
+    let mut of_fns = IndexSet::from([root.clone()]);
     let mut plans = of_fns.clone();
     let mut walked = 0;
     while let Some(plan) = plans.get_index(walked) {
@@ -863,10 +835,9 @@ pub fn plans_of_fns<TProfile: CompilationProfile>(
         }
         walked += 1;
     }
-    of_fns.wrap_ok()
+    of_fns.into_iter().collect::<Vec<_>>().wrap_ok()
 }
 
-/// The key of the record that the function of `field` receives as `self`.
 fn self_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -1012,8 +983,6 @@ impl<'db> ValuePositions<'db> {
         }
     }
 
-    /// Appends the step of each selection set inside `selection_set` that has
-    /// no position yet. `steps` already holds the steps of the fields.
     fn plan_selection_set(
         &mut self,
         selection_set: &'db ReaderSelectionSet<LocalOrGlobal, (), ()>,
@@ -1083,7 +1052,6 @@ mod tests {
 
     const PAGE: &str = "fn() => Page";
 
-    /// The database has `files` and a file with the literal [`PAGE`].
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         let mut db = test_profile::db_with(&[]);
         db.insert_disk_file(source_path("src/loadable.ts"), format!("iso(`{PAGE}`)"));
@@ -1950,7 +1918,6 @@ mod tests {
         );
     }
 
-    /// Each value that `step` captures, and its position in the plan of `step`.
     fn captured(step: &LoadableStep) -> Vec<(SelectableKey, ValueIndex)> {
         step.captured_values()
             .iter()

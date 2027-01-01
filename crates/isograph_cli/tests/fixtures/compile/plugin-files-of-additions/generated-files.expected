@@ -1,0 +1,11 @@
+__isograph/entities/Root/fields/clock/output_type.ts
+__isograph/iso.ts
+__isograph/loadables/3631f5260f80e0c6/loadable.ts
+__isograph/plugins/a/functions.ts
+__isograph/plugins/a/lists/all.ts
+__isograph/plugins/a/ofClock.ts
+__isograph/plugins/a/ofTheProject.ts
+__isograph/plugins/a/shared.ts
+__isograph/sources/built_ins.iso
+__isograph/tsconfig.json
+__isograph/types.ts

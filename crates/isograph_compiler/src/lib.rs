@@ -66,7 +66,7 @@ pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
     PlanIndex, PlanReader, PlanSelectionSet, PlanStep, ReachedPlan, StepIndex, ValueIndex,
     VariantStep, composed_selection_set, global_value, loadable_record_plan_key,
-    nested_record_plan, plans_of_fns, reached_plans, received_values,
+    nested_record_plan, plans_of_entrypoint, reached_plans, received_values,
 };
 pub use expected_type::{entities_for_value, expected_type, variables_for_value};
 pub use field_declaration::{
@@ -93,9 +93,9 @@ pub use iso_types::{
 pub use iso_value_check::ConstructorShape;
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use plugin::{
-    AddedStep, Addition, AnyPlugin, Entity, EntityBody, ExportOfPlugin, Field, FieldParameter,
-    Member, Plugin, PluginExport, PluginFile, PluginName, PluginStep, Plugins, Struct, Variant,
-    WithFiles, addition_files, additions, globals_of_steps, plugin_file,
+    AddedStep, Addition, Additions, AnyPlugin, Entity, EntityBody, ExportOfPlugin, Field,
+    FieldParameter, Member, Plugin, PluginExport, PluginFile, PluginName, PluginStep, Plugins,
+    Struct, Variant, WithFiles, addition_files, additions, globals_of_steps, plugin_file,
 };
 pub use project_config::{
     ConfigFile, ConfigResult, ConfigText, artifact_folder, config_errors, config_globs,

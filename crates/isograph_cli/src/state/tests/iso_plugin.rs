@@ -3,18 +3,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common_lang_types::{
-    DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, Location,
+    DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, LoadableText, Location,
     RelativePathToSourceFile, SelectableName, TextSource, TypeParameterName,
 };
+use indexmap::IndexMap;
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DisposableDirectiveSet, EmptyDirectiveSet, Entity, EntityBody,
-    Field, FieldOwner, FieldParameter, FileSpan, HostLanguage, IsoLiteralExtraction, IsoType,
-    IsographDb, LiteralSpan, Member, ParameterSource, Plugin, PluginExport, PluginFile,
-    SelectableDeclarationDirectiveSet, SourcePosition, Struct, Variant, WithFiles, file_contents,
-    plugin_file, written_description, written_source,
+    Addition, Additions, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
+    EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, FileSpan,
+    HostLanguage, IsoLiteralExtraction, IsoType, IsographDb, LiteralSpan, LoadablePlanKey,
+    LocalOrGlobal, Member, ParameterSource, PlanIndex, PlanVariable, Plugin, PluginExport,
+    PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SourcePosition, StepIndex, Struct,
+    Variant, WithFiles, file_contents, loadable_record_plan_key, plans_of_entrypoint, plugin_file,
+    reached_plans, string_type, written_description, written_source,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use isograph_parser::{
@@ -23,6 +26,7 @@ use isograph_parser::{
     items_that_parsed, parse_iso_literal,
 };
 use prelude::Postfix;
+use serde::Deserialize;
 use span::{Span, WithSpan};
 use typescript_artifacts::{TypeScriptArtifact, TypeScriptLiteralContext};
 
@@ -30,11 +34,14 @@ use typescript_artifacts::{TypeScriptArtifact, TypeScriptLiteralContext};
 ///
 /// - `// error Root.pet: No.` makes the function for this name return an error
 ///   at the text `No.`. The name is a type, a field, `entity_names`,
-///   `field_names Root` or `errors`.
+///   `field_names Root`, `errors`, `additions` for the files of the project, or
+///   an entrypoint for its plan.
 /// - `// error without location Root.pet: No.` is an error without a location.
 /// - `// unlisted Pet` leaves the name out of the list of names, and `// listed
 ///   Pet` adds a name to it.
-/// - `// file helper for Root.pet` is a file that this field or type needs.
+/// - `// step { "function": "log" }` is a `Step`.
+/// - `// file helper` is a file of the project, and `// file helper for
+///   Root.pet` one that this field, this type or this entrypoint needs.
 #[derive(Debug)]
 pub(super) struct IsoPlugin<const IS_B: bool>;
 
@@ -48,6 +55,45 @@ pub(super) fn calls(run: impl FnOnce()) -> BTreeSet<Call> {
     CALLS.take();
     run();
     CALLS.take()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Step {
+    function: String,
+    #[serde(default)]
+    entrypoint: Option<String>,
+    #[serde(default)]
+    plan: usize,
+    #[serde(default)]
+    index: Option<usize>,
+    #[serde(default)]
+    disposable: bool,
+    #[serde(default)]
+    arguments: BTreeMap<String, StepArgument>,
+    #[serde(default)]
+    globals: Vec<String>,
+}
+
+#[derive(Deserialize)]
+enum StepArgument {
+    Text(String),
+    Variable(usize),
+    Global(String),
+}
+
+impl From<&StepArgument> for ArgumentValue<LocalOrGlobal> {
+    fn from(argument: &StepArgument) -> Self {
+        match argument {
+            StepArgument::Text(text) => Self::String(text.as_str().intern().to()),
+            StepArgument::Variable(position) => {
+                Self::Variable(LocalOrGlobal::Local(PlanVariable(position.dereference())))
+            }
+            StepArgument::Global(name) => {
+                Self::Variable(LocalOrGlobal::Global(name.as_str().intern().to()))
+            }
+        }
+    }
 }
 
 struct Declaration {
@@ -164,7 +210,7 @@ impl Declarations {
             .chain(listed)
             .filter_map(|name| name.strip_prefix(prefix))
             .filter(|name| !name.contains([' ', '.', '(', '_']))
-            .filter(|name| name.dereference() != "errors");
+            .filter(|name| !matches!(name.dereference(), "errors" | "additions"));
         let unlisted = self
             .comments("// unlisted ")
             .map(|(name, _)| name)
@@ -528,6 +574,89 @@ impl<const IS_B: bool> Plugin<TypeScriptHostLanguage> for IsoPlugin<IS_B> {
             .map(|(message, span)| Diagnostic::new(message, FileSpan(span)))
             .collect()
     }
+
+    fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &Self::Config,
+        entrypoints: &[LoadableText],
+    ) -> Additions<TypeScriptHostLanguage> {
+        let texts = entrypoints.iter().map(|text| text.lookup());
+        let texts = texts.collect::<Vec<_>>().join(", ");
+        Self::record_call(client, format!("additions {texts}").trim_end());
+        let declarations = declarations(db, client, config);
+        let mut plans = IndexMap::new();
+        for entrypoint in entrypoints {
+            let own = loadable_record_plan_key(db, client, entrypoint.dereference());
+            let own = own.as_ref().ok();
+            for plan in plans_of_entrypoint(db, client, entrypoint.dereference())
+                .iter()
+                .flatten()
+            {
+                let entrypoint = (own == plan.wrap_some())
+                    .to_option()
+                    .map(|()| entrypoint.lookup());
+                let steps = steps(db, client, declarations.reference(), plan, entrypoint);
+                plans.insert(plan.clone(), steps);
+            }
+        }
+        let files = declarations.comments("// file ").map(|(name, _)| name);
+        let files = files
+            .filter(|name| !name.contains(" for "))
+            .map(|name| PluginFile::named(name, TypeScriptArtifact("".to())));
+        Additions {
+            plans,
+            files: declarations
+                .check_for_error("additions")
+                .map(|()| files.collect()),
+        }
+    }
+}
+
+fn steps<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declarations: &Declarations,
+    plan: &LoadablePlanKey,
+    entrypoint: Option<&str>,
+) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+    if let Some(entrypoint) = entrypoint {
+        declarations.check_for_error(entrypoint)?;
+    }
+    let steps = declarations
+        .comments("// step ")
+        .map(|(text, _)| serde_json::from_str::<Step>(text).expect("the test writes a `Step`"));
+    let steps = steps
+        .filter(|step| step.entrypoint.is_none() || step.entrypoint.as_deref() == entrypoint)
+        .map(|step| Addition {
+            plan: PlanIndex(step.plan),
+            index: StepIndex(step.index.unwrap_or_else(|| {
+                let plans = reached_plans(db, client, plan.clone());
+                let plans = plans
+                    .as_ref()
+                    .expect("`plans_of_entrypoint` returned the plan");
+                plans.get(step.plan).map_or(0, |plan| plan.nested.len())
+            })),
+            step: PluginStep {
+                function: functions().export(step.function.as_str()),
+                directive_set: directive_set(step.disposable.to_option()),
+                arguments: step
+                    .arguments
+                    .iter()
+                    .map(|(name, argument)| (name.as_str().intern().to(), argument.to()))
+                    .collect(),
+                globals: step
+                    .globals
+                    .iter()
+                    .map(|name| (name.as_str().intern().to(), string_type()))
+                    .collect(),
+            },
+        });
+    WithFiles {
+        value: steps.collect(),
+        files: declarations.files(entrypoint.unwrap_or_default()),
+    }
+    .wrap_ok()
 }
 
 fn text_of<TProfile: CompilationProfile>(

@@ -15,7 +15,7 @@ A case of `compile`, `format` or `plugin` is a project, with the paths that its 
 
 The test compiles the project with the state, the reader of the disk and the writer of the daemon. The compiler has the plugins `graphql`, `a` and `b`. A plugin does nothing if the config of the project does not contain it. The cases of `graphql` start with `graphql-`, and those of `a` and `b` with `plugin-`.
 
-The config of `a` and of `b` is a list of files. The first file declares the types and fields of the plugin as `iso` literals, and comments in it add errors and files. The documentation of `IsoPlugin` in `src/state/tests/iso_plugin.rs` lists these comments.
+The config of `a` and of `b` is a list of files. The first file declares the types and fields of the plugin as `iso` literals, and comments in it add errors, steps and files. The documentation of `IsoPlugin` in `src/state/tests/iso_plugin.rs` lists these comments.
 
 In each case, a comment in the source file says what the case does when it works. The expected files show what it does today.
 

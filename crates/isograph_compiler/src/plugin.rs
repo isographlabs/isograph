@@ -8,7 +8,7 @@ use common_lang_types::{
     LiteralSpan, LoadableText, Location, PluginFileName, RelativePathToSourceFile, SelectableName,
     ValueKeyName, VariableName, VariantName, relative_path_from_absolute_and_working_directory,
 };
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
 use iso_value_check::{ArgumentValue, ConstructorShape};
@@ -31,7 +31,7 @@ use crate::selectable_definition::{
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LoadablePlanKey,
     LocalOrGlobal, ParameterSource, PlanIndex, SelectableDeclarationDirectiveSet, StepIndex,
-    entity_names, loadable_has_errors, plans_of_fns,
+    entity_names, loadable_has_errors, plans_of_entrypoint,
 };
 
 /// A plugin gives a project types and fields that no `iso` literal declares.
@@ -263,46 +263,64 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         Vec::new()
     }
 
-    /// Adds steps to what a `fn` runs, and returns the generated files that the
-    /// steps need. The plugin `graphql` adds a step that sends the request of a
+    /// Adds steps to what a `fn` runs, and files that belong to the whole
+    /// project. The plugin `graphql` adds a step that sends the request of a
     /// page before the fields of the page are constructed.
     ///
+    /// `entrypoints` has the text of each entrypoint in the source files, such
+    /// as `fn() => HomePage`. It is empty if the project has none. The compiler
+    /// leaves out an entrypoint that reaches an error in a literal, so an error
+    /// of the plugin appears when the other one is fixed.
+    ///
     /// A `fn` runs a plan, which is a list of steps, and most steps construct
-    /// one field. If a field leads to records, such as `Root.pet to Pet`, these
-    /// records have a plan of their own. `reached_plans` returns the plan
-    /// `root` and all plans below it, and `ReachedPlan::steps` returns the
-    /// steps of one of them. Neither returns a step that a plugin added.
+    /// one field. `plans_of_entrypoint` returns the plan of an entrypoint and
+    /// of each nested `fn` that it reaches, such as
+    /// `loadMore: fn() => { age }`. If it returns an error, the compiler
+    /// already reports the cause, so skip the entrypoint.
+    ///
+    /// If a field leads to records, such as `Root.pet to Pet`, these records
+    /// have a plan of their own. `reached_plans` returns the plan of a `fn` and
+    /// all plans below it, and `ReachedPlan::steps` returns the steps of one of
+    /// them. Neither returns a step that a plugin added.
     ///
     /// The compiler calls this function to check the project, also in an open
     /// editor, to write the generated files, and to show an entrypoint on
-    /// hover. It calls the function once for each different plan of a `fn`.
-    /// `root` is the plan of an entrypoint, such as `fn() => HomePage`, or of a
-    /// nested `fn` in a selection set, such as `loadMore: fn() => { age }`. Two
-    /// of them with equal plans share one call. The plan of a nested `fn` is
-    /// not below the plan of the `fn` around it.
-    ///
-    /// The files are written even if the list of steps is empty.
-    ///
-    /// Return an error if the plugin does not support what a `fn` selects. The
-    /// location can be in a literal of the app. The compiler does not check an
-    /// entrypoint that reaches an error in a literal, so the error of the
-    /// plugin appears when the other one is fixed.
+    /// hover. It calls the function once for the whole project, and again when
+    /// the entrypoints or something that the function read has changed. For the
+    /// hover in a file that is not a source file, `entrypoints` has only the
+    /// entrypoint under the cursor. If the additions to one plan take long to
+    /// compute, do it in a function with `#[memo]` that receives the plan.
     fn additions<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
-        root: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, THostLanguage>> {
-        WithFiles {
-            value: Vec::new(),
-            files: Vec::new(),
+        entrypoints: &[LoadableText],
+    ) -> Additions<THostLanguage> {
+        Additions {
+            plans: IndexMap::new(),
+            files: Vec::new().wrap_ok(),
         }
-        .wrap_ok()
     }
 }
 
-/// Puts a new step at one place in a plan. `Plugin::additions` returns a list
-/// of them.
+/// What `Plugin::additions` returns.
+#[derive(PartialEq)]
+pub struct Additions<THostLanguage: HostLanguage> {
+    /// The steps that the plugin adds to the plan of each `fn` and to the plans
+    /// below it, and the generated files that these steps need. The files are
+    /// written even if the list of steps is empty. A plan that gets no step and
+    /// no file can be missing. Several `fn`s can have the same plan.
+    ///
+    /// Return an error for a plan if the plugin does not support what the `fn`
+    /// selects. The location can be in a literal of the app. The compiler
+    /// reports the errors of all plans.
+    pub plans: IndexMap<LoadablePlanKey, DiagnosticResult<WithFiles<Vec<Addition>, THostLanguage>>>,
+    /// The files that belong to the project and not to one `fn`, such as a list
+    /// of all requests. They are written even if the project has no entrypoint.
+    pub files: DiagnosticResult<Vec<PluginFile<THostLanguage>>>,
+}
+
+/// Puts a new step at one place in a plan.
 ///
 /// A new step does not change what the rest of the app receives. The other
 /// steps get the same values as without it, and the `fn` returns the same
@@ -310,13 +328,13 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
 ///
 /// If several steps have the same `plan` and `index`, those of the first plugin
 /// in the list of `isograph_cli::run` run first. The steps of one plugin run in
-/// the order in which `Plugin::additions` returns them.
+/// the order of its list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Addition {
     /// The plan that gets the step, as a position in the list that
-    /// `reached_plans` returns for `root`. `PlanIndex(0)` is the plan of the
-    /// `fn` itself. The compiler ignores a step for a plan that is not in the
-    /// list.
+    /// `reached_plans` returns for the plan of the `fn`. `PlanIndex(0)` is the
+    /// plan of the `fn` itself. The compiler ignores a step for a plan that is
+    /// not in the list.
     pub plan: PlanIndex,
     /// The new step runs before the step at this position, so `StepIndex(0)` is
     /// the start of the plan. If there is no step at this position, the new
@@ -433,7 +451,7 @@ pub struct Variant {
 
 /// Something that a plugin defines, together with the generated files that it
 /// needs.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct WithFiles<T, THostLanguage: HostLanguage> {
     /// The type, the field or the list of steps.
     pub value: T,
@@ -669,8 +687,8 @@ pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        root: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TProfile::HostLanguage>>;
+        entrypoints: &[LoadableText],
+    ) -> Additions<TProfile::HostLanguage>;
 }
 
 impl<TPlugin: Plugin<TProfile::HostLanguage> + 'static, TProfile: CompilationProfile>
@@ -767,9 +785,9 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        root: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TProfile::HostLanguage>> {
-        TPlugin::additions(db, client, self.0.reference(), root)
+        entrypoints: &[LoadableText],
+    ) -> Additions<TProfile::HostLanguage> {
+        TPlugin::additions(db, client, self.0.reference(), entrypoints)
     }
 }
 
@@ -1125,24 +1143,14 @@ fn addition_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> Vec<(PluginName, Diagnostic)> {
-    let is_a_plugin_on =
-        plugin_names(db).any(|plugin| matches!(plugin_config(db, plugin), Ok(Some(_))));
-    let texts = is_a_plugin_on
-        .to_option()
-        .map(|()| loadable_literals(db, client));
-    texts
-        .into_iter()
-        .flatten()
-        .copied()
-        .filter(move |text| !loadable_has_errors(db, client, text.dereference()).dereference())
-        .filter_map(move |text| plans_of_fns(db, client, std::iter::once(text)).ok())
-        .flatten()
-        .flat_map(move |plan| {
-            plugin_names(db).filter_map(move |plugin| {
-                let additions = plugin_additions(db, client, plugin, plan.clone());
-                let error = additions.as_ref().err()?;
-                (plugin, error.clone()).wrap_some()
-            })
+    plugin_names(db)
+        .flat_map(|plugin| {
+            let Additions { plans, files } = additions_of_plugin(db, client, plugin, None);
+            let of_plans = plans
+                .values()
+                .filter_map(|additions| additions.as_ref().err());
+            let errors = of_plans.chain(files.as_ref().err());
+            errors.map(move |error| (plugin, error.clone()))
         })
         .collect()
 }
@@ -1269,21 +1277,30 @@ pub struct AddedStep {
     pub addition: Addition,
 }
 
+/// A top-level `fn` that reaches an error in a literal is left out, because its
+/// plans can have no end.
 #[memo]
-fn plugin_additions_with_files<TProfile: CompilationProfile>(
+fn additions_of_plugin<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     plugin: PluginName,
-    root: LoadablePlanKey,
-) -> DiagnosticResult<WithFiles<Vec<Addition>, TProfile::HostLanguage>> {
+    outside: Option<LoadableText>,
+) -> Additions<TProfile::HostLanguage> {
     let Ok(Some(config)) = plugin_config(db, plugin) else {
-        return WithFiles {
-            value: Vec::new(),
-            files: Vec::new(),
-        }
-        .wrap_ok();
+        return Additions {
+            plans: IndexMap::new(),
+            files: Vec::new().wrap_ok(),
+        };
     };
-    config.plugin.additions(db, client, root.reference())
+    let entrypoints = match outside {
+        Some(text) => text.wrap_vec(),
+        None => loadable_literals(db, client)
+            .iter()
+            .copied()
+            .filter(|text| !loadable_has_errors(db, client, text.dereference()).dereference())
+            .collect(),
+    };
+    config.plugin.additions(db, client, entrypoints.as_slice())
 }
 
 #[memo]
@@ -1292,9 +1309,15 @@ fn plugin_additions<TProfile: CompilationProfile>(
     client: ClientId,
     plugin: PluginName,
     root: LoadablePlanKey,
+    outside: Option<LoadableText>,
 ) -> DiagnosticResult<Vec<AddedStep>> {
-    let additions = plugin_additions_with_files(db, client, plugin, root).clone_err()?;
-    let additions = additions.value.iter().cloned();
+    let plans = additions_of_plugin(db, client, plugin, outside)
+        .plans
+        .reference();
+    let Some(additions) = plans.get(root.reference()) else {
+        return Vec::new().wrap_ok();
+    };
+    let additions = additions.clone_err()?.value.iter().cloned();
     additions
         .map(|addition| AddedStep { plugin, addition })
         .collect::<Vec<_>>()
@@ -1307,7 +1330,7 @@ pub fn additions<'db, TProfile: CompilationProfile>(
     root: &LoadablePlanKey,
 ) -> DiagnosticResult<impl Iterator<Item = &'db AddedStep>> {
     plugin_names(db)
-        .map(|plugin| plugin_additions(db, client, plugin, root.clone()).clone_err())
+        .map(|plugin| plugin_additions(db, client, plugin, root.clone(), None).clone_err())
         .collect::<DiagnosticResult<Vec<_>>>()
         .map(|additions| additions.into_iter().flatten())
 }
@@ -1319,13 +1342,17 @@ pub fn globals_of_steps<TProfile: CompilationProfile>(
     client: ClientId,
     text: LoadableText,
 ) -> DiagnosticResult<BTreeSet<(VariableName, IsoType, PluginName)>> {
+    let is_in_source_file = loadable_literals(db, client).contains(text.reference());
+    let outside = (!is_in_source_file).to_option().map(|()| text);
     let mut globals = BTreeSet::new();
-    for plan in plans_of_fns(db, client, std::iter::once(text))? {
-        for added in additions(db, client, plan.reference())? {
-            let of_step = added.addition.step.globals.iter();
-            globals.extend(
-                of_step.map(|(name, type_)| (name.dereference(), type_.clone(), added.plugin)),
-            );
+    for plan in plans_of_entrypoint(db, client, text).clone_err()? {
+        for plugin in plugin_names(db) {
+            let added = plugin_additions(db, client, plugin, plan.clone(), outside).clone_err()?;
+            let of_steps = added
+                .iter()
+                .flat_map(|added| added.addition.step.globals.reference());
+            globals
+                .extend(of_steps.map(|(name, type_)| (name.dereference(), type_.clone(), plugin)));
         }
     }
     globals.wrap_ok()
@@ -1335,12 +1362,15 @@ pub fn addition_files<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> DiagnosticResult<impl Iterator<Item = (PluginName, &PluginFile<TProfile::HostLanguage>)>> {
-    let plans = plans_of_fns(db, client, loadable_literals(db, client).iter().copied())?;
     let files = plugin_names(db).flat_map(|plugin| {
-        plans.iter().map(move |plan| {
-            let additions = plugin_additions_with_files(db, client, plugin, plan.clone());
-            (plugin, additions.clone_err()?.files.as_slice()).wrap_ok()
-        })
+        let Additions { plans, files } = additions_of_plugin(db, client, plugin, None);
+        let of_plans = plans.values().map(|additions| {
+            let additions = additions.clone_err()?;
+            additions.files.as_slice().wrap_ok()
+        });
+        let of_project = files.clone_err().map(Vec::as_slice);
+        let files = of_plans.chain(std::iter::once(of_project));
+        files.map(move |files| (plugin, files?).wrap_ok())
     });
     let files = files.collect::<DiagnosticResult<Vec<_>>>()?;
     files

@@ -54,17 +54,18 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, Location, RelativePathToSourceFile,
-    SelectableName, TextSource,
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText, Location,
+    RelativePathToSourceFile, SelectableName, TextSource,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    Addition, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, EmptyDirectiveSet, Entity,
-    EntityBody, Field, FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex,
+    Addition, Additions, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, EmptyDirectiveSet,
+    Entity, EntityBody, Field, FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex,
     PlanStep, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey,
-    StepIndex, Struct, WithFiles, file_contents, plugin_file, reached_plans, root_type,
+    StepIndex, Struct, WithFiles, file_contents, plans_of_entrypoint, plugin_file, reached_plans,
+    root_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -169,28 +170,18 @@ impl Plugin<TypeScriptHostLanguage> for FlagsPlugin {
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &FlagsConfig,
-        root: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
-        let flags = SelectableKey::bare("Root".intern().to(), "flags".intern().to());
-        let file = PluginFile::hashed("log_read", TypeScriptArtifact(LOG_READ.into()));
-        let mut additions = Vec::new();
-        let plans = reached_plans(db, client, root.clone()).clone_err()?;
-        for (plan, reached) in plans.iter().enumerate() {
-            for (index, (step, _)) in reached.steps(db, client)?.enumerate() {
-                if matches!(step, PlanStep::Field(step) if step.field == flags) {
-                    additions.push(Addition {
-                        plan: PlanIndex(plan),
-                        index: StepIndex(index + 1),
-                        step: log_read_step(config, file.reference()),
-                    });
-                }
-            }
+        entrypoints: &[LoadableText],
+    ) -> Additions<TypeScriptHostLanguage> {
+        let plans = entrypoints
+            .iter()
+            .flat_map(|entrypoint| plans_of_entrypoint(db, client, *entrypoint))
+            .flatten()
+            .map(|plan| (plan.clone(), log_reads(db, client, config, plan)))
+            .collect();
+        Additions {
+            plans,
+            files: Vec::new().wrap_ok(),
         }
-        WithFiles {
-            value: additions,
-            files: file.wrap_vec(),
-        }
-        .wrap_ok()
     }
 }
 
@@ -271,6 +262,35 @@ import { values } from './values';
 
 export const flags = () => applyDirectly(values);
 ";
+
+/// Adds a step after each step that constructs `Root.flags`.
+fn log_reads<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &FlagsConfig,
+    root: &LoadablePlanKey,
+) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+    let flags = SelectableKey::bare("Root".intern().to(), "flags".intern().to());
+    let file = PluginFile::hashed("log_read", TypeScriptArtifact(LOG_READ.into()));
+    let mut additions = Vec::new();
+    let plans = reached_plans(db, client, root.clone()).clone_err()?;
+    for (plan, reached) in plans.iter().enumerate() {
+        for (index, (step, _)) in reached.steps(db, client)?.enumerate() {
+            if matches!(step, PlanStep::Field(step) if step.field == flags) {
+                additions.push(Addition {
+                    plan: PlanIndex(plan),
+                    index: StepIndex(index + 1),
+                    step: log_read_step(config, file.reference()),
+                });
+            }
+        }
+    }
+    WithFiles {
+        value: additions,
+        files: file.wrap_vec(),
+    }
+    .wrap_ok()
+}
 
 fn log_read_step(config: &FlagsConfig, file: &PluginFile<TypeScriptHostLanguage>) -> PluginStep {
     let environment = ArgumentValue::String(config.environment.as_str().intern().to());
@@ -575,17 +595,17 @@ The compiler starts with the config. For each key in the section `plugins`, it r
 After that, it calls a function whenever it needs an answer:
 
 - To find out what a name in a literal is, it calls `entity` or `field` with this name. It asks every plugin that is on, even about names that the project or the compiler defines, such as `String`.
-- To check the project, it calls `entity_names`, and `field_names` for each type of the project and for `FieldOwner::EveryType`. Then it calls `entity` and `field` for each name in these lists, `errors` for each file of the plugin, and `additions` for each plan of a `fn`. It leaves out an entrypoint that reaches an error in a literal. All of this also happens in an open editor, shortly after an edit.
+- To check the project, it calls `entity_names`, and `field_names` for each type of the project and for `FieldOwner::EveryType`. Then it calls `entity` and `field` for each name in these lists, `errors` for each file of the plugin, and `additions` once for the whole project. All of this also happens in an open editor, shortly after an edit.
 - To complete a name in the editor, it uses the same lists.
-- To write the generated files, it uses the same results of `additions`. It only does this in a project without errors.
-- To show an entrypoint on hover, it calls `additions` for the plans of this entrypoint.
+- To write the generated files, it uses the same result of `additions`. It only does this in a project without errors.
+- To show an entrypoint on hover, it uses the result of `additions` too. If the file is not a source file of the project, it calls `additions` with only this entrypoint.
 - For "Go to Definition", it calls `entity_location` or `field_location`.
 
 You can't rely on an order between these calls. The functions have no `self`, so a plugin has nowhere to keep state between them.
 
 ### When a function runs again
 
-The compiler is built on [Pico](../design-docs/pico.md), which stores the results of functions. It stores what `additions` returns. It doesn't store what the other functions return, and it can call them again after any edit. For example, it asks about a name again after somebody adds or removes a literal. Put expensive work in [a memo](#memos).
+The compiler is built on [Pico](../design-docs/pico.md), which stores the results of functions. It stores what `additions` returns. It calls this function again only after an edit that adds, removes or changes an entrypoint, that causes or fixes an error in an entrypoint, or that changes something that the function read. The function can then receive the same list as before, for example because the new entrypoint has an error and is left out. It doesn't store what the other functions return, and it can call them again after any edit. For example, it asks about a name again after somebody adds or removes a literal. Put expensive work in [a memo](#memos).
 
 The compiler does store what it computes from an answer, such as the definition of a field. If the new definition equals the old one, nothing that depends on it runs again. The generated files are compared separately from the rest of the result. So when `field` returns the same field with a new text for one of its files, the compiler writes this file and doesn't check the selections of the field again. `Field` and `Entity` contain neither the text of a file nor a location, because these change often and would cause exactly these checks.
 
@@ -617,6 +637,7 @@ After an edit, the compiler runs only the functions whose input changed. Whether
 
 - `entity` and `field` answer for one name. They shouldn't compute all types or fields and pick one of them. The compiler can ask `field` about one name on every type, so it should first find out whether the field is its own.
 - A memo should return as little as its callers need. For a large file, write one memo for each definition in the file. If a single memo returns all definitions, an edit of one of them changes the result for everybody. With one memo per definition, the results for the others stay the same, and nothing that depends on them runs again.
+- `additions` answers for the whole project, so an edit of one page calls it again for all pages. If the work for one plan takes long, do it in a memo that receives the key of the plan. The memo then runs again only for the page that changed. `requests_of_plan` in the plugin `graphql` does this.
 
 [Working with Pico](../design-docs/pico.md) has more examples, and `crates/graphql_plugin/src/lib.rs` does this for a schema.
 
@@ -863,41 +884,43 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         Vec::new()
     }
 
-    /// Adds steps to what a `fn` runs, and returns the generated files that the
-    /// steps need. The plugin `graphql` adds a step that sends the request of a
+    /// Adds steps to what a `fn` runs, and files that belong to the whole
+    /// project. The plugin `graphql` adds a step that sends the request of a
     /// page before the fields of the page are constructed.
     ///
+    /// `entrypoints` has the text of each entrypoint in the source files, such
+    /// as `fn() => HomePage`. It is empty if the project has none. The compiler
+    /// leaves out an entrypoint that reaches an error in a literal, so an error
+    /// of the plugin appears when the other one is fixed.
+    ///
     /// A `fn` runs a plan, which is a list of steps, and most steps construct
-    /// one field. If a field leads to records, such as `Root.pet to Pet`, these
-    /// records have a plan of their own. `reached_plans` returns the plan
-    /// `root` and all plans below it, and `ReachedPlan::steps` returns the
-    /// steps of one of them. Neither returns a step that a plugin added.
+    /// one field. `plans_of_entrypoint` returns the plan of an entrypoint and
+    /// of each nested `fn` that it reaches, such as
+    /// `loadMore: fn() => { age }`. If it returns an error, the compiler
+    /// already reports the cause, so skip the entrypoint.
+    ///
+    /// If a field leads to records, such as `Root.pet to Pet`, these records
+    /// have a plan of their own. `reached_plans` returns the plan of a `fn` and
+    /// all plans below it, and `ReachedPlan::steps` returns the steps of one of
+    /// them. Neither returns a step that a plugin added.
     ///
     /// The compiler calls this function to check the project, also in an open
     /// editor, to write the generated files, and to show an entrypoint on
-    /// hover. It calls the function once for each different plan of a `fn`.
-    /// `root` is the plan of an entrypoint, such as `fn() => HomePage`, or of a
-    /// nested `fn` in a selection set, such as `loadMore: fn() => { age }`. Two
-    /// of them with equal plans share one call. The plan of a nested `fn` is
-    /// not below the plan of the `fn` around it.
-    ///
-    /// The files are written even if the list of steps is empty.
-    ///
-    /// Return an error if the plugin does not support what a `fn` selects. The
-    /// location can be in a literal of the app. The compiler does not check an
-    /// entrypoint that reaches an error in a literal, so the error of the
-    /// plugin appears when the other one is fixed.
+    /// hover. It calls the function once for the whole project, and again when
+    /// the entrypoints or something that the function read has changed. For the
+    /// hover in a file that is not a source file, `entrypoints` has only the
+    /// entrypoint under the cursor. If the additions to one plan take long to
+    /// compute, do it in a function with `#[memo]` that receives the plan.
     fn additions<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
-        root: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, THostLanguage>> {
-        WithFiles {
-            value: Vec::new(),
-            files: Vec::new(),
+        entrypoints: &[LoadableText],
+    ) -> Additions<THostLanguage> {
+        Additions {
+            plans: IndexMap::new(),
+            files: Vec::new().wrap_ok(),
         }
-        .wrap_ok()
     }
 }
 ```
@@ -1079,9 +1102,39 @@ If the function returns an error for a file without a text, the command fails wi
 
 ### `additions`
 
-[Plans](#plans) describes how a plugin reads the plans and where a step can go.
+```rust
+/// What `Plugin::additions` returns.
+#[derive(PartialEq)]
+pub struct Additions<THostLanguage: HostLanguage> {
+    /// The steps that the plugin adds to the plan of each `fn` and to the plans
+    /// below it, and the generated files that these steps need. The files are
+    /// written even if the list of steps is empty. A plan that gets no step and
+    /// no file can be missing. Several `fn`s can have the same plan.
+    ///
+    /// Return an error for a plan if the plugin does not support what the `fn`
+    /// selects. The location can be in a literal of the app. The compiler
+    /// reports the errors of all plans.
+    pub plans: IndexMap<LoadablePlanKey, DiagnosticResult<WithFiles<Vec<Addition>, THostLanguage>>>,
+    /// The files that belong to the project and not to one `fn`, such as a list
+    /// of all requests. They are written even if the project has no entrypoint.
+    pub files: DiagnosticResult<Vec<PluginFile<THostLanguage>>>,
+}
+```
 
-If the function returns an error, the compiler reports it at its location, or at the value of the plugin in the config if it has none. It appears once, even if the function returns it for several plans. The compiler doesn't check an entrypoint that reaches an error in a literal, so the error of the plugin appears after the author has fixed the other one.
+`IndexMap` is from the crate `indexmap`. A plugin that makes the map with `collect`, as the example does, doesn't need this crate.
+
+`additions` in the example visits the plans of all entrypoints and leaves the work for one plan to the function `log_reads`. [Plans](#plans) describes how a plugin reads the plans and where a step can go.
+
+`files` is for a file that needs all entrypoints, such as a list of every GraphQL query of the app, from which a server learns which queries it accepts (trusted documents). The plugin of the tests writes the text of each entrypoint:
+
+```rust
+let texts = entrypoints.iter().map(|entrypoint| entrypoint.lookup());
+let texts = texts.collect::<serde_json::Value>();
+let text = format!("export const entrypoints = {texts:#};\n");
+let file = PluginFile::named("entrypoints", TypeScriptArtifact(text.into()));
+```
+
+The compiler reports an error of a plan or of `files` at its location, or at the value of the plugin in the config if it has none. It appears once, even if several plans have it. The compiler doesn't pass an entrypoint that reaches an error in a literal, so the error of the plugin appears after the author has fixed the other one.
 
 `additions` can look up where the app defines a field, so its error can be at a literal. This one is at the definition of `Root.banner`:
 
@@ -1500,7 +1553,7 @@ The owner is the type that a field is on, or `EveryType` for a field that every 
 ```rust
 /// Something that a plugin defines, together with the generated files that it
 /// needs.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct WithFiles<T, THostLanguage: HostLanguage> {
     /// The type, the field or the list of steps.
     pub value: T,
@@ -1660,7 +1713,7 @@ To put a value into the code, convert it to JSON, which is also valid TypeScript
 
 - The files of a type in `entity_names` are always written.
 - The files of a field are written if a literal selects the field.
-- The files of `additions` are written for each plan of a `fn`.
+- The files of `additions` are always written, both those of a plan and those of the project.
 
 While the project has an error, the compiler writes nothing. After a successful compilation, it deletes every file in `__isograph` that is not a part of the result. A file with an old hash disappears this way.
 
@@ -1741,29 +1794,24 @@ impl LoadablePlanKey {
 }
 ```
 
-`additions` receives the key of the plan of a `fn` as `root`. The key doesn't say which `fn` it belongs to, because several of them can share a plan.
+`plans_of_entrypoint` returns the keys of the plans of an entrypoint: its own, and the one of each nested `fn` that it reaches. A key doesn't say which `fn` it belongs to, because several of them can share a plan.
 
 `captured_values` is only for a nested `fn`. It has the values that [the enclosing selection set has already](../loadable-fields.md#fields-that-the-page-already-has), so the plan has no steps for them.
 
-To find the entrypoints that have the plan `root`, compare the keys:
+This visits every plan of the project:
 
 ```rust
-let texts = loadable_literals(db, client)
+let plans = entrypoints
     .iter()
-    .copied()
-    .filter(|text| loadable_record_plan_key(db, client, *text).as_ref() == Ok(root))
-    .collect::<Vec<LoadableText>>();
+    .flat_map(|entrypoint| plans_of_entrypoint(db, client, *entrypoint))
+    .flatten();
 ```
 
-`loadable_literals` returns the text of each entrypoint, such as `fn() => banner`, and `loadable_record_plan_key` returns the key of its plan. The result is empty if only nested `fn`s have the plan. A function that does this runs again when an entrypoint is added, removed or gets another plan.
+A plan that several entrypoints reach occurs several times. `Additions::plans` is a map, so it has the plan once.
 
-`plans_of_fns` also covers the nested `fn`s. For a list of entrypoints, it returns the plan of each of them and of each nested `fn` that they reach. With one entrypoint in the list, you can check whether `root` is one of its plans:
+`flat_map` skips an entrypoint for which `plans_of_entrypoint` returns an error. That's correct here, because the project already has an error with the same cause.
 
-```rust
-let reaches_root = plans_of_fns(db, client, std::iter::once(text))?.contains(root);
-```
-
-If an entrypoint reaches an error in a literal, its plans can have no end, and `plans_of_fns` then never returns. Leave these entrypoints out with `loadable_has_errors(db, client, text)`. `additions` can call this function, although it can't read the errors themselves.
+If an entrypoint reaches an error in a literal, its plans can have no end, and `plans_of_entrypoint` then never returns. `additions` doesn't receive these entrypoints. If you get an entrypoint from `loadable_literals` instead, ask `loadable_has_errors(db, client, text)` first.
 
 ### `reached_plans`
 
@@ -1810,7 +1858,7 @@ pub struct StepIndex(pub usize);
 
 To visit every plan, loop over the list. If you follow the indexes from plan to plan instead, remember the plans that you've visited, because a plan can lead back to itself. That happens with a component that contains itself.
 
-This loop finds each step of `Root.flags` in all plans of a `fn`, and adds a step after it:
+This loop finds each step of `Root.flags` in the plan `root` of a `fn` and in all plans below it, and adds a step after it:
 
 ```rust
 let plans = reached_plans(db, client, root.clone()).clone_err()?;
@@ -1940,9 +1988,9 @@ impl LoadableStep {
 }
 ```
 
-This is the step of a nested `fn`. The plan of the nested `fn` is missing in the `reached_plans` of the enclosing `fn`, because it runs later and has a cleanup of its own. The compiler calls `additions` for it separately, with `plan_key()` as `root`.
+This is the step of a nested `fn`. The plan of the nested `fn` is missing in the `reached_plans` of the enclosing `fn`, because it runs later and has a cleanup of its own. `plans_of_entrypoint` returns its key, which is `step.plan_key()`.
 
-You can read the plan of a nested `fn` while you handle the enclosing one, with `reached_plans(db, client, step.plan_key())`. You can't add steps to it from there, because an `Addition` always refers to the plans of `root`.
+To add a step to the plan of a nested `fn`, return an item with its key in `Additions::plans`. An `Addition` can only refer to the plans that `reached_plans` returns for the key of its own item.
 
 `captured_variables` are the variables of the enclosing `fn` that the nested one uses.
 
@@ -2061,13 +2109,12 @@ The other variants are the values of a literal:
 - `Boolean` is the enum `Boolean::{True, False}` of `isograph_parser`.
 - `Object` is a struct with members, `Wrapper` is a wrapper such as `PetId("p1")`, and `Variant` is a variant of an enum. The function receives them in [the TypeScript form](../fields.md#in-typescript) of the type.
 
-An added step can copy an argument of another step, for example the ID in `pet(id)`. The `Local` variables mean the same in every plan of one `root`.
+An added step can copy an argument of another step, for example the ID in `pet(id)`. The `Local` variables mean the same in every plan that `reached_plans` returns for one `fn`.
 
 ### `Addition`
 
 ```rust
-/// Puts a new step at one place in a plan. `Plugin::additions` returns a list
-/// of them.
+/// Puts a new step at one place in a plan.
 ///
 /// A new step does not change what the rest of the app receives. The other
 /// steps get the same values as without it, and the `fn` returns the same
@@ -2075,13 +2122,13 @@ An added step can copy an argument of another step, for example the ID in `pet(i
 ///
 /// If several steps have the same `plan` and `index`, those of the first plugin
 /// in the list of `isograph_cli::run` run first. The steps of one plugin run in
-/// the order in which `Plugin::additions` returns them.
+/// the order of its list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Addition {
     /// The plan that gets the step, as a position in the list that
-    /// `reached_plans` returns for `root`. `PlanIndex(0)` is the plan of the
-    /// `fn` itself. The compiler ignores a step for a plan that is not in the
-    /// list.
+    /// `reached_plans` returns for the plan of the `fn`. `PlanIndex(0)` is the
+    /// plan of the `fn` itself. The compiler ignores a step for a plan that is
+    /// not in the list.
     pub plan: PlanIndex,
     /// The new step runs before the step at this position, so `StepIndex(0)` is
     /// the start of the plan. If there is no step at this position, the new
@@ -2316,13 +2363,19 @@ pub fn loadable_record_plan_key<TProfile: CompilationProfile>(
     text: LoadableText,
 ) -> DiagnosticResult<LoadablePlanKey>
 
-/// The plan of each of `literals` and of each nested `fn` that they reach,
-/// once. The plans can have no end if `loadable_has_errors`.
-pub fn plans_of_fns<TProfile: CompilationProfile>(
+/// Returns the plan of the entrypoint `entrypoint`, such as `fn() => HomePage`,
+/// and of each nested `fn` that it reaches. Each plan is in the list once.
+///
+/// If a plan cannot be built, this function returns an error, and the project
+/// already has an error with the same cause. If `loadable_has_errors` is true
+/// for the entrypoint, the plans can have no end, and this function then never
+/// returns.
+#[memo]
+pub fn plans_of_entrypoint<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    literals: impl Iterator<Item = LoadableText>,
-) -> DiagnosticResult<IndexSet<LoadablePlanKey>>
+    entrypoint: LoadableText,
+) -> DiagnosticResult<Vec<LoadablePlanKey>>
 
 /// Whether the literal of the top-level `fn` `text`, or of a field that it
 /// reaches, has an error. If none has one, the plans of the `fn` have an end.
@@ -2337,18 +2390,6 @@ pub fn loadable_has_errors<TProfile: CompilationProfile>(
 
 `LoadableText` is the text of an entrypoint. It is in `common_lang_types`. [`LoadablePlanKey`](#loadableplankey) has examples.
 
-## All entrypoints of an app
-
-Some plugins need to know all entrypoints at once. An example is a file with every GraphQL query of the app, from which a server learns which queries it accepts (trusted documents). Other examples are a list of the permissions that each page needs, and a file with all SQL queries.
-
-The API has no good way to do this yet, and it needs one:
-
-- The compiler calls `additions` for one `fn` at a time. A call does not receive the other ones.
-- A plugin cannot collect a value from each call in a variable of its own. The compiler stores the result of `additions` and does not call it again for a `fn` that did not change. After an edit of one page, the variable would miss the values of all other pages.
-- No function of the trait returns a file for the whole project. A file always belongs to a type, to a field or to a call of `additions`.
-
-Until then, a plugin can find all entrypoints itself with [`loadable_literals`](#loadableplankey), and return the same file with the same content from each call of `additions`. This has three disadvantages. Each change of any `fn` runs `additions` again for all of them. The file does not exist in a project without an entrypoint. The plugin also has to leave out the entrypoints with errors before it asks `plans_of_fns` for the nested `fn`s.
-
 ## What a plugin cannot do
 
 An author can write these things in iso, and a plugin has no way to define them yet. Each of them is a missing feature of the API:
@@ -2361,8 +2402,6 @@ These are limits of what plugins are for, or of how the compiler calls them:
 - A plugin can't be loaded at run time or from a package.
 - It can't add syntax, a directive or a command, and it can't change the runtime.
 - It can't change or remove a type, a field or a step that something else defines.
-- It can't add steps to the plans of a nested `fn` from the call for the enclosing one.
-- `additions` doesn't receive the `fn`s that have the plan. A plugin can [find them](#loadableplankey).
 - An added step can't pass a value to other steps. A step and a field of the plugin can share a value only through a global of the app or through a variable in a generated file.
 - Only `additions` can report an error at a literal of its choice. `entity` and `field` must not look up where a field is defined, and `errors` is for the files of the plugin. An error of `field` for a name that is missing in `field_names` is shown wherever the name is used.
 - It can't write a file outside its folder in `__isograph/plugins`, or a file with another extension than `.ts`.

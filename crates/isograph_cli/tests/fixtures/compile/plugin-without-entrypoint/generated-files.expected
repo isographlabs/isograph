@@ -1,0 +1,9 @@
+__isograph/entities/Root/fields/Page/output_type.ts
+__isograph/entities/Root/fields/Page/param_type.ts
+__isograph/entities/Root/fields/clock/output_type.ts
+__isograph/iso.ts
+__isograph/plugins/a/functions.ts
+__isograph/plugins/a/ofTheProject.ts
+__isograph/sources/built_ins.iso
+__isograph/tsconfig.json
+__isograph/types.ts

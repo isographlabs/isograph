@@ -479,10 +479,11 @@ Build and restart again, and the text becomes `This is production. The checkout 
 
 A plugin can also run code of its own when the app calls a `fn`. The GraphQL plugin sends its requests this way. We'll do something simpler and log a message whenever the flags are read.
 
-For each `fn`, the compiler generates a [plan](../how-isograph-works/generated-artifacts.md#record-plans), which is the list of steps that the runtime executes. Most steps construct a field. We want to add one right after the step that constructs `Root.flags`:
+For each `fn`, the compiler generates a [plan](../how-isograph-works/generated-artifacts.md#record-plans), which is the list of steps that the runtime executes. Most steps construct a field. We want to add one right after the step that constructs `Root.flags`. `log_reads` does that for one `fn`, whose plan is `root`:
 
 ```rust
-fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+/// Adds a step after each step that constructs `Root.flags`.
+fn log_reads<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &FlagsConfig,
@@ -513,7 +514,33 @@ fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>
 
 The fields selected under `flags` have a plan of their own, so one `fn` usually has several plans. `reached_plans` returns all of them, and we search each one for the step that constructs `Root.flags`. An added step runs before the step at its `index`, which is why we use `index + 1`.
 
-The step consists of a function and its arguments. As before, we generate the function:
+The compiler calls the function `additions` with all the entrypoints of the app, which are the `fn`s that the app calls, such as `fn() => banner`. We call `log_reads` for each of their plans:
+
+```rust
+fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &FlagsConfig,
+    entrypoints: &[LoadableText],
+) -> Additions<TypeScriptHostLanguage> {
+    let plans = entrypoints
+        .iter()
+        .flat_map(|entrypoint| plans_of_entrypoint(db, client, *entrypoint))
+        .flatten()
+        .map(|plan| (plan.clone(), log_reads(db, client, config, plan)))
+        .collect();
+    Additions {
+        plans,
+        files: Vec::new().wrap_ok(),
+    }
+}
+```
+
+A component can contain [a `fn` that the app calls later](../loadable-fields.md), for example to load more items. Such a `fn` has a plan too, so `plans_of_entrypoint` returns a list. Two pages can contain the same component. Its plan is then in the list of both, but only once in `plans`, which is a map.
+
+The `files` in `Additions` are for files that belong to the whole app, such as a list of all its pages. We don't have any.
+
+The last part is the step itself, which consists of a function and its arguments. As before, we generate the function:
 
 ```rust
 fn log_read_step(config: &FlagsConfig, file: &PluginFile<TypeScriptHostLanguage>) -> PluginStep {
@@ -548,17 +575,18 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, Location, RelativePathToSourceFile,
-    SelectableName, TextSource,
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText, Location,
+    RelativePathToSourceFile, SelectableName, TextSource,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    Addition, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, EmptyDirectiveSet, Entity,
-    EntityBody, Field, FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex,
+    Addition, Additions, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, EmptyDirectiveSet,
+    Entity, EntityBody, Field, FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex,
     PlanStep, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey,
-    StepIndex, Struct, WithFiles, file_contents, plugin_file, reached_plans, root_type,
+    StepIndex, Struct, WithFiles, file_contents, plans_of_entrypoint, plugin_file, reached_plans,
+    root_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -663,28 +691,18 @@ impl Plugin<TypeScriptHostLanguage> for FlagsPlugin {
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &FlagsConfig,
-        root: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
-        let flags = SelectableKey::bare("Root".intern().to(), "flags".intern().to());
-        let file = PluginFile::hashed("log_read", TypeScriptArtifact(LOG_READ.into()));
-        let mut additions = Vec::new();
-        let plans = reached_plans(db, client, root.clone()).clone_err()?;
-        for (plan, reached) in plans.iter().enumerate() {
-            for (index, (step, _)) in reached.steps(db, client)?.enumerate() {
-                if matches!(step, PlanStep::Field(step) if step.field == flags) {
-                    additions.push(Addition {
-                        plan: PlanIndex(plan),
-                        index: StepIndex(index + 1),
-                        step: log_read_step(config, file.reference()),
-                    });
-                }
-            }
+        entrypoints: &[LoadableText],
+    ) -> Additions<TypeScriptHostLanguage> {
+        let plans = entrypoints
+            .iter()
+            .flat_map(|entrypoint| plans_of_entrypoint(db, client, *entrypoint))
+            .flatten()
+            .map(|plan| (plan.clone(), log_reads(db, client, config, plan)))
+            .collect();
+        Additions {
+            plans,
+            files: Vec::new().wrap_ok(),
         }
-        WithFiles {
-            value: additions,
-            files: file.wrap_vec(),
-        }
-        .wrap_ok()
     }
 }
 
@@ -765,6 +783,35 @@ import { values } from './values';
 
 export const flags = () => applyDirectly(values);
 ";
+
+/// Adds a step after each step that constructs `Root.flags`.
+fn log_reads<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &FlagsConfig,
+    root: &LoadablePlanKey,
+) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+    let flags = SelectableKey::bare("Root".intern().to(), "flags".intern().to());
+    let file = PluginFile::hashed("log_read", TypeScriptArtifact(LOG_READ.into()));
+    let mut additions = Vec::new();
+    let plans = reached_plans(db, client, root.clone()).clone_err()?;
+    for (plan, reached) in plans.iter().enumerate() {
+        for (index, (step, _)) in reached.steps(db, client)?.enumerate() {
+            if matches!(step, PlanStep::Field(step) if step.field == flags) {
+                additions.push(Addition {
+                    plan: PlanIndex(plan),
+                    index: StepIndex(index + 1),
+                    step: log_read_step(config, file.reference()),
+                });
+            }
+        }
+    }
+    WithFiles {
+        value: additions,
+        files: file.wrap_vec(),
+    }
+    .wrap_ok()
+}
 
 fn log_read_step(config: &FlagsConfig, file: &PluginFile<TypeScriptHostLanguage>) -> PluginStep {
     let environment = ArgumentValue::String(config.environment.as_str().intern().to());

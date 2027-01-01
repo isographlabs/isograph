@@ -1,0 +1,35 @@
+isograph.config.json:4:10: The plugin does not support clock.
+  "source_files": ["src/**"],
+  "plugins": {
+    "a": ["a.ts"],
+         ^^^^^^^^
+    "b": ["b.ts"]
+  }
+
+a.ts:1:24: The plugin does not support Page.
+// error fn() => Page: The plugin does not support Page.
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+// error without location fn() => clock: The plugin does not support clock.
+// error fn() => Wrong: The plugin does not support Wrong.
+
+a.ts:4:21: The plugin cannot write the list.
+// error without location fn() => clock: The plugin does not support clock.
+// error fn() => Wrong: The plugin does not support Wrong.
+// error additions: The plugin cannot write the list.
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+iso(`struct Pet { name: String }`);
+
+b.ts:1:24: The other plugin does not support Page.
+// error fn() => Page: The other plugin does not support Page.
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+src/page.ts:4:53: Field `Root.missing` is not defined.
+// that error appears.
+export const Page = iso(`field Root.Page { clock }`)(read);
+export const Wrong = iso(`field Root.Wrong { clock, missing }`)(read);
+                                                    ^^^^^^^
+iso(`fn() => Page`);
+iso(`fn() => clock`);
+
+5 errors

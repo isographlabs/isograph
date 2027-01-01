@@ -62,7 +62,7 @@ export function createGraphQLStore(): GraphQLStore;
 export type GraphQLFetch = (text: string, variables: { readonly [name: string]: unknown }) => Promise<unknown>;
 ```
 
-The plugin adds one step to each plan of a `fn` that constructs a field of the query type, in the plan itself or in a nested plan. The step is the first one of the plan. The compiler calls `Plugin::additions` with the key of the plan, and the plugin returns:
+The plugin adds one step to each plan of a `fn` that constructs a field of the query type, in the plan itself or in a nested plan. The step is the first one of the plan. `Plugin::additions` returns this for the plan:
 
 ```rust
 // shortened
