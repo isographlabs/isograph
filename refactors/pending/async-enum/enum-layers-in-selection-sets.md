@@ -10,11 +10,11 @@ The built-in enums for layers are `Async<T>`, `Result<T>` and `Option<T>`. In Ty
 
 ```ts
 type Async<T> =
-  | { kind: 'Async.Pending'; value: CellChange }
+  | { kind: 'Async.Pending'; value: InfalliblePromise<null> }
   | { kind: 'Async.Ready'; value: T };
 ```
 
-- `Result<T>` has `Result.Err` and `Result.Ok`, and `Option<T>` has `Option.None` and `Option.Some`, in the same form. `Ready`, `Ok` and `Some` hold the value of the type `T`. `Pending` holds a promise that resolves when its cell changes ([suspend-on-pending.md](./suspend-on-pending.md)). `Err` and `None` hold no value.
+- `Result<T>` has `Result.Err` and `Result.Ok`, and `Option<T>` has `Option.None` and `Option.Some`, in the same form. `Ready`, `Ok` and `Some` hold the value of the type `T`. `Pending` holds a promise that resolves when its cell gets another value, and that never rejects ([suspend-on-pending.md](./suspend-on-pending.md)). `Err` and `None` hold no value.
 - A field that loads data has a type with `Async`, and one that can fail has a type with `Result`. `Async<Result<T>>` takes the place of `PromiseWrapper`, and no field returns a `PromiseWrapper`.
 - `Cell<T>` is a normal type. `built_ins.iso` declares it as `entity Cell<T> @readonly @provided`, among the provided types. It can be written wherever a type can be written, which is after `to` and in the type of a member, of a parameter and of a payload. In TypeScript it is the `ReadonlyCell<T>` of `@isograph/runtime`. `Cell<Cell<T>>` is valid, and its value is a cell that holds a cell.
 - A field is on a record by the type of the record as it is, with its `Cell` layers. `field Option<Pet>.describe` is not on a record of the type `Option<Cell<Pet>>`. `field<T> Option<T>.describe` is on it, with `Cell<Pet>` for `T`.

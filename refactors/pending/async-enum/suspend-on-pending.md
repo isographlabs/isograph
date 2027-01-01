@@ -1,58 +1,125 @@
 # `readAsync` suspends a component on `Async.Pending`
 
-`readAsync(value)` takes an `Async<T>`, returns the payload of `Ready`, and throws the promise that `Pending` holds, so that React shows the fallback of the nearest `Suspense` boundary. The cell that holds the `Pending` value makes this promise and resolves it at its next change. `Result` and `Option` keep their declarations, and selection sets and execution plans keep their form.
+`readAsync(value)` takes an `Async<T>`, returns the payload of `Ready`, and throws the promise that `Pending` holds, so that React shows the fallback of the nearest `Suspense`. The promise never rejects. It resolves when the cell of the field or of the unwrap that the `Async` comes from gets another value.
 
-## The declarations
+## `InfalliblePromise<T>`
+
+An `InfalliblePromise<T>` is a promise that never rejects. A promise that can fail is an `InfalliblePromise<Result<T>>`.
 
 ```iso
-entity Promise @readonly @provided @description("A promise that resolves when the cell that holds it changes.")
+entity InfalliblePromise<T> @readonly @provided @description(
+  "A promise that resolves with a value of the type `T`. It never rejects."
+)
+```
 
+```ts
+// libs/isograph-runtime/src/InfalliblePromise.ts
+declare const infalliblePromiseBrand: unique symbol;
+
+export type InfalliblePromise<T> = Promise<T> & {
+  readonly [infalliblePromiseBrand]: true;
+};
+```
+
+An ordinary `Promise<T>` is not assignable to it.
+
+## `Async<T>`
+
+```iso
 enum Async<T> @readonly @unwrappable @description(
-  "A value that can still be loading. It is `Ready` with a value of type `T`, or `Pending` with a promise."
+  "A value that can still be loading. It is `Ready` with a value of type `T`, or `Pending` with a promise to wait for."
 ) {
-  Pending(Promise)
+  Pending(InfalliblePromise<Unit>)
   Ready(T)
 }
 ```
 
-`Promise` is a provided built-in entity, as `Cell` is. Its TypeScript type is `CellChange` of `@isograph/runtime`:
+The promise resolves with `null`, the value of `Unit`. It does not resolve with a `T`, because one `Pending` can stand for several unwrapped fields.
+
+## `mapCell` makes the promise
 
 ```ts
 // libs/isograph-runtime/src/cell.ts
-declare const cellChangeBrand: unique symbol;
-export type CellChange = { readonly [cellChangeBrand]: true };
+export type NextChange = () => InfalliblePromise<null>;
 
-// types.ts of a project, without the part that makes the type nominal
-type Async<T> =
-  | { readonly kind: 'Async.Pending'; readonly value: CellChange }
-  | { readonly kind: 'Async.Ready'; readonly value: T };
+export function mapCell<T, U>(
+  cell: ReadonlyCell<T>,
+  f: (value: T, nextChange: NextChange) => U,
+): ReadonlyCell<U>;
 ```
 
-At run time, a `CellChange` is a `Promise<void>`. In TypeScript it has no `then`, and no other promise is assignable to it. An author can pass it on and throw it.
+`nextChange()` returns the promise of the next change of `cell`. No other code makes or resolves such a promise. `loaded` of the presidents demo uses it in this way:
 
-## The functions
+```ts
+// demos/presidents/src/data-layer/latestRecord.ts
+export function loaded<R>(
+  wrapper: PromiseWrapper<R>,
+): ReadonlyCell<Async<Result<R>>> {
+  const result = createCell(wrapper.result);
+  if (wrapper.result == null) {
+    const update = () => result.set(wrapper.result);
+    wrapper.promise.then(update, update);
+  }
+  return mapCell(result, asyncResult);
+}
+```
+
+`asyncResult(result, nextChange)` returns `{ kind: 'Async.Pending', value: nextChange() }` while `result` is `null`.
+
+- All calls of `nextChange` for one value return the same promise.
+- A `set` with the value that `cell` holds does not resolve the promise.
+- At the change, `mapCell` first calls its function with the new value and then resolves the promise. The mapped value and its promise are replaced together, so no `Pending` in the mapped cell has a promise that is already resolved.
+- `nextChange()` subscribes to `cell`, and the subscription ends at the change. If the function calls `nextChange` for the new value too, it subscribes again. If `cell` lives longer than the page, the page's subscription therefore stays until the function no longer calls `nextChange`.
+
+The cells of the GraphQL plugin end their subscriptions in the cleanup of the page, because the store lives longer. The second value that `cellOf` returns ends every subscription to the store that was made through its cell, and `readField` and `readLinks` call it in their cleanup:
+
+```ts
+// crates/graphql_plugin/src/cellOf.ts
+export function cellOf(
+  store: GraphQLStore,
+  field: GraphQLField,
+  id: DataId | null,
+  args: GraphQLArgumentValues,
+): ItemCleanupPair<StoreCell>;
+```
+
+## An unwrap makes the promise of its `Pending`
+
+The value of `Cell* Result* Async* { favoritePet { name } }` is a cell. Its `Pending` has the promise of the next change of this cell, and not the promise of `name`. If Mimi becomes the favorite pet while the name of Makayla is missing, the promise resolves.
+
+```ts
+// The unwraps in the generated plan
+unwraps: [
+  cellFunctions,
+  enumFunctions('Result.Ok'),
+  enumFunctions('Async.Ready', 'Async.Pending'),
+]
+
+// libs/isograph-runtime/src/removeLayers.ts
+export function enumFunctions(
+  kind: VariantKind,
+  promiseKind?: VariantKind,
+): UnwrapFunctions<unknown>;
+```
+
+The compiler passes `promiseKind` for an enum whose other variant has the payload `InfalliblePromise<Unit>`. It does not look at the name of the enum.
+
+`LayerFunctions` has the new function `map`. The `map` of `cellFunctions` is a `mapCell`, and passes its `nextChange` on to the unwraps further in. The `map` of `enumFunctions` puts `nextChange()` into the variant `promiseKind`. Without a cell around the value, the promise of the field stays in the value.
+
+## `readAsync`
 
 ```ts
 // libs/isograph-runtime/src/readAsync.ts
-export function readAsync<T>(
-  value:
-    | { readonly kind: 'Async.Pending'; readonly value: CellChange }
-    | { readonly kind: 'Async.Ready'; readonly value: T },
-): T;
+export type Async<T> =
+  | { readonly kind: 'Async.Pending'; readonly value: InfalliblePromise<null> }
+  | { readonly kind: 'Async.Ready'; readonly value: T };
 
-// libs/isograph-runtime/src/cell.ts
-export function createCellWithPromise<T>(
-  initial: (changed: CellChange) => T,
-): ReadonlyCell<T> & {
-  readonly set: (next: (changed: CellChange) => T) => void;
-};
+export function readAsync<T>(value: Async<T>): T;
 ```
 
-- `readAsync` is no hook. A component calls it on any `Async` that it has, also on one inside the value of a cell.
-- `createCellWithPromise` makes one promise for each value of the cell and passes it to the function that returns this value. `set` sets the next value and then resolves the promise of the previous one in the same synchronous call. The callbacks of a promise run after that call, so the cell holds the new value when React renders again. If a subscriber throws in `set`, the promise does not resolve.
-- `getUnsafe` returns the same object until the next `set`, as `createCell` does.
+The `Async<T>` in the `types.ts` of a project is assignable to this one. `readAsync` is no hook.
 
-TypeScript infers these types, with the brand that `types.ts` has today:
+TypeScript infers these types:
 
 - `readAsync` returns `string` for `Async<string>`, and `Result<ReadonlyArray<string>>` for `Async<Result<ReadonlyArray<string>>>`.
 - `readAsync(useCell(cell))` returns `Result<Option<string>>` for a `ReadonlyCell<Async<Result<Option<string>>>>`.
@@ -60,115 +127,72 @@ TypeScript infers these types, with the brand that `types.ts` has today:
 
 ## Example
 
-`PetDetails` of the pets demo is the value of the nested `fn` `loadDetails`, so its request starts at a click. Its iso literal does not change:
+[PetDetails.tsx](../../../demos/pets/src/PetDetails.tsx) of the pets demo is the value of the nested `fn` `loadDetails`, so its request starts at a click. Its iso literal does not change, and its component reads three cells:
 
 ```tsx
-export const PetDetails = iso(`
-  field Pet.PetDetails => Cell* Result* Async(*await) {
-    *await nicknames
-    *_ favoritePhrase
-  }
-`)(({ data }) => {
-  return function PetDetailsComponent() {
-    const details = useCell(data);
-    if (details.kind === 'Result.Err') {
-      return null;
-    }
-    const { nicknames, favoritePhrase } = readAsync(details.value);
-    return (
-      <>
-        <h2>Nicknames</h2>
-        <p>{nicknames.length === 0 ? 'None' : nicknames.join(', ')}</p>
-        <h2>Favorite phrase</h2>
-        <p>
-          {favoritePhrase.kind === 'Async.Pending'
-            ? 'Loading…'
-            : (favoritePhrase.value.value ?? 'None')}
-        </p>
-      </>
-    );
-  };
-});
-```
-
-[ShowMore.tsx](../../../demos/pets/src/ShowMore.tsx#L20) renders `<Suspense fallback={<p>Loading…</p>}><Details /></Suspense>`. The component waits for `nicknames`. `*_` keeps the `Async` of `favoritePhrase`, so its paragraph shows `Loading…` by itself if only the phrase is missing.
-
-1. The user clicks "Show more" on the page of Makayla. The store makes a cell for `nicknames` with the promise P1 and one for `favoritePhrase` with the promise P2. Both hold `Pending`.
-2. `useCell(data)` returns `Ok` with the `Pending` object of `nicknames`, and `readAsync` throws P1. React shows `Loading…`. The component was never committed, so it is subscribed to no cell.
-3. The response arrives. `sendRequest` writes both cells in one synchronous call, which sets them to `Ready(Ok(…))` and resolves P1 and P2.
-4. P1 makes React render the component again. `readAsync` returns, React commits the elements, and `useCell` subscribes.
-
-React 18.3.1 and 19.3.1 treat a thrown object with a function `then` as a suspension (`throwException` in `react-dom`).
-
-## Who makes and resolves the promise
-
-Two places in the repository create an `Async.Pending` outside of tests, and both use `createCellWithPromise` after the change.
-
-- A missing GraphQL field is `Pending` until a write supplies its value and resolves the promise. If the request fails, the request records its failure and the field continues waiting for data.
-- `loaded` of the presidents demo makes one cell for each call from a `PromiseWrapper` ([latestRecord.ts](../../../demos/presidents/src/data-layer/latestRecord.ts#L10-L33)). It sets the cell when the request settles, which resolves the promise. Two fields that share a cached request have two cells and two promises. A cancelled request never settles, so its promise never resolves.
-
-```ts
-// demos/presidents/src/data-layer/latestRecord.ts
-const cell = createCellWithPromise((changed) => asyncResult(wrapper, changed));
-if (wrapper.result == null) {
-  const update = () => cell.set((changed) => asyncResult(wrapper, changed));
-  wrapper.promise.then(update, update);
+const details = useCell(data.details);
+const checkIns = useCell(data.checkIns);
+const owners = useCell(data.owners);
+if (details.kind === 'Result.Err') {
+  return <p>The request failed.</p>;
 }
+const { nicknames, favoritePhrase, root } = readAsync(details.value);
+const loadedCheckIns = readAsync(checkIns);
+const loadedOwners = readAsync(owners);
 ```
 
-`asyncResult` returns `{ kind: 'Async.Pending', value: changed }` while the wrapper has no result.
+[ShowMore.tsx](../../../demos/pets/src/ShowMore.tsx) renders `<Suspense fallback={<p>Loading…</p>}><Details /></Suspense>`. `*_` keeps the `Async` of `favoritePhrase`, so the component checks its `kind`, and its paragraph shows `Loading…` by itself if only the phrase is missing.
 
-## Derived cells
+1. The user clicks "Show more" on the page of Makayla. `useCell(data.details)` returns `Ok` with a `Pending`, and `readAsync` throws its promise. React shows `Loading…`. The component was never committed, so it is subscribed to no cell.
+2. The response arrives. `sendRequest` writes all fields of the response and then notifies the cells. The cell of `details` gets another value, and the promise resolves.
+3. React renders the component again. Each `readAsync` returns, React commits the elements, and `useCell` subscribes.
 
-A derived cell makes no promise. Its `Pending` holds the promise of the cell that it reads, and its `getUnsafe` returns the same object until a cell that it reads changes.
+If the request fails, the fields stay missing, and the page shows `Loading…` until a later response has them.
 
-- `mapCell`: [readField.ts](../../../crates/graphql_plugin/src/readField.ts#L11-L13) passes a `Pending` value on unchanged. The derived cell changes exactly when the source changes, which resolves the promise.
-- A list of objects: [readLinks.ts](../../../crates/graphql_plugin/src/readLinks.ts#L19-L32) passes the `Pending` value on into a cell that it sets inside the `set` of the source. After its cleanup this cell stays `Pending`, although the promise can still resolve.
-- The unwraps `Cell* Async* Result*`: the value around the braces is the `Pending` object of the first field in alphabetical order that is `Pending`. When its promise resolves and another field is still `Pending`, the value is the `Pending` object of that field, and `readAsync` throws the next promise.
-- The unwraps `Cell* Result* Async*`: the value is `Ok` with this `Pending` object. If an author-defined field returns `Err`, the value becomes `Err` before that promise resolves.
-- A cell in a cell, such as the name of the pet that a field points to: if the outer cell changes to another pet, the value changes, and the promise of the first pet's name does not resolve.
+## Where the promise does not resolve
 
-A component that suspended before its first commit shows its fallback until the promise that it threw resolves, also if the request is cancelled or never answered, or if another field becomes `Err` first. For a cell in a cell whose outer cell changes to a pet that is already there, this is a known bug.
+- An `Async` that an unwrapped cell still contains has the promise of its field. This is the `Async` that `*_` keeps, the one of `name` in `Cell* { name }`, and the one of a list or of a member of a struct that a page reads as a whole. If the cell changes for another reason, this promise does not resolve.
+- A page waits for the promise that its first render threw. If a component inside it suspends, and the nearest `Suspense` is around the page, React renders the page again only when the promise of this inner component resolves. If the page gets another pet in the meantime, it shows the fallback until then.
 
 ## Iso literals
 
-- A literal cannot write `Async.Pending` as a value. `Async.Pending` without a payload gets the error `` `Async.Pending` takes one value, so it is written `Async.Pending(<value>)`. ``, and a literal has no value of the type `Promise`, because it is opaque. No literal in the repository writes one today.
-- An arm `Pending => { … }` selects on `Promise`, where it selected on `Unit` before. The value of the arm is still the object of its braces, so `Pending => {}` gives `{ kind: 'Async.Pending', value: {} }` without the promise, and `readAsync` does not accept it.
+- A literal cannot write `Async.Pending` as a value. `Async.Pending` without a payload gets the error `` `Async.Pending` takes one value, so it is written `Async.Pending(<value>)`. ``, and a literal has no value of the type `InfalliblePromise<Unit>`, because it is opaque. No literal in the repository writes one today.
+- An arm `Pending => { … }` selects on `InfalliblePromise<Unit>`, where it selected on `Unit` before. The value of the arm is still the object of its braces, so `Pending => {}` gives `{ kind: 'Async.Pending', value: {} }` without the promise, and `readAsync` does not accept it.
 - `Result.Err` holds nothing, as before. A literal writes it and matches it as before.
-- A project or a schema with a type `Promise` of its own gets the error ``Entity `Promise` is defined more than once.``
+- A project or a schema with a type `InfalliblePromise` of its own gets the error ``Entity `InfalliblePromise` is defined more than once.``
 
 `AsyncResult` of `@isograph/react` keeps `value: unknown` in `Pending`, because [TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx#L30-L78) passes the value of an arm `Pending => {}` to a pagination hook. `readAsync` therefore does not accept `latest` of these hooks.
 
 ## The difference from upstream
 
-Upstream throws a promise that resolves at the next change of the record that lacks a value ([cache.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/cache.ts#L135-L149)), and makes it at the throw. Here the cell makes it together with the value, because `readAsync` receives a plain value and no cell.
+Upstream throws a promise that resolves at the next change of the record that lacks a value ([cache.ts](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/cache.ts#L135-L149)), and makes it at the throw. Here the promise is a part of the value, because `readAsync` receives a plain value and no cell.
 
 ## The PRs
 
-None of these PRs changes `@isograph/react`, disposable state, `react-disposable-state` or `pico-js`.
+None of these PRs changes `@isograph/react`, disposable state, `react-disposable-state` or `pico-js`. Each one depends on the one before it.
 
-1. `@isograph/runtime` exports `createCellWithPromise` and `CellChange`. The PR changes `cell.ts`, `index.ts`, `cell.test.ts` and the list of exports in `how-isograph-works/runtime.md`.
-
-   ```ts
-   export type CellChange = { readonly [cellChangeBrand]: true };
-   export function createCellWithPromise<T>(initial: (changed: CellChange) => T): ReadonlyCell<T> & { readonly set: (next: (changed: CellChange) => T) => void };
-   ```
-
-2. `Promise` is a built-in entity with the TypeScript type `CellChange`. The PR depends on PR 1 and changes `built_ins.iso`, `built_in.rs`, `native_type.rs`, `iso_type_alias.rs`, `imports.rs`, the expected outputs that list the built-in entities, one test in `generate_artifacts.rs` that declares an entity `Promise`, and the lists of built-in types in `mental-model.md`, `fields.md` and `isograph-rules.md`.
+1. `InfalliblePromise<T>` is a built-in type and a type of `@isograph/runtime`.
 
    ```rust
-   pub enum OpaqueBuiltIn { Array, Boolean, Cell, Number, Promise, Root, String, Unit }
-   pub(crate) enum NativeType { String, Number, Boolean, Array, Cell, Null, Promise }
+   pub enum OpaqueBuiltIn { Array, Boolean, Cell, InfalliblePromise, Number, Root, String, Unit }
+   pub(crate) enum NativeType { String, Number, Boolean, Array, Cell, InfalliblePromise, Null }
    ```
 
-3. `Async.Pending` holds the promise of its cell. The PR depends on PR 2 and changes `built_ins.iso`, `store.ts`, `fetch.ts`, `latestRecord.ts`, the generated files, the tests and expected outputs that compare a `Pending` value, the copy of `loaded` in `pagination.md`, the types in `plugins/graphql-reference.md`, `fields.md` and `isograph-rules.md`, and the examples in `unwrapping.md` that read a `Pending` value with `?.`.
+2. `Async.Pending` holds a promise. This PR adds `nextChange` to `mapCell` and `promiseKind` to `enumFunctions`. The GraphQL plugin makes the promise in `cellOf.ts` and, for a list of objects, in `readLinks.ts`. The presidents demo makes it in `latestRecord.ts`. The examples in `unwrapping.md` and the component of `PetDetails` check the `kind` where they used `?.`.
 
-   ```ts
-   type Async<T> = { kind: 'Async.Pending'; value: CellChange } | { kind: 'Async.Ready'; value: T };
+   ```rust
+   pub enum LayerType {
+       Cell,
+       Enum(EnumLayerType),
+   }
+
+   pub struct EnumLayerType {
+       pub entity: EntityName,
+       /// The variant whose payload is the type parameter.
+       pub variant: VariantName,
+       /// The other variant, if its payload is an `InfalliblePromise<Unit>`.
+       pub promise_variant: Option<VariantName>,
+   }
    ```
 
-4. `@isograph/runtime` exports `readAsync`, and `PetDetails` uses it. The PR depends on PR 3 and adds `readAsync.ts` with a test, changes `index.ts`, `PetDetails.tsx` and `ShowMore.tsx`, and describes `readAsync` in `how-isograph-works/runtime.md`, `isograph-rules.md`, `plugins/graphql.md` and `plugins/graphql-reference.md`.
-
-   ```ts
-   export function readAsync<T>(value: { kind: 'Async.Pending'; value: CellChange } | { kind: 'Async.Ready'; value: T }): T;
-   ```
+3. `@isograph/runtime` exports `readAsync` and its type `Async`. `PetDetails` uses it, and `ShowMore` has the `Suspense`.
