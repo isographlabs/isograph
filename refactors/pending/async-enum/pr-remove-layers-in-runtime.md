@@ -73,7 +73,7 @@ The entries before the first `'Cell'` are decided once, and no cell is read for 
 - `flatMapCell(cell, f)` returns a cell that holds what the cell `f(value)` holds, for the current value of `cell`. It subscribes to `cell` and to that inner cell only while a caller is subscribed to it. When `cell` holds a new value, it calls `f` once, subscribes to the new inner cell, ends the subscription to the previous one, and then calls each listener.
 - `collectCells(cells)` returns a cell that holds the array of what the cells hold, in their order. It subscribes to the cells only while a caller is subscribed to it. Each `set` of one cell gives a new array and one call of each listener.
 - `getUnsafe` of both returns the same value until a cell that it reads holds another value, because `useCell` passes `getUnsafe` to `useSyncExternalStore` ([index.ts](../../../libs/isograph-react/src/index.ts#L12-L26)).
-- `createConstantCell(value)` returns a cell that always holds `value`, with the body that it has on `i2` today. This PR owns the function. [pr-data-without-a-constant-cell.md](./pr-data-without-a-constant-cell.md) stands before this PR in [enum-block-prs.md](./enum-block-prs.md) and deletes it with its last caller, and this PR adds it again. If this PR lands first, the function stays, and that PR removes only the call in `runPlan`.
+- `createConstantCell(value)` returns a cell that always holds `value`, with the body that it has on `i2` today. This PR owns the function. [pr-data-without-a-constant-cell.md](../../past/async-enum/pr-data-without-a-constant-cell.md) stands before this PR in [enum-block-prs.md](./enum-block-prs.md) and deletes it with its last caller, and this PR adds it again. If this PR lands first, the function stays, and that PR removes only the call in `runPlan`.
 
 A block after the `=>` of a `fn` needs nothing of its own. Its step in the plan of the `fn` has `removeLayers(block, returnData)` as its `field`, and `execute` returns the value of that step as it is ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L300-L320)), so a call of the `fn` returns the value of the block.
 
@@ -147,7 +147,7 @@ The compiler knows from the declared types where each removed layer is, and the 
 
 ## Changes
 
-1. [cell.ts](../../../libs/isograph-runtime/src/cell.ts#L14-L19): `flatMapCell` and `collectCells` are added below `createConstantCell`, and `createConstantCell` is added with the body of these lines if [pr-data-without-a-constant-cell.md](./pr-data-without-a-constant-cell.md) has deleted it. [index.ts](../../../libs/isograph-runtime/src/index.ts#L42) exports none of the three.
+1. [cell.ts](../../../libs/isograph-runtime/src/cell.ts#L14-L19): `flatMapCell` and `collectCells` are added below `createConstantCell`, and `createConstantCell` is added with the body of these lines if [pr-data-without-a-constant-cell.md](../../past/async-enum/pr-data-without-a-constant-cell.md) has deleted it. [index.ts](../../../libs/isograph-runtime/src/index.ts#L42) exports none of the three.
 2. The PR adds `libs/isograph-runtime/src/removeLayers.ts` with `removeLayers`, `valueOfBlock` and the five types. No other file of the repository has this name. It imports `SelectionName` and `SelectionData` from [executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L135), whose line 135 gets `export` for it, and `createConstantCell`, `flatMapCell` and `collectCells` from `./cell`. The function that `removeLayers` returns reads `input.data`, which is the object of the selection set, and calls `field` with a copy of `input` whose `data` is `valueOfBlock(block, input.data)`.
 3. [index.ts](../../../libs/isograph-runtime/src/index.ts#L1-L18): one line `export { removeLayers } from './removeLayers';` after the export from `./executionPlan`.
 4. The PR adds `libs/isograph-runtime/test/removeLayers.test.ts`. The two tests of the cell functions go into `libs/isograph-runtime/test/cell.test.ts`, which [pr-cell-functions-in-runtime.md](../../past/async-enum/pr-cell-functions-in-runtime.md) has added.
@@ -180,7 +180,7 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 ## Depends on
 
-- [pr-data-without-a-constant-cell.md](./pr-data-without-a-constant-cell.md), after which `FieldInput.data` is the object of the selection set and `returnData` returns it. It is not on `i2`: `runPlan` puts the object into a constant cell ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L349-L353)). If this PR lands first, `removeLayers` reads `input.data.getUnsafe()` and passes a constant cell of the value of the block to `field`, and that PR changes both lines.
+- [pr-data-without-a-constant-cell.md](../../past/async-enum/pr-data-without-a-constant-cell.md), after which `FieldInput.data` is the object of the selection set and `returnData` returns it. It is not on `i2`: `runPlan` puts the object into a constant cell ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L349-L353)). If this PR lands first, `removeLayers` reads `input.data.getUnsafe()` and passes a constant cell of the value of the block to `field`, and that PR changes both lines.
 - It reads nothing of another PR that is not on `i2`.
 
 ## Approval
