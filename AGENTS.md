@@ -73,7 +73,7 @@ The pets in the demo, its tests and the docs are Makayla, Mimi, Henry, Tiberius,
 
 ## The computer
 
-- Six subagents at once, whenever the work has that many parts that do not depend on each other, and never more. Two builds at a time on mains power, one on battery. Build with the `cargo` of `~/code/pico/plan-iso/scripts/limited_cargo.py`.
+- As many subagents at once as the work has parts that do not depend on each other. There is no upper limit. Two builds at a time on mains power, one on battery. Build with the `cargo` of `~/code/pico/plan-iso/scripts/limited_cargo.py`.
 - Never commit, edit or build in `~/code/i2`. The owner works there. Use a worktree in `~/code/i2-worktrees`, and remove it afterwards.
 - After every push to `i2`, bring the checkout of the owner up to date: `git -C ~/code/i2 pull --ff-only origin i2`. If it has local changes that stop this, leave them alone and tell the owner.
 - A shell call is one plain command, or a few joined by `&&` or `;`, with absolute paths. No variables, `$(...)`, loops, heredocs, `sed -i` or `xargs`. Anything else is a throwaway script in the git-ignored `target` folder of a worktree. Tell every subagent.
