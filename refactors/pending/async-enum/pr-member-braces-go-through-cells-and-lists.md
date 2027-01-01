@@ -354,7 +354,7 @@ After these commands and those of change 15, `git status` shows no file that the
 - It needs [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md) for the entity `Cell`, `OpaqueBuiltIn::Cell` and the TypeScript type `ReadonlyCell<T>` of a member.
 - It needs [pr-cell-functions-in-runtime.md](../../past/async-enum/pr-cell-functions-in-runtime.md) for `createCell` and `mapCell` in `@isograph/runtime`.
 
-It depends on no other PR of [enum-block-prs.md](./enum-block-prs.md). It does not read `Layer` and `type_layers` of [pr-entry-validation.md](./pr-entry-validation.md), and it lands before or after [pr-braces-on-the-named-type.md](./pr-braces-on-the-named-type.md).
+It depends on no other PR of [enum-block-prs.md](./enum-block-prs.md). It does not read `Layer` and `type_layers` of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), and it lands before or after [pr-braces-on-the-named-type.md](./pr-braces-on-the-named-type.md).
 
 ## Approval
 
@@ -364,7 +364,7 @@ The owner approves it, after a subagent that did not write the PR has reviewed i
 
 The owner decides:
 
-- Who goes through the layers of a declared type? The answer depends on what the function of a field that declares `Cell` returns. [enum-block-prs.md](./enum-block-prs.md) lists that question for [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md), and item 1 of "Not decided" in [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#not-decided) is the same question.
+- Who goes through the layers of a declared type? The answer depends on what the function of a field that declares `Cell` returns. [enum-block-prs.md](./enum-block-prs.md) lists that question for [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md), and item 1 of "Not decided" in [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#not-decided) is the same question.
   - The member function of the runtime does, with the layers as its argument, and the function of a field keeps returning a `ConstructedField` that decides the structure itself. This file is written with this option. A member then has its layers in the plan, and a field with a function has them in its function.
   - The runtime does, for a member and for a field with a function alike, and the function of a field returns the value of its declared type. Then `field_target` takes the layers off for every field with `to`, the layers are a fact of the step and not of `SelectMember`, and `selectMember(name)` keeps one parameter. Changes 2, 5, 10 and 11 change, the plan gets a key or a call for the layers of a step, the `iso` overload and `read_type` change for a field with a function, and `latestRecord`, `readField` and `readLinks` go away or change. `constructInLayers` and `readInLayers` stay as written, because that design calls them.
 - Do the braces go through a second `Array`? A test on `i2` asserts that they do not.
@@ -381,10 +381,10 @@ Built as written:
 
 - The label is `not behavior-preserving`, because every generated plan changes, `selectListMember` is removed, and items 1 to 5 of "What changes for an author" hold.
 - The layers are in `SelectableFunction::SelectMember`, as the list is in `SelectListMember` today. The other place is a function on the result of `field_type`, with which `SelectableFunction` keeps `Copy`.
-- `MemberLayer` is an enum of its own. `Layer` of [pr-entry-validation.md](./pr-entry-validation.md) is not on `i2`, is `pub(crate)` and has a variant for an enum.
+- `MemberLayer` is an enum of its own. `Layer` of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) is not on `i2`, is `pub(crate)` and has a variant for an enum.
 - The compiler finds `Array` and `Cell` with `OpaqueBuiltIn::of_entity`, so it gets no static `CELL`.
 - The compiler always writes the second argument of `selectMember`, and the parameter has no default.
-- This PR adds no check for a `match` on a member with a `Cell`. Change 3 of [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md) builds the check for a `match` on a `Cell`.
+- This PR adds no check for a `match` on a member with a `Cell`. Change 3 of [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) builds the check for a `match` on a `Cell`.
 - `constructLatest` of the runtime keeps nothing, as the function of the plugin does. It runs the nested plan again when the cell holds the same record again, and on every item when the cell holds a later list. Items 3 and 4 of "Not decided" in [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#not-decided) have the two questions.
 - The demo is `SillyPet.mood`. A struct of `entities.iso` gets its value from a response that `normalizedCache.ts` copies through JSON, so it cannot hold a cell. The cell of `mood` never changes in the demo, and the first runtime test changes one.
 - The names `MemberLayer`, `member_layers`, `constructInLayers` and `readInLayers` and the strings `'Array'` and `'Cell'` are proposals of this file.

@@ -8,7 +8,7 @@ This change adds tests and one section of a guide, and it changes no code of the
 
 ### What `*_` before a field does
 
-`*_` stands before a field in the place of a name. It is for a layer as a name is, it removes nothing, and its layer stays at the field. [pr-entry-validation.md](./pr-entry-validation.md) says which layer each entry of a field is for.
+`*_` stands before a field in the place of a name. It is for a layer as a name is, it removes nothing, and its layer stays at the field. [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) says which layer each entry of a field is for.
 
 A `*_` changes the result only if another entry is further from the field, as in `*live *_ name`. That entry is then for a layer inside the layer of the `*_`, which no entry can be for without the `*_`.
 
@@ -19,7 +19,7 @@ Everywhere else the layer of a `*_` stays without it. Such a `*_` is valid, and 
 Each PR of the minimum already does its part for a `*_`, and this change touches none of that code.
 
 - The parser stores it as `LayerEntry::Stays` ([pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md)).
-- `entry_layers` gives its layer `removed_by: None`. A `*_` without a layer gets the error `NoLayer`, and a `*_` gets no other error ([pr-entry-validation.md](./pr-entry-validation.md)).
+- `entry_layers` gives its layer `removed_by: None`. A `*_` without a layer gets the error `NoLayer`, and a `*_` gets no other error ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md)).
 - `layered_type` writes a layer without a `removed_by` into the type of the field. `plan_block` writes a `Variants` for such a layer if a removed layer is inside it ([pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md)).
 - `removeLayers` reads only the `layers` of the plan ([pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md)).
 
@@ -78,7 +78,7 @@ data: ReadonlyCell<Async<{ readonly microchip: Option<string> }>>;
 8. Mimi has a microchip, so the value of step 0 is `{ kind: 'Option.Some', value: C }` with a cell `C`. The walk takes the arm of `Option.Some` and collects `C`. While `C` holds `Pending`, the walk records it for the entry `'Async.Ready'`, and `data` holds `{ kind: 'Async.Pending', value: null }`.
 9. `C` then holds `{ kind: 'Async.Ready', value: '900182' }`. Nothing is recorded, and `data` holds `{ kind: 'Async.Ready', value: { microchip: { kind: 'Option.Some', value: '900182' } } }`.
 
-A `*_` can be for a `Cell` layer, and the cell then stays at the field. A name further from the field is for a layer inside that cell, so it gets the error of rule 6 of [pr-entry-validation.md](./pr-entry-validation.md).
+A `*_` can be for a `Cell` layer, and the cell then stays at the field. A name further from the field is for a layer inside that cell, so it gets the error of rule 6 of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md).
 
 ## Why
 
@@ -96,7 +96,7 @@ No file of a demo, of the compiler, of the parser or of `libs` changes.
 - A test in `param_type.rs` asserts the `data` type of the `Microchip` of the example.
 - A test in `generated_plan.rs` asserts the text of step 1 of the example with `microchipBlock`.
 
-[pr-entry-validation.md](./pr-entry-validation.md) already has the test of `NoLayer` for a `*_` before a field of the type `String` and for `=> Async* { *_ name }`.
+[pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) already has the test of `NoLayer` for a `*_` before a field of the type `String` and for `=> Async* { *_ name }`.
 
 The demo does not change. `PetDetails` of `demos/pets` has `=> Cell* Async(*await) Result* { *await nicknames, *_ favoritePhrase }` on `i2`, and the guide shows that literal.
 
@@ -112,7 +112,7 @@ pnpm run format-prettier
 
 ## Depends on
 
-- [pr-entry-validation.md](./pr-entry-validation.md), for the layer of each entry in `entry_layers`. Its rule 3 says that a `*_` is never for a layer whose type is starred, which step 3 of the example follows.
+- [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), for the layer of each entry in `entry_layers`. Its rule 3 says that a `*_` is never for a layer whose type is starred, which step 3 of the example follows.
 - [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md) and [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), for the type and the plan of a block and for the guide `blocks.md`. Through the second one, this change depends on every other PR of the minimum in [enum-block-prs.md](./enum-block-prs.md).
 
 ## Approval
@@ -128,6 +128,6 @@ No question of this change needs the owner.
 ### Built as written
 
 - A `*_` whose layer stays without it is valid, and nothing is reported for it. The owner decided this.
-- A `*_` is never for a layer whose type is starred, as [pr-entry-validation.md](./pr-entry-validation.md) builds it. The owner has not stated the case of `*_`.
+- A `*_` is never for a layer whose type is starred, as [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) builds it. The owner has not stated the case of `*_`.
 - A `*_` for a `Cell` layer has no error.
-- This change adds no test of `NoLayer` for a `*_`, because [pr-entry-validation.md](./pr-entry-validation.md) has it.
+- This change adds no test of `NoLayer` for a `*_`, because [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) has it.

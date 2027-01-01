@@ -8,7 +8,7 @@ A literal that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) accept
 
 ### What is enforced
 
-This PR checks each type in front of a selection set, in each of the three places where one can stand: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias. It does not check an entry before a field, which [pr-entry-validation.md](../../pending/async-enum/pr-entry-validation.md) does.
+This PR checks each type in front of a selection set, in each of the three places where one can stand: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias. It does not check an entry before a field, which [pr-entry-validation.md](./pr-entry-validation.md) does.
 
 1. A type in front of a selection set is defined.
 
@@ -92,7 +92,7 @@ The memo `in_front_of_selection_set` returns the field for one entity. Its argum
 - `Async(*x, *x)` therefore gets only the message of rule 3.
 - `_` is a name like every other one in this PR. [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md) makes it an error of its own and takes it out of rule 4.
 
-- A selection set ends where it ends in the text, also if a nested `fn` is between. A name that a type outside a nested `fn` introduces therefore cannot be introduced again inside that `fn`, although no entry inside the `fn` can use the name from outside, which is rule 2 of [pr-entry-validation.md](../../pending/async-enum/pr-entry-validation.md).
+- A selection set ends where it ends in the text, also if a nested `fn` is between. A name that a type outside a nested `fn` introduces therefore cannot be introduced again inside that `fn`, although no entry inside the `fn` can use the name from outside, which is rule 2 of [pr-entry-validation.md](./pr-entry-validation.md).
 
 The three questions of [pico.md](../../../docs-website/docs/design-docs/pico.md) for the call of the memo in `check_types_in_front`:
 
@@ -128,7 +128,7 @@ export const PetCard = iso(`
 
 ## Why
 
-After [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), `Foo* { name }` compiles, and nothing says that `Foo` removes no layer. The definition of an entity is the one place that says whether the entity can stand in front of a selection set, for an entity of a literal and for one of a plugin, and the memo is the one way to read it. The PR that adds the declaration syntax changes the two functions that set the field, and no reader. A name that is introduced once refers to one type, so [pr-entry-validation.md](../../pending/async-enum/pr-entry-validation.md) needs no rule for which of two types an entry means.
+After [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), `Foo* { name }` compiles, and nothing says that `Foo` removes no layer. The definition of an entity is the one place that says whether the entity can stand in front of a selection set, for an entity of a literal and for one of a plugin, and the memo is the one way to read it. The PR that adds the declaration syntax changes the two functions that set the field, and no reader. A name that is introduced once refers to one type, so [pr-entry-validation.md](./pr-entry-validation.md) needs no rule for which of two types an entry means.
 
 ## Changes
 
@@ -187,7 +187,7 @@ No question of this PR needs the owner before the build.
 - `definition_of_literal` sets `Allowed` by the name of the declaration, in whichever file the declaration is. A project that declares a second `Async` gets the error of today for an entity that is defined more than once.
 - The message of rule 2 writes the four names as text. The other option builds that part of the text from the constant.
 - Rule 4 holds across a nested `fn`. The other option ends the names that count at the `fn`, so that a name of a type outside can be introduced again inside.
-- Rule 4 reads the types of one literal in written order and adds no function for the types around a type. [pr-entry-validation.md](../../pending/async-enum/pr-entry-validation.md) adds `enclosing_types.rs` for its own rules.
+- Rule 4 reads the types of one literal in written order and adds no function for the types around a type. [pr-entry-validation.md](./pr-entry-validation.md) adds `enclosing_types.rs` for its own rules.
 - A type can introduce the name `_` in this PR, and rule 4 has no case of its own for it. [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md) makes the name an error.
 - Go to definition, references and rename treat a type in front of a selection set as a use of its entity from this PR on, and not from the syntax PR on.
 - The names of the enum, the field, the constant and the memo and the texts of the messages are proposals.

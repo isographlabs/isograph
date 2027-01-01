@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from the commit of [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md) (PR 2521), on top of `i2`, which has [pr-entry-validation.md](./pr-entry-validation.md) (PR 2520).
+This PR is not built, and nothing in this file has run. It starts from the commit of [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) (PR 2521), on top of `i2`, which has [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) (PR 2520).
 
 ```text
 // Root.pet(id: String): Cell<Async<Result<Option<Pet>>>>
@@ -84,7 +84,7 @@ An example from the literal to the error, for `=> { match pet(id) { Pending => {
 
 ## Why
 
-The owner decided that no layer is hidden from the author of a selection set. After [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md), braces and a `match` go through a `Cell` that nothing in the literal shows.
+The owner decided that no layer is hidden from the author of a selection set. After [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md), braces and a `match` go through a `Cell` that nothing in the literal shows.
 
 ## Changes
 
@@ -140,8 +140,8 @@ pnpm run format-prettier
 
 ## Depends on
 
-- [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md), after which a field declares its `Cell`.
-- [pr-entry-validation.md](./pr-entry-validation.md), for `entry_layers`, `layers_of_field` and `types_in_front_and_entry_errors`.
+- [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md), after which a field declares its `Cell`.
+- [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), for `entry_layers`, `layers_of_field` and `types_in_front_and_entry_errors`.
 
 It needs no code of [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md), and the two land in either order.
 
@@ -159,7 +159,7 @@ No question of this PR needs the owner before the build.
 
 - The rule is for the `Cell` layers at the outside of the declared type of a field with a function, because the braces go through exactly these. A member of a struct with a `Cell` is [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md). A `Cell` inside an enum layer, as in `Option<Cell<Kennel>>`, keeps what it has today: the braces after the arm `Some` are on the `Cell`, with and without `Cell*`.
 - The check has a message of its own. The other option resolves the braces on the type with the `Cell` and gives the message of a field that a type does not have. Then a field that is declared on every type, such as `log`, could be selected in the braces of a cell that stays, and at run time the selection would still be constructed on the value in the cell.
-- The messages give no advice to write `Cell*`, as the messages of [pr-entry-validation.md](./pr-entry-validation.md) give none.
+- The messages give no advice to write `Cell*`, as the messages of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) give none.
 - The error is at the name of the field.
 - `loadMoreTerms` selects its `match` without an alias, so the key of the object is `presidentsConnection`.
 - The name `selections_inside_cell_errors` and the texts of the two messages are proposals.

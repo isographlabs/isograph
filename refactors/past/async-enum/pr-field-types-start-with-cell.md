@@ -14,7 +14,7 @@ iso(
 );
 ```
 
-The function of `birthplace` returned a cell before this PR, and no type said so. The same change applies to eleven other fields of `demos/presidents` and to every field of the GraphQL plugin except a list of objects, such as `Root.pet`, whose type was `Async<Result<Option<Pet>>>` and is `Cell<Async<Result<Option<Pet>>>>`. Each function returns what it returned before, and TypeScript does not check yet that it returns a cell. That change to TypeScript is the next PR, [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md), so this PR is the first of two steps.
+The function of `birthplace` returned a cell before this PR, and no type said so. The same change applies to eleven other fields of `demos/presidents` and to every field of the GraphQL plugin except a list of objects, such as `Root.pet`, whose type was `Async<Result<Option<Pet>>>` and is `Cell<Async<Result<Option<Pet>>>>`. Each function returns what it returned before, and TypeScript does not check yet that it returns a cell. That change to TypeScript is the next PR, [pr-field-functions-return-a-cell.md](../../pending/async-enum/pr-field-functions-return-a-cell.md), so this PR is the first of two steps.
 
 The PR is built as PR 2521 (commit 1f8415054d), and it is not on `i2` yet.
 
@@ -23,12 +23,12 @@ The PR is built as PR 2521 (commit 1f8415054d), and it is not on `i2` yet.
 ### What changes for an author
 
 - Hover, the graph of the demo and each message show the type with its `Cell`, as in ``Field `Cell<Async<Result<Option<Pet>>>>.name` is not defined.``
-- Braces and a `match` on a field with a function go through each `Cell` at the outside of its declared type, with and without `Cell*` in front of the selection set. `=> { match pet(id) { Pending => {} Ready => {} } }` and `=> Cell* { match pet(id) { Pending => {} Ready => {} } }` are both valid and give the same reader. [pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md) makes the first one an error.
+- Braces and a `match` on a field with a function go through each `Cell` at the outside of its declared type, with and without `Cell*` in front of the selection set. `=> { match pet(id) { Pending => {} Ready => {} } }` and `=> Cell* { match pet(id) { Pending => {} Ready => {} } }` are both valid and give the same reader. [pr-braces-inside-a-cell-need-cell-in-front.md](../../pending/async-enum/pr-braces-inside-a-cell-need-cell-in-front.md) makes the first one an error.
 - A member of a struct with a `Cell` keeps its type, because its cell is a part of the value. Braces on it are on the `Cell`.
 - `iso` demands a `ConstructedField<R>` from the function of a field, where `R` is the type inside those `Cell` layers. For `to Cell<Async<Result<String>>>` that is `ConstructedField<Async<Result<string>>>`, so `latestRecord(…)` and `readField(…)` type check as before. The type of a `_` is inferred from the same type.
-- `President.funFact`, which declared its `Cell` since [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md) and returned `applyDirectly(loaded(wrapper))`, returns `latestRecord(loaded(wrapper))` again.
+- `President.funFact`, which declared its `Cell` since [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) and returned `applyDirectly(loaded(wrapper))`, returns `latestRecord(loaded(wrapper))` again.
 - A field of the GraphQL plugin with a list of objects, such as `Root.pets`, keeps the type `Pet` of one item.
-- No type in front of a selection set acts before [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), so a reader with `Cell*` gets what it got before, and each component keeps every `useCell`.
+- No type in front of a selection set acts before [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md), so a reader with `Cell*` gets what it got before, and each component keeps every `useCell`.
 
 ### The types and signatures
 
@@ -78,7 +78,7 @@ Both demos compile, type check and run their tests with this PR.
 
 ## Depends on
 
-- [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), for the entity `Cell` and its TypeScript type, which is on `i2`.
+- [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md), for the entity `Cell` and its TypeScript type, which is on `i2`.
 - It needs no code of [pr-entry-validation.md](./pr-entry-validation.md). With both PRs, an entry before a field of the GraphQL plugin needs `Cell*` before the type of the entry, which each reader of the demos has.
 
 ## Approval
@@ -89,9 +89,9 @@ The owner approves it, after a subagent that did not write the PR has reviewed i
 
 ### The owner decides
 
-No question of this PR needs the owner. The owner decided that the function of a field that declares `Cell` returns the cell, and [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md) builds that.
+No question of this PR needs the owner. The owner decided that the function of a field that declares `Cell` returns the cell, and [pr-field-functions-return-a-cell.md](../../pending/async-enum/pr-field-functions-return-a-cell.md) builds that.
 
 ### Built as written
 
-- The fields declare `Cell` in this PR, and `Cell*` acts in [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md). Between the two, the compiler resolves braces and a `match` on the type without its `Cell` layers, and at run time the cell is still at the field. The other option is one PR that declares the cells and makes `Cell*` act.
-- A `match` and braces on such a field are valid without `Cell*` after this PR. The error comes with [pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md).
+- The fields declare `Cell` in this PR, and `Cell*` acts in [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md). Between the two, the compiler resolves braces and a `match` on the type without its `Cell` layers, and at run time the cell is still at the field. The other option is one PR that declares the cells and makes `Cell*` act.
+- A `match` and braces on such a field are valid without `Cell*` after this PR. The error comes with [pr-braces-inside-a-cell-need-cell-in-front.md](../../pending/async-enum/pr-braces-inside-a-cell-need-cell-in-front.md).

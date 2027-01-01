@@ -95,7 +95,7 @@ In the object that `valueOfBlock` gets, every layer of the type of each field is
 - A `Block` is at the object of a block after an alias inside this block. In `Cell* Async(*await) { later: Result* { *await age } }` with `Pet.age` of the type `Cell<Async<Result<Number>>>`, the `Cell` of `age` has `block: 1` and `index: 0`, its `Async` has `block: 1` and `index: 1`, and its `Result` has `block: 0` and `index: 0`.
 - `Layers` has no node for an `Array`, so the function passes an array on as it is.
 
-`removeLayers` checks nothing. Validation reports a literal in which a type in front removes a layer inside a nested `fn`, or a layer inside a `Cell` that no `Cell` before that type removes ([pr-entry-validation.md](./pr-entry-validation.md#what-is-enforced)). So no `Removed` is inside a cell that stays or inside a nested `fn`. Inside the `payload` of a `Removed` of a `'Cell'` item, every `Removed` is of the same item, of a later item of the same block, or of an item of a block inside that block.
+`removeLayers` checks nothing. Validation reports a literal in which a type in front removes a layer inside a nested `fn`, or a layer inside a `Cell` that no `Cell` before that type removes ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#what-is-enforced)). So no `Removed` is inside a cell that stays or inside a nested `fn`. Inside the `payload` of a `Removed` of a `'Cell'` item, every `Removed` is of the same item, of a later item of the same block, or of an item of a block inside that block.
 
 ### The value of a block
 

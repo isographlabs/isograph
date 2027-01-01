@@ -108,7 +108,7 @@ The owner approves it, after a subagent that did not write the PR has reviewed i
 ### The owner decides
 
 - Can a field that is declared on `Cell<T>` still be selected in the braces of a member of the type `Cell<Pet>`? Before this PR, the braces on such a member are on the `Cell`, so `field<T> Cell<T>.describe` can be selected there.
-  - No. This file is written with this option, which is what a field with a function has since [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md). Such a field is selected after a type whose braces are on the `Cell`, which no form of a selection gives for a member.
+  - No. This file is written with this option, which is what a field with a function has since [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md). Such a field is selected after a type whose braces are on the `Cell`, which no form of a selection gives for a member.
   - Yes, in braces without a `Cell` in front. Then the braces on a member are on the value in the cell with `Cell*` and on the `Cell` without it, and the generated plan needs a step for each of the two.
 
 ### Built as written

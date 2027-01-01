@@ -162,7 +162,7 @@ The owner approves it, after a subagent that did not write the PR has reviewed i
 
 - The introduced name shows the two types of its type in front, because the name cannot be taken away without the type. The other option keeps only the text of the first PR there.
 - The hover reads the reader selection set of the whole declaration and shows no fenced block while one selection of the declaration has an error. The other option is a memo that returns the reader item of one block, which `reader_selection_set` does not offer today.
-- The type without a type in front is printed from the copy also where the literal without that type has an error. Without `Cell*`, a layer inside the cell can be removed there, which rules 6 and 7 of [pr-entry-validation.md](./pr-entry-validation.md) forbid.
+- The type without a type in front is printed from the copy also where the literal without that type has an error. Without `Cell*`, a layer inside the cell can be removed there, which rules 6 and 7 of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) forbid.
 - The two lines `// without …` and `// with …` are comments of TypeScript inside the fence. The other option is a line of Markdown before each of two fences, which is right for every host language.
 - `TestHostLanguage` and `InHost` return an empty string, so their hover has an empty fence, as it has for a top-level `fn`.
 - The PR adds no fixture and changes the one of the first PR.
