@@ -604,8 +604,8 @@ With two `required` keywords, each `Option` goes to a layer of its own, and the 
 
 ```ts
 export const PetNames = iso(`
-  field Owner.PetNames async* try* required(*list) => required(*item) => {
-    *item *list pets {
+  field Owner.PetNames async* try* required(*outer) => required(*inner) => {
+    *inner *outer pets {
       name
     }
   }
