@@ -650,7 +650,7 @@ mod validation_tests {
         assert_eq!(
             errors_in("iso(`field Owner.x => { displayName { id } }`)", &[]),
             (
-                "Field `Owner.displayName` declares no `to`, so its type is `_`. Nothing can be selected on a `_`.".to_owned(),
+                "A selection does not fit `_`.".to_owned(),
                 "{ id }".to_owned()
             )
                 .wrap_vec()
@@ -1183,7 +1183,7 @@ mod validation_tests {
             vec![
                 "Entity `Ownr` is not defined.",
                 "Field `Owner.nope` is not defined.",
-                "Field `Owner.displayName` declares no `to`, so its type is `_`. Nothing can be selected on a `_`.",
+                "A selection does not fit `_`.",
                 "Entity `Owner` is defined more than once.",
             ]
         );

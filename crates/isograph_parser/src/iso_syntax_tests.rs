@@ -1460,7 +1460,7 @@ fn an_opaque_type_is_an_error_in_every_type_that_is_not_after_to() {
     ] {
         assert_eq!(
             errors_of(literal),
-            "`_` can only stand in the type after `to` of a field."
+            "The type `_` is not allowed here."
                 .to_owned()
                 .with_span(span_of(literal, "_"))
                 .wrap_vec(),

@@ -186,20 +186,6 @@ where
         });
     };
     let declared = |name: VariableName| variables.iter().find(|variable| variable.name == name);
-    let is_undeclared = match value.item.reference() {
-        NonConstantValue::Variable(variable) => declared(variable.0).is_none(),
-        _ => false,
-    };
-    if let (Some(FieldType::Opaque(_)), false) = (expected, is_undeclared) {
-        emit(
-            report,
-            ValueError::Message(
-                "The expected type is `_`. No value can be passed to a `_`.".to_owned(),
-            )
-            .with_span(value.location),
-        );
-        return None;
-    }
     let mut literal = |found: EntityName| {
         let expected = expected?;
         let written = WrittenValueType::Name(found);

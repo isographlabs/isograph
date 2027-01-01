@@ -14,8 +14,8 @@ pub(crate) use expected_enum::{
 pub(crate) use extra_arguments::extra_argument_removal;
 use missing_field::closed_selection;
 pub(crate) use missing_field::{ReplaceableSelection, field_to_create, selections_in_other_fields};
+pub(crate) use opaque_selection::SELECTION_ON_OPAQUE_TYPE;
 use opaque_selection::selection_set_removal;
-pub(crate) use opaque_selection::{no_target_message, opaque_record_message};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -523,9 +523,7 @@ fn check_types_in_front<TProfile: CompilationProfile>(
         match in_front_of_selection_set(db, client, name) {
             Some(InFrontOfSelectionSet::Allowed) => {}
             Some(InFrontOfSelectionSet::NotAllowed) => report(Diagnostic::new(
-                format!(
-                    "`{name}` cannot stand in front of a selection set. Only `Async`, `Result`, `Option` and `Cell` can."
-                ),
+                format!("Expected `Async`, `Result`, `Option` or `Cell`, found `{name}`."),
                 location,
             )),
             None => {
@@ -541,7 +539,7 @@ fn check_types_in_front<TProfile: CompilationProfile>(
             .filter(|introduced| introduced.item.0 == "_")
             .for_each(|introduced| {
                 report(Diagnostic::new(
-                    "No type can introduce the name `_`. `*_` before a field marks a layer that stays.",
+                    "The name `_` is not allowed here.",
                     LiteralSpan(introduced.location),
                 ));
             });
@@ -550,7 +548,7 @@ fn check_types_in_front<TProfile: CompilationProfile>(
         };
         let [introduced] = names.as_slice() else {
             report(Diagnostic::new(
-                "The parentheses after a type in front of a selection set hold exactly one name, as in `(*await)`.",
+                format!("Expected one name, found {}.", names.len()),
                 location,
             ));
             return;
@@ -565,19 +563,19 @@ fn check_types_in_front<TProfile: CompilationProfile>(
             },
             TypeInFrontParent::SelectableDeclaration(_) => u32::MAX,
         };
-        let first = introduced_names.iter().find(|(other, _, end)| {
-            *other == introduced.item.0 && *end > introduced.location.start
-        });
-        if let Some((_, type_name, _)) = first {
+        let is_declared = introduced_names
+            .iter()
+            .any(|(other, end)| *other == introduced.item.0 && *end > introduced.location.start);
+        if is_declared {
             report(Diagnostic::new(
                 format!(
-                    "`{type_name}` already introduces the name `*{}`.",
+                    "The name `*{}` is declared more than once.",
                     introduced.item.0
                 ),
                 LiteralSpan(introduced.location),
             ));
         }
-        introduced_names.push((introduced.item.0, name, end_of_scope));
+        introduced_names.push((introduced.item.0, end_of_scope));
     });
     every_type_is_valid
 }
@@ -1219,10 +1217,7 @@ fn validate_selection<TProfile: CompilationProfile>(
                     })
                     .into_iter()
                     .collect(),
-                ..Diagnostic::new(
-                    no_target_message(db, client, field),
-                    LiteralSpan(nested.location),
-                )
+                ..Diagnostic::new(SELECTION_ON_OPAQUE_TYPE, LiteralSpan(nested.location))
             }),
             Some(target) => {
                 validate_body(

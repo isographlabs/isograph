@@ -257,11 +257,9 @@ fn parse_entity_name(
     let WithSpan { item, location } = parse_type_name(cursor)?;
     match item {
         TypeName::Entity(name) => name.with_span(location).wrap_ok(),
-        TypeName::Opaque(_) => Diagnostic::new(
-            "`_` can only stand in the type after `to` of a field.",
-            LiteralSpan(location),
-        )
-        .wrap_err(),
+        TypeName::Opaque(_) => {
+            Diagnostic::new("The type `_` is not allowed here.", LiteralSpan(location)).wrap_err()
+        }
     }
 }
 

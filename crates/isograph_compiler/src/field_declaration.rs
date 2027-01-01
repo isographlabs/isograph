@@ -40,7 +40,7 @@ use crate::selectable_definition::{
     field_argument_definitions, field_function, field_parents, field_target, field_type,
     field_type_parameters, parent_type_parameters,
 };
-use crate::validation::{EnumSelection, ParentType, TypeSource, no_target_message};
+use crate::validation::{EnumSelection, ParentType, SELECTION_ON_OPAQUE_TYPE, TypeSource};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
@@ -787,7 +787,7 @@ fn reader_selection<TProfile: CompilationProfile>(
     let target = match (record, selection.selection_set.as_ref()) {
         (None, None) => SelectedTarget::Opaque,
         (None, Some(_)) => {
-            return Diagnostic::new(no_target_message(db, client, field), None).wrap_err();
+            return Diagnostic::new(SELECTION_ON_OPAQUE_TYPE, None).wrap_err();
         }
         (Some(record), None) => SelectedTarget::WholeRecord(record),
         (Some(record), Some(nested)) => {
@@ -949,11 +949,7 @@ mod tests {
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),
-            Diagnostic::new(
-                "Field `Root.name` declares no `to`, so its type is `_`. Nothing can be selected on a `_`.",
-                None,
-            )
-            .wrap_err()
+            Diagnostic::new("A selection does not fit `_`.", None).wrap_err()
         );
     }
 

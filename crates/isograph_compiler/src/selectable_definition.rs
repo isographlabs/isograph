@@ -691,25 +691,6 @@ pub fn field_cells_at_outside<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TargetClause {
-    Omitted,
-    Written,
-}
-
-#[memo]
-pub(crate) fn target_clause<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> DiagnosticResult<TargetClause> {
-    match field_definition(db, client, field)?.target {
-        None => TargetClause::Omitted,
-        Some(_) => TargetClause::Written,
-    }
-    .wrap_ok()
-}
-
 /// The record that a selection set on `field` reads. `None` when the type of
 /// the field is `_`. `Some(Err(_))` when the type has an error, and when no
 /// definition has this key. For a member of the type `Array<X>` this is `X`.

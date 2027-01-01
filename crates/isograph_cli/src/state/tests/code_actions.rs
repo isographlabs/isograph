@@ -255,7 +255,7 @@ fn removing_an_opaque_selection_set_preserves_the_directive_and_sibling() {
                   nested { name }\n\
                   }, second: take(2) }`)(view);";
     assert_eq!(
-        after_quick_fix(buffer, "Nothing can be selected"),
+        after_quick_fix(buffer, "A selection does not fit"),
         buffer.replace(" @loadable {\nnested { name }\n}", " @loadable")
     );
 }
@@ -265,7 +265,7 @@ fn a_selection_set_with_a_parse_error_can_be_removed() {
     let buffer = "export const name = iso(`field String.name`)(read);\n\
                   export const page = iso(`field String.page => { name { first last } }`)(view);";
     assert_eq!(
-        after_quick_fix(buffer, "Nothing can be selected"),
+        after_quick_fix(buffer, "A selection does not fit"),
         buffer.replace("name { first last }", "name")
     );
 }
@@ -274,7 +274,7 @@ fn a_selection_set_with_a_parse_error_can_be_removed() {
 fn a_selection_set_without_a_closing_brace_cannot_be_removed() {
     let buffer = "export const name = iso(`field String.name`)(read);\n\
                   export const page = iso(`field String.page => { name { \"first } , last }`)(view);";
-    assert!(quick_fixes(buffer, "declares no `to`").is_empty());
+    assert!(quick_fixes(buffer, "A selection does not fit").is_empty());
 }
 
 #[test]
@@ -288,7 +288,7 @@ fn a_selection_set_in_an_unclosed_set_or_match_cannot_be_removed() {
              export const text = iso(`field Root.text to Option<String>`)(read);\n\
              export const page = iso(`{literal}`)(view);"
         );
-        let fixes = quick_fixes(buffer.as_str(), "declares no `to`");
+        let fixes = quick_fixes(buffer.as_str(), "A selection does not fit");
         assert!(fixes.is_empty(), "{literal}");
     }
 }
@@ -297,7 +297,7 @@ fn a_selection_set_in_an_unclosed_set_or_match_cannot_be_removed() {
 fn text_that_did_not_parse_after_a_declaration_prevents_an_edit_of_its_selections() {
     let buffer = "export const next = iso(`field String.next too String`)(read);\n\
                   export const page = iso(`field String.page => { next { name } }`)(view);";
-    assert!(quick_fixes(buffer, "declares no `to`").is_empty());
+    assert!(quick_fixes(buffer, "A selection does not fit").is_empty());
 }
 
 fn created_fields(buffer: &str) -> Vec<(String, String)> {

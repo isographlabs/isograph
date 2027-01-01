@@ -49,10 +49,7 @@ fn errors_of_a_fallback_of_an_opaque_type(fallback: &str) -> Vec<(String, String
 fn no_value_fits_an_opaque_type() {
     assert_eq!(
         errors_of_a_fallback_of_an_opaque_type("Option.Some(1)"),
-        [error(
-            "1",
-            "The expected type is `_`. No value can be passed to a `_`."
-        )]
+        [error("1", "A value of type `Number` does not fit `_`.")]
     );
 }
 

@@ -73,10 +73,7 @@ fn nothing_can_be_selected_on_a_field_that_writes_an_opaque_type() {
     );
     assert_eq!(
         fixture_errors(db.reference()),
-        [error(
-            "{ level }",
-            "Field `Root.plain` has type `_`. Nothing can be selected on a `_`."
-        )]
+        [error("{ level }", "A selection does not fit `_`.")]
     );
 }
 
@@ -92,10 +89,7 @@ fn an_arm_selects_nothing_from_an_opaque_payload() {
         );
         assert_eq!(
             fixture_errors(db.reference()),
-            [error(
-                at,
-                "The payload of `Ok` has type `_`. Nothing can be selected on a `_`."
-            )],
+            [error(at, "A selection does not fit `_`.")],
             "{arm}"
         );
     }
@@ -118,10 +112,7 @@ fn nothing_can_be_selected_on_a_member_whose_type_parameter_is_an_opaque_type() 
     );
     assert_eq!(
         fixture_errors(db.reference()),
-        [error(
-            "level",
-            "`node` has type `_`. Nothing can be selected on a `_`."
-        )]
+        [error("level", "A selection does not fit `_`.")]
     );
 }
 
@@ -371,7 +362,7 @@ fn a_message_names_a_field_with_the_type_parameters_that_its_declaration_writes(
                 ),
                 error(
                     "{ b }",
-                    "Field `Option<T>.a` declares no `to`, so its type is `_`. Nothing can be selected on a `_`.",
+                    "A selection does not fit `_`.",
                 ),
             ],
         ),

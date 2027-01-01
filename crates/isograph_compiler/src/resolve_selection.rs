@@ -27,8 +27,8 @@ use crate::selectable_definition::{
     parent_type_parameters, selectable_kind,
 };
 use crate::validation::{
-    EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
-    field_to_create, opaque_record_message, selections_in_other_fields,
+    EnumSelection, NonEnumType, ParentType, ReplaceableSelection, SELECTION_ON_OPAQUE_TYPE,
+    expected_enum_message, field_to_create, selections_in_other_fields,
 };
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, EntityKeyword,
@@ -52,7 +52,7 @@ fn entity_type(
             NonEnumType::WildcardPayload
         }
         FieldType::Parameter(name) => NonEnumType::Parameter(name.dereference()),
-        FieldType::Opaque(_) => return opaque_record_message(parent.type_source).wrap_err(),
+        FieldType::Opaque(_) => return SELECTION_ON_OPAQUE_TYPE.to_owned().wrap_err(),
     };
     expected_enum_message(parent, found.reference(), selection).wrap_err()
 }
@@ -343,7 +343,7 @@ fn unmatched<TProfile: CompilationProfile>(
 ) -> Option<String> {
     let record = parent.type_;
     let Some(owner) = FieldOwner::of_record(record) else {
-        return opaque_record_message(parent.type_source).wrap_some();
+        return SELECTION_ON_OPAQUE_TYPE.to_owned().wrap_some();
     };
     if let Err(message) = check_plugin_field(db, client, owner, field) {
         return message;

@@ -30,7 +30,7 @@ fn an_enum_of_the_project_cannot_stand_in_front_of_a_selection_set() {
         literal_errors("field Pet.PetCard => Stay* { name }"),
         [error(
             "Stay",
-            "`Stay` cannot stand in front of a selection set. Only `Async`, `Result`, `Option` and `Cell` can."
+            "Expected `Async`, `Result`, `Option` or `Cell`, found `Stay`."
         )]
     );
 }
@@ -39,10 +39,7 @@ fn an_enum_of_the_project_cannot_stand_in_front_of_a_selection_set() {
 fn a_type_in_front_of_a_selection_set_introduces_exactly_one_name() {
     assert_eq!(
         literal_errors("field Pet.PetCard => Async(*await, *now) { name }"),
-        [error(
-            "Async",
-            "The parentheses after a type in front of a selection set hold exactly one name, as in `(*await)`."
-        )]
+        [error("Async", "Expected one name, found 2.")]
     );
 }
 
@@ -50,10 +47,7 @@ fn a_type_in_front_of_a_selection_set_introduces_exactly_one_name() {
 fn a_type_in_front_of_a_selection_set_cannot_introduce_an_underscore() {
     assert_eq!(
         literal_errors("field Pet.PetCard => Async(*_) { name }"),
-        [error(
-            "*_",
-            "No type can introduce the name `_`. `*_` before a field marks a layer that stays."
-        )]
+        [error("*_", "The name `_` is not allowed here.")]
     );
 }
 
@@ -73,7 +67,7 @@ fn a_name_that_is_introduced_a_second_time_is_an_error_at_the_second_one() {
             .flatten()
             .map(|error| (error.location, error.message.to_string()))
             .collect::<Vec<_>>();
-        let message = "`Async` already introduces the name `*x`.";
+        let message = "The name `*x` is declared more than once.";
         let expected = expected
             .into_iter()
             .map(|location| (location, message.to_owned()))
@@ -117,7 +111,7 @@ fn a_name_at_a_cell_without_a_layer_of_its_type_inside_is_at_a_layer_of_another_
         errors_of_selection("Async<Cell<String>>", "Async(*await) { *await *_ name }"),
         [error(
             "*await",
-            "`*await` is introduced by `Async`, and the layer at its position is `Cell`."
+            "`*await` does not fit `Async<Cell<String>>`."
         )]
     );
 }

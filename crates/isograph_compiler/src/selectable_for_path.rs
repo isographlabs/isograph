@@ -23,7 +23,7 @@ use crate::resolve_selection::{
     selection_details, wildcard_payload,
 };
 use crate::type_parameter_for_path::{type_parameters_around_value, type_parameters_in_scope};
-use crate::validation::{ParentType, no_target_message};
+use crate::validation::{ParentType, SELECTION_ON_OPAQUE_TYPE};
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, IsographDb, ParameterSource,
     field_argument_definitions, field_parent,
@@ -88,7 +88,7 @@ fn target_record<TProfile: CompilationProfile>(
         selection.inner.type_arguments.as_ref(),
     );
     selected_target(db, client, selected.reference())
-        .ok_or_else(|| Diagnostic::new(no_target_message(db, client, selected.field), None))?
+        .ok_or_else(|| Diagnostic::new(SELECTION_ON_OPAQUE_TYPE, None))?
 }
 
 pub enum RecordStep<'a> {

@@ -14,7 +14,7 @@ export const undefinedTypeWithName = iso(`field Root.undefinedTypeWithName => Fo
 export const enumOfTheProject = iso(`field Root.enumOfTheProject => Stay* { pet { name } }`)(() => null);
 export const structOfTheProject = iso(`field Root.structOfTheProject => Pet* { pet { name } }`)(() => null);
 
-src/page.ts:8:69: `Stay` cannot stand in front of a selection set. Only `Async`, `Result`, `Option` and `Cell` can.
+src/page.ts:8:69: Expected `Async`, `Result`, `Option` or `Cell`, found `Stay`.
 export const undefinedType = iso(`field Root.undefinedType => Foo* { pet { name } }`)(() => null);
 export const undefinedTypeWithName = iso(`field Root.undefinedTypeWithName => Foo(*foo) { pet { name } }`)(() => null);
 export const enumOfTheProject = iso(`field Root.enumOfTheProject => Stay* { pet { name } }`)(() => null);
@@ -22,7 +22,7 @@ export const enumOfTheProject = iso(`field Root.enumOfTheProject => Stay* { pet 
 export const structOfTheProject = iso(`field Root.structOfTheProject => Pet* { pet { name } }`)(() => null);
 export const otherBuiltInType = iso(`field Root.otherBuiltInType => Array* { pet { name } }`)(() => null);
 
-src/page.ts:9:73: `Pet` cannot stand in front of a selection set. Only `Async`, `Result`, `Option` and `Cell` can.
+src/page.ts:9:73: Expected `Async`, `Result`, `Option` or `Cell`, found `Pet`.
 export const undefinedTypeWithName = iso(`field Root.undefinedTypeWithName => Foo(*foo) { pet { name } }`)(() => null);
 export const enumOfTheProject = iso(`field Root.enumOfTheProject => Stay* { pet { name } }`)(() => null);
 export const structOfTheProject = iso(`field Root.structOfTheProject => Pet* { pet { name } }`)(() => null);
@@ -30,7 +30,7 @@ export const structOfTheProject = iso(`field Root.structOfTheProject => Pet* { p
 export const otherBuiltInType = iso(`field Root.otherBuiltInType => Array* { pet { name } }`)(() => null);
 export const afterAnAlias = iso(`field Root.afterAnAlias => { details: Foo* { pet { name } } }`)(() => null);
 
-src/page.ts:10:69: `Array` cannot stand in front of a selection set. Only `Async`, `Result`, `Option` and `Cell` can.
+src/page.ts:10:69: Expected `Async`, `Result`, `Option` or `Cell`, found `Array`.
 export const enumOfTheProject = iso(`field Root.enumOfTheProject => Stay* { pet { name } }`)(() => null);
 export const structOfTheProject = iso(`field Root.structOfTheProject => Pet* { pet { name } }`)(() => null);
 export const otherBuiltInType = iso(`field Root.otherBuiltInType => Array* { pet { name } }`)(() => null);
@@ -46,7 +46,7 @@ export const afterAnAlias = iso(`field Root.afterAnAlias => { details: Foo* { pe
 export const afterANestedFn = iso(`field Root.afterANestedFn => { load: fn() => Stay* { pet { name } } }`)(() => null);
 export const twoNames = iso(`field Root.twoNames => Async(*await, *now) { pet { name } }`)(() => null);
 
-src/page.ts:12:81: `Stay` cannot stand in front of a selection set. Only `Async`, `Result`, `Option` and `Cell` can.
+src/page.ts:12:81: Expected `Async`, `Result`, `Option` or `Cell`, found `Stay`.
 export const otherBuiltInType = iso(`field Root.otherBuiltInType => Array* { pet { name } }`)(() => null);
 export const afterAnAlias = iso(`field Root.afterAnAlias => { details: Foo* { pet { name } } }`)(() => null);
 export const afterANestedFn = iso(`field Root.afterANestedFn => { load: fn() => Stay* { pet { name } } }`)(() => null);
@@ -54,7 +54,7 @@ export const afterANestedFn = iso(`field Root.afterANestedFn => { load: fn() => 
 export const twoNames = iso(`field Root.twoNames => Async(*await, *now) { pet { name } }`)(() => null);
 export const sameNameTwice = iso(`field Root.sameNameTwice => Async(*x) Result(*x) { pet { name } }`)(() => null);
 
-src/page.ts:13:53: The parentheses after a type in front of a selection set hold exactly one name, as in `(*await)`.
+src/page.ts:13:53: Expected one name, found 2.
 export const afterAnAlias = iso(`field Root.afterAnAlias => { details: Foo* { pet { name } } }`)(() => null);
 export const afterANestedFn = iso(`field Root.afterANestedFn => { load: fn() => Stay* { pet { name } } }`)(() => null);
 export const twoNames = iso(`field Root.twoNames => Async(*await, *now) { pet { name } }`)(() => null);
@@ -62,20 +62,20 @@ export const twoNames = iso(`field Root.twoNames => Async(*await, *now) { pet { 
 export const sameNameTwice = iso(`field Root.sameNameTwice => Async(*x) Result(*x) { pet { name } }`)(() => null);
 export const underscoreAsName = iso(`field Root.underscoreAsName => Async(*_) Result(*_) { pet { name } }`)(() => null);
 
-src/page.ts:14:80: `Async` already introduces the name `*x`.
+src/page.ts:14:80: The name `*x` is declared more than once.
 export const afterANestedFn = iso(`field Root.afterANestedFn => { load: fn() => Stay* { pet { name } } }`)(() => null);
 export const twoNames = iso(`field Root.twoNames => Async(*await, *now) { pet { name } }`)(() => null);
 export const sameNameTwice = iso(`field Root.sameNameTwice => Async(*x) Result(*x) { pet { name } }`)(() => null);
                                                                                ^^
 export const underscoreAsName = iso(`field Root.underscoreAsName => Async(*_) Result(*_) { pet { name } }`)(() => null);
 
-src/page.ts:15:75: No type can introduce the name `_`. `*_` before a field marks a layer that stays.
+src/page.ts:15:75: The name `_` is not allowed here.
 export const twoNames = iso(`field Root.twoNames => Async(*await, *now) { pet { name } }`)(() => null);
 export const sameNameTwice = iso(`field Root.sameNameTwice => Async(*x) Result(*x) { pet { name } }`)(() => null);
 export const underscoreAsName = iso(`field Root.underscoreAsName => Async(*_) Result(*_) { pet { name } }`)(() => null);
                                                                           ^^
 
-src/page.ts:15:86: No type can introduce the name `_`. `*_` before a field marks a layer that stays.
+src/page.ts:15:86: The name `_` is not allowed here.
 export const twoNames = iso(`field Root.twoNames => Async(*await, *now) { pet { name } }`)(() => null);
 export const sameNameTwice = iso(`field Root.sameNameTwice => Async(*x) Result(*x) { pet { name } }`)(() => null);
 export const underscoreAsName = iso(`field Root.underscoreAsName => Async(*_) Result(*_) { pet { name } }`)(() => null);
