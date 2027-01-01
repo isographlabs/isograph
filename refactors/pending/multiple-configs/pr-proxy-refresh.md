@@ -59,4 +59,4 @@ This PR follows [the capability comparison](./pr-compare-capabilities.md).
 
 ## Approval
 
-A subagent that did not write the PR reviews it. The change is local to the proxy and needs no owner review under [the landing rules](../../../AGENTS.md#landing).
+A subagent that did not write the PR reviews it. The owner approves the PR before it lands.

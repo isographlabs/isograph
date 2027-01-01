@@ -55,4 +55,4 @@ pnpm exec prettier --check zed-extension/README.md docs-website/docs/workflow.md
 
 ## Approval
 
-An independent subagent reviews the settings change after the owner settles the demo binary question.
+An independent subagent reviews the settings change after the owner settles the demo binary question. The owner approves the PR before it lands.

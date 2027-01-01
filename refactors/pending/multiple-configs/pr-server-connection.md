@@ -50,4 +50,4 @@ cargo test -p ts_graphql_react_isograph_cli --test cli
 
 ## Dependencies and review
 
-This PR starts on `i2`. A subagent that did not write the PR reviews the move. The move needs no owner approval.
+This PR starts on `i2`. A subagent that did not write the PR reviews the move.

@@ -39,4 +39,4 @@ cargo test -p ts_graphql_react_isograph_cli --test cli
 
 ## Approval
 
-An independent subagent reviews the PR. The change is small and outside the core libraries, so it needs no owner approval to land.
+An independent subagent reviews the PR. The owner approves the PR before it lands.

@@ -61,4 +61,4 @@ cargo test -p ts_graphql_react_isograph_cli --test cli
 
 ## Dependencies and review
 
-This PR follows [the editor watch](./pr-watch-configs.md). A subagent that did not write the PR reviews the change. The change is small and outside the core libraries, so it needs no owner approval to land.
+This PR follows [the editor watch](./pr-watch-configs.md). A subagent that did not write the PR reviews the change. The owner approves the PR before it lands.

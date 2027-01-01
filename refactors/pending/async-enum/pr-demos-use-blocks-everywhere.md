@@ -722,7 +722,7 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 ## Approval
 
-`AGENTS.md` asks for no PR and no approval for a change of a demo, of a test and of the docs, and this PR changes nothing else. [enum-block-prs.md](./enum-block-prs.md) lists it with the approval of the owner.
+The owner approves this PR before it lands, as [the series](./enum-block-prs.md) specifies.
 
 ## Decisions needed before the build
 

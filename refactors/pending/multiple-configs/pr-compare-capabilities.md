@@ -102,4 +102,4 @@ cargo test -p ts_graphql_react_isograph_cli --test cli
 
 ## Dependencies and review
 
-This PR follows [the handling of a failed initialization](./pr-failed-initialize.md). A subagent that did not write the PR reviews it. The warning needs no owner review under [the landing rules](../../../AGENTS.md#landing).
+This PR follows [the handling of a failed initialization](./pr-failed-initialize.md). A subagent that did not write the PR reviews it. The owner approves the PR before it lands.

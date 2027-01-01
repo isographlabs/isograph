@@ -146,7 +146,7 @@ It does not depend on [pr-stays-entry.md](./pr-stays-entry.md). The starred form
 
 ## Approval
 
-A subagent that did not write the PR reviews it, and the owner does not approve it. By "Landing" in `AGENTS.md`, a change that is not core and not particularly complicated needs no approval, and this PR changes only the text of hover and the visibility of six types and three functions of the compiler. The texts are a design of this file, and the owner approves this file before the build.
+The owner approves the hover text before implementation. An independent subagent reviews the PR and the owner approves it before it lands.
 
 ## Decisions needed before the build
 

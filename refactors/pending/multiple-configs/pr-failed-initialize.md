@@ -42,4 +42,4 @@ cargo test -p ts_graphql_react_isograph_cli --test cli
 
 ## Dependencies and review
 
-This PR follows [the connection worker](./pr-connect-in-background.md). An independent subagent reviews the change. The fix is local to the proxy and needs no owner approval under [the landing rules](../../../AGENTS.md#landing).
+This PR follows [the connection worker](./pr-connect-in-background.md). An independent subagent reviews the change. The owner approves the PR before it lands.
