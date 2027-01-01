@@ -1,11 +1,13 @@
 import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
-// `*_` keeps the `Async` of `favoritePhrase`, and `*catch` is for its `Result`.
+// These forms change nothing yet. Later, `Cell*` and `Result*` remove these
+// layers from each field, `*await` removes the `Async` of `nicknames`, and
+// `*_` keeps the `Async` of `favoritePhrase`.
 export const PetDetails = iso(`
-  field Pet.PetDetails => Cell* Async(*await) Result(*catch) {
-    *catch *await nicknames
-    *catch *_ favoritePhrase
+  field Pet.PetDetails => Cell* Async(*await) Result* {
+    *await nicknames
+    *_ favoritePhrase
   }
 `)(({ data }) => {
   return function PetDetailsComponent() {
