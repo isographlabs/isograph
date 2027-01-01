@@ -29,7 +29,7 @@ If the proxy cannot start a daemon, the editor shows the error once for that pro
 
 ## When a config changes
 
-The proxy asks editors that support dynamic registration to watch the three config filenames. When the editor reports a change, the proxy repeats the search for open files. If a file changes projects, the proxy closes the document in the old server, opens its unsaved text in the new server and requests fresh colors when the editor supports that request. Only the current server can change the diagnostics of an open document.
+The proxy asks editors that support dynamic registration to watch the three config filenames. When the editor reports a change, the proxy repeats the search for open files. If a file changes projects, the proxy closes the document in the old server and opens its unsaved text in the new server. The new server asks the editor to refresh the colors if the editor supports that request. Only the current server can change the diagnostics of an open document.
 
 A running daemon reloads its own config. A change to a config whose daemon failed to start lets the proxy retry. For changes outside the folders the editor watches, reopening the file repeats the search and restarting the language server retries failed starts.
 
@@ -41,12 +41,12 @@ The first five PRs change the same proxy in sequence.
 2. [A worker thread starts and connects to the daemon.](./multiple-configs/pr-connect-in-background.md)
 3. [The proxy warns when a replacement daemon advertises different capabilities.](./multiple-configs/pr-compare-capabilities.md)
 4. [The proxy gives each request to the editor a unique ID.](./multiple-configs/pr-proxy-refresh.md)
-5. [The proxy routes each document to its project.](./multiple-configs/pr-route-documents.md)
+5. [The proxy routes each document to its project.](./multiple-configs/pr-route-documents.md) The [decision about diagnostics for a shared file](./multiple-configs/pr-route-documents.md#decision-for-the-owner) is open.
 
 After routing, these changes can land independently.
 
 - [The editor formats files without a config.](./multiple-configs/pr-format-without-config.md)
-- [The workspace settings and editor guides cover both demos.](./multiple-configs/pr-editor-settings.md)
+- [The workspace settings and editor guides cover both demos.](./multiple-configs/pr-editor-settings.md) The [decision about the local compiler for Pets](./multiple-configs/pr-editor-settings.md#decision-needed-before-the-build) is open.
 - [The proxy moves open documents when a config appears or disappears.](./multiple-configs/pr-watch-configs.md) Once the editor reports config changes, [the proxy can retry a failed start when the user repairs the config.](./multiple-configs/pr-retry-config.md)
 
-The `cargo` commands in the PR files use [the repository's Cargo wrapper](https://github.com/isographlabs/isograph/blob/i2/AGENTS.md#the-computer).
+The `cargo` commands in the PR files use [the Cargo wrapper](../../AGENTS.md#the-computer).
