@@ -14,7 +14,7 @@ I propose that the store number queries when they start. Each cell remembers the
 
 Both pages would keep Mimi. In the [case where AgePage responds first](../../../demos/pets/test/graphqlPages.test.ts#L428-L441), both responses contain Makayla. The earlier query still supplies Makayla’s name even though the store skips its write to `Query.pets`. [Different arguments](../../../demos/pets/test/graphqlPages.test.ts#L443-L452) remain independent.
 
-## When does a missing value become an error?
+## How does a failed request affect readers?
 
 [Today](../../../demos/pets/test/graphqlPages.test.ts#L503-L522), one failed query gives both pages `Result.Err` while the other query is running. Conversely, starting a retry clears the error and disposing the retry leaves the first page pending indefinitely. [Upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/libs/isograph-react/src/core/read.ts#L91-L122) can consult the request of each fragment. In i2 both readers receive one cell.
 
@@ -28,8 +28,8 @@ Should an error belong to each call or to the shared field? I propose keeping th
 
 When [AgePage adds Henry](../../../demos/pets/test/graphqlPages.test.ts#L204-L220), `HomePage` starts reading Henry’s name. Its request has finished. The test opens `HomePage` again to get the name. [Upstream waits for a store change](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/libs/isograph-react/src/core/read.ts#L91-L122), which can also require another query.
 
-The plugin could report the missing value immediately, merge the selections of mounted pages into outgoing queries, or repeat an affected query. Merging changes the generated operation and cannot cover a page opened after dispatch. I propose keeping each mounted request’s generated selections, variables and root until cleanup. After a response, if a changed link exposes a missing field and no running request covers it, the plugin repeats one covering query with its original arguments. This also works for a single link and for schemas without `node`. The cost is another round trip and another copy of the other fields in that query.
+The plugin could leave the field pending, merge the selections of mounted pages into outgoing queries, or repeat an affected query. Merging changes the generated operation and cannot cover a page opened after dispatch. I propose keeping each mounted request’s generated selections, variables and root until cleanup. After a response, if a changed link exposes a missing field and no running request covers it, the plugin repeats one covering query with its original arguments. This also works for a single link and for schemas without `node`. The cost is another round trip and another copy of the other fields in that query.
 
 One response adding several pets should cause one repeat of `HomePage`. No repeat is needed if the store already has every name or the page has closed. If a query for the names is running, the plugin waits and checks again after success or cleanup. A failure follows the error rule above.
 
-Two queries that alternately change a list can keep triggering each other. I propose that each mounted query run at most once more across all repeats caused by the original response. Any field still missing from that link without a covering request gets `Result.Err`. A later explicit call can retry.
+Two queries that alternately change a list can keep triggering each other. I propose that each mounted query run at most once more across all repeats caused by the original response. A field that is still missing stays `Async.Pending`. A later write can supply the value.

@@ -36,7 +36,7 @@ A nested `fn` requests the next page with the same filter and order and the prev
 
 ## Shared store
 
-The first implementation follows [upstream’s record store](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/IsographEnvironment.ts#L118-L173). The store looks up a record by type, then ID. Each record holds plain values by field key. Links carry both the type and ID, including links in nested lists. A missing key means the value is unknown. A present null is data.
+The first implementation follows [upstream’s record store](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/IsographEnvironment.ts#L118-L173). The store looks up a record by type, then ID. Each record holds plain values by field key. Links carry both the type and ID, including links in nested lists. A missing key means the value is unknown. A present null is data. The store has no schema or request failure policy.
 
 ```ts
 type StoreLink = { readonly __typename: TypeName; readonly __link: DataId };
@@ -51,7 +51,11 @@ It owns record updates, [subscriptions](https://github.com/isographlabs/isograph
 
 Each retain protects the records reachable from one root through its selections. Upstream also protects the last ten released selections by default. When the buffer overflows, collection follows the current links from the active and buffered roots. It removes unreachable records and empty type buckets. An unresolved selection or a layer above the base defers collection.
 
-The GraphQL plugin supplies the query root (`Query.__ROOT` for Pets), converts arguments, computes [field keys](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/cache.ts#L432-L497) and translates response fields into writes. It projects records and request state into the existing `Cell<Async<Result<T>>>` fields. Generated `listDepth` controls recursion through links. The store needs no GraphQL schema, request, or generated GraphQL type.
+### GraphQL adapter
+
+The GraphQL plugin supplies the query root (`Query.__ROOT` for Pets), converts arguments, computes [field keys](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/cache.ts#L432-L497) and translates response fields into writes. It projects records and request state into the existing `Cell<Async<Result<T>>>` fields. Generated `listDepth` controls recursion through links.
+
+A reader gets `Async.Pending` for a missing field. The adapter checks explicit nulls against the declared type before publishing the response. A null at a nullable position is a value. A null at a non-null position fails the request. [Combined queries](./graphql-plugin/pr-graphql-combined-requests.md#one-operation-per-call) illustrate both cases.
 
 For example, a response to `node(id: "pet-1") { ... on Pet { age } }` writes the following records. A subscriber reading the new link can read the age immediately.
 
@@ -61,6 +65,12 @@ const records = {
   Pet: { 'pet-1': { age: 11 } },
 };
 ```
+
+### Requests in the store
+
+The proposed adapter gives each request its own ordinary record. Its fields hold the request state and a link to the root of the requested data. The adapter retains the request record with a selection that follows the link and the requested fields. This lets the same collector release the request and any data that no other retain reaches. The store needs no request type or special case in the collector.
+
+[Two calls with the same arguments](../../demos/pets/test/graphqlPages.test.ts#L454-L463) can finish in either order. They need different request IDs and independent cleanup. Both links can point at the same root. The adapter keeps the running operation and its cleanup outside the plain record. Sharing network calls is a separate decision.
 
 ### Store tests
 
