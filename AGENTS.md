@@ -102,6 +102,7 @@ The fields that a project declares itself have two kinds:
 - A design doc says what we build, with the types and examples in full. It contains no history and no rejected options.
 - A design doc states each decision once, with the smallest example that shows it, and then what follows from it. It does not say a rule a second time in other words, and it does not show a second example of the same rule.
 - Nothing in a design doc is built before the owner approves it. If the code does not fit the doc, stop and ask.
+- Before you give the owner a doc to read, check that it is not built and not being built: no commit on `i2`, no open PR and no worktree of another session has it. Never offer a doc of built work for review.
 - The first sentence of a page says what its subject is, and what it does follows at once. No introduction about the reader's problems.
 - Guides for people and references for agents are separate pages. A guide is short and shows how to do something. A reference is complete: each type, function, contract and error. Both follow the section "Don't sound like an LLM" of `~/code/dotfiles/agents/AGENTS.md`.
 - A PR that changes the API for plugins also updates `docs-website/docs/plugins/writing-a-plugin.md` and `docs-website/docs/plugins/plugin-api.md`. The trait `Plugin`, each of its functions and each type of the API have a `///` comment that a plugin author understands without other knowledge, and `plugin-api.md` shows the trait with these comments.
