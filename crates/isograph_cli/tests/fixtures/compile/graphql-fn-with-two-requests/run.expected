@@ -16,14 +16,8 @@ Response: {
 }
 
 Request 2:
-{
-  count
-}
-Variables: {}
-Response: { data: { count: 2 } }
-
-Request 3:
 query ($id: ID!) {
+  count
   node(id: $id) {
     ... on Pet {
       id
@@ -32,17 +26,11 @@ query ($id: ID!) {
   }
 }
 Variables: { id: '1' }
-Response: { data: { node: { id: '1', age: 11 } } }
+Response: { data: { count: 2, node: { id: '1', age: 11 } } }
 
-Request 4:
-{
-  count
-}
-Variables: {}
-Response: { data: { count: 2 } }
-
-Request 5:
+Request 3:
 query ($id: ID!) {
+  count
   node(id: $id) {
     ... on Pet {
       id
@@ -51,7 +39,7 @@ query ($id: ID!) {
   }
 }
 Variables: { id: '2' }
-Response: { data: { node: { id: '2', age: 7 } } }
+Response: { data: { count: 2, node: { id: '2', age: 7 } } }
 
 Store: {
   '$Request': {
@@ -64,14 +52,6 @@ Store: {
       root: { __typename: 'Query', __link: '__ROOT' }
     },
     '3': {
-      state: 'Success',
-      root: { __typename: 'Query', __link: '__ROOT' }
-    },
-    '4': {
-      state: 'Success',
-      root: { __typename: 'Query', __link: '__ROOT' }
-    },
-    '5': {
       state: 'Success',
       root: { __typename: 'Query', __link: '__ROOT' }
     }
@@ -98,7 +78,7 @@ Page: {
       value: [
         {
           load: {
-            requests: [ 2, 3 ],
+            requests: [ 2 ],
             value: {
               age: {
                 kind: 'Async.Ready',
@@ -118,7 +98,7 @@ Page: {
         },
         {
           load: {
-            requests: [ 4, 5 ],
+            requests: [ 3 ],
             value: {
               age: {
                 kind: 'Async.Ready',
@@ -170,22 +150,6 @@ Store: {
       root: { __typename: 'Query', __link: '__ROOT' }
     },
     '6': {
-      state: 'Success',
-      root: { __typename: 'Query', __link: '__ROOT' }
-    },
-    '7': {
-      state: 'Success',
-      root: { __typename: 'Query', __link: '__ROOT' }
-    },
-    '8': {
-      state: 'Success',
-      root: { __typename: 'Query', __link: '__ROOT' }
-    },
-    '9': {
-      state: 'Success',
-      root: { __typename: 'Query', __link: '__ROOT' }
-    },
-    '10': {
       state: 'Success',
       root: { __typename: 'Query', __link: '__ROOT' }
     }

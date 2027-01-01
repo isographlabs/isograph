@@ -177,15 +177,19 @@ In the schema, the type of this field is `Pet` without a `!`, so the server can 
 
 ## Load more after a click
 
-The button on this page loads the pet's check-ins, nicknames and favorite phrase. The component counts all the check-ins because `Option.None` omits the limit.
+The button on this page loads the pet's details and shows whether the viewer owns the pet. The component counts all the check-ins because `Option.None` omits the limit.
 
 ```tsx title="demos/pets/src/PetDetails.tsx"
 export const PetDetails = iso(`
   field Pet.PetDetails => {
     checkIns(Option.None, 0)
+    owners
     details: Cell* Result* Async(*await) {
       *await nicknames
       *_ favoritePhrase
+      root {
+        *await viewer { id }
+      }
     }
   }
 `)(({ data }) => {
@@ -213,7 +217,7 @@ export function ShowMore({
 
 When you click the button, `load()` sends a second query, and only this part of the page shows `Loading…` while it runs:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_9f55bfd66a7ff5c0.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_56369ebd5bac12ee.ts"
 query ($id: ID!, $v0: Int, $v1: Int!) {
   node(id: $id) {
     ... on Pet {
@@ -223,7 +227,13 @@ query ($id: ID!, $v0: Int, $v1: Int!) {
       }
       favoritePhrase
       nicknames
+      owners {
+        id
+      }
     }
+  }
+  viewer {
+    id
   }
 }
 ```
@@ -246,7 +256,7 @@ Field `Pet.taglin` is not defined.
 
 ## What does not work yet
 
-The plugin only makes queries. It has no mutations and no subscriptions. It doesn't combine requests either: if each of the 100 pets in a list loads its own details, the app sends 100 requests. A response that contains `errors` counts as failed, even if most of its data is there.
+The plugin only makes queries. It has no mutations and no subscriptions. Each call loads its own data. If each of the 100 pets in a list loads its own details, the app sends 100 requests. A response that contains `errors` counts as failed, even if most of its data is there.
 
 You can't select every field yet. Enums, custom scalars, interfaces, unions and objects without an `id` are missing, and so are arguments that are enums or input objects. The compiler reports an error if you try.
 

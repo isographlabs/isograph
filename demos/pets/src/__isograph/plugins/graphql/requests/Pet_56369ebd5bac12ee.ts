@@ -6,7 +6,7 @@ import type { GraphQLVariableIndex } from '../validateGraphqlResponse';
 import { sendRequest } from '../fetch';
 import { inputOption } from '../inputOption';
 
-export const request = sendRequest("query ($id: ID!, $v0: Int, $v1: Int!) { node(id: $id) { ... on Pet { id checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) { id } favoritePhrase nicknames } } }", 'Node', 'Query' as TypeName, [
+export const request = sendRequest("query ($id: ID!, $v0: Int, $v1: Int!) { node(id: $id) { ... on Pet { id checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) { id } favoritePhrase nicknames owners { id } } } viewer { id } }", 'Node', 'Query' as TypeName, [
   {
     responseKey: 'node' as ResponseKey,
     field: 'node' as FieldName,
@@ -54,6 +54,44 @@ export const request = sendRequest("query ($id: ID!, $v0: Int, $v1: Int!) { node
           field: 'nicknames' as FieldName,
           args: [],
           nullable: [false, false],
+          link: null
+        },
+        {
+          responseKey: 'owners' as ResponseKey,
+          field: 'owners' as FieldName,
+          args: [],
+          nullable: [false, false],
+          link: {
+            type: 'Person' as TypeName,
+            listDepth: 1 as ListDepth,
+            selections: [
+              {
+                responseKey: 'id' as ResponseKey,
+                field: 'id' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    responseKey: 'viewer' as ResponseKey,
+    field: 'viewer' as FieldName,
+    args: [],
+    nullable: [false],
+    link: {
+      type: 'Person' as TypeName,
+      listDepth: 0 as ListDepth,
+      selections: [
+        {
+          responseKey: 'id' as ResponseKey,
+          field: 'id' as FieldName,
+          args: [],
+          nullable: [false],
           link: null
         }
       ]

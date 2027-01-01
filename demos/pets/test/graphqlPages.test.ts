@@ -58,8 +58,8 @@ type Request = {
   readonly fail: (error: unknown) => Promise<void>;
 };
 
-async function createApp() {
-  const { graphqlStore } = await createStore(fixture);
+async function createApp(project = fixture) {
+  const { graphqlStore, contents } = await createStore(project);
   const requests: Array<Request> = [];
   const graphqlFetch: GraphQLFetch = (text, variables) => {
     const response = Promise.withResolvers<unknown>();
@@ -75,7 +75,7 @@ async function createApp() {
     requests.push({
       answer: (rootValue) => {
         const changed = written();
-        response.resolve(createServer(fixture, rootValue)(text, variables));
+        response.resolve(createServer(project, rootValue)(text, variables));
         return changed;
       },
       answerWith: (body) => {
@@ -93,7 +93,7 @@ async function createApp() {
   };
   return {
     open: async (fn: string, ...args: ReadonlyArray<unknown>) => {
-      const call = await loadFn(fixture, fn);
+      const call = await loadFn(project, fn);
       const [page, dispose] = call({ graphqlStore, graphqlFetch }, ...args);
       const { root } = [...graphqlStore.retention.retainedQueries].at(-1)!;
       const requestRecord =
@@ -101,6 +101,7 @@ async function createApp() {
       return { page, dispose, request: requests.at(-1)!, requestRecord };
     },
     requests,
+    contents,
   };
 }
 
@@ -429,6 +430,35 @@ describe('the response', () => {
 });
 
 describe('time', () => {
+  test('a failed combined request leaves the count and the null node from another call readable', async () => {
+    const { open, requests, contents } = await createApp(
+      'graphql-fn-with-two-requests',
+    );
+    const { page, request, dispose } = await open('fn() => Page');
+    await request.answer({ pets: [makayla] });
+    type Pets = ReadonlyArray<{
+      readonly load: () => ItemCleanupPair<unknown>;
+    }>;
+    const { pets } = show(page) as {
+      readonly pets: { readonly value: { readonly value: Pets } };
+    };
+    const { load } = pets.value.value[0]!;
+    const [first, disposeFirst] = load();
+    const [second, disposeSecond] = load();
+    await requests[2]!.answer({ count: 2, node: null });
+    await requests[1]!.fail(new Error('No network.'));
+    const data = { age: pending, root: { count: ok(2) } };
+    expect(show(first)).toEqual(data);
+    expect(show(second)).toEqual(data);
+    expect(contents()).toMatchObject({
+      $Request: { '2': { state: 'Failure' }, '3': { state: 'Success' } },
+      Query: { __ROOT: { 'node:id="1"': null } },
+    });
+    disposeFirst();
+    disposeSecond();
+    dispose();
+  });
+
   test('a missing age stays pending across a failed lookup and a successful null lookup', async () => {
     const { open, requests } = await createApp();
     const { page, request } = await open(PET_PAGE, '1');

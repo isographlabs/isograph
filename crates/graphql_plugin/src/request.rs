@@ -4,7 +4,7 @@ use common_lang_types::{
     DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, Location, SelectableName,
     TextSource, VariableName,
 };
-use intern::string_key::Intern;
+use intern::{Lookup, string_key::Intern};
 use iso_types::ROOT;
 use isograph_compiler::{
     ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, FieldOwner, IsographDb,
@@ -22,13 +22,10 @@ use crate::{GraphQLConfig, defined_field, imports, input_conversion, linked_obje
 
 #[derive(Debug)]
 pub(crate) struct Request {
-    node_type: Option<GraphQLType>,
-    object: EntityName,
     pub(crate) variables: Vec<RequestVariable>,
     selections: Selections,
 }
 
-/// The object whose fields a request has.
 #[derive(Clone, Copy, Debug, strum::Display)]
 enum RequestRoot {
     Query,
@@ -41,11 +38,13 @@ pub(crate) struct RequestVariable {
     type_: GraphQLType,
 }
 
-/// The position in `Request::variables`. The text of the request has `$v0` for
-/// the first variable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, derive_more::Display)]
-#[display("v{_0}")]
-struct VariableIndex(usize);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::Display)]
+enum VariableIndex {
+    #[strum(to_string = "id")]
+    Id,
+    #[strum(to_string = "v{0}")]
+    Argument(usize),
+}
 
 #[derive(Debug, Default)]
 struct Selections(BTreeMap<SelectedField, ResponseField>);
@@ -70,21 +69,12 @@ struct LinkedSelections {
 }
 
 impl Request {
-    fn text(&self) -> String {
-        let (id, selections) = match self.node_type {
-            None => (None, self.selections.text()),
-            Some(_) => (
-                "$id: ID!".to_owned().wrap_some(),
-                format!(
-                    "node(id: $id) {{ ... on {} {} }}",
-                    self.object,
-                    self.selections.text_with_id()
-                ),
-            ),
-        };
+    fn text(&self, record: Option<EntityName>, selections: &str) -> String {
+        let id = record.map(|_| "$id: ID!".to_owned());
         let variables = self.variables.iter().enumerate();
-        let variables = variables
-            .map(|(index, variable)| format!("${}: {}", VariableIndex(index), variable.type_));
+        let variables = variables.map(|(index, variable)| {
+            format!("${}: {}", VariableIndex::Argument(index), variable.type_)
+        });
         let variables = id
             .into_iter()
             .chain(variables)
@@ -99,21 +89,15 @@ impl Request {
     }
 
     pub(crate) fn file(&self, query_type: EntityName) -> PluginFile<TypeScriptHostLanguage> {
-        let text = serde_json::Value::from(self.text());
-        let object = self.object;
-        let (root, selections) = match &self.node_type {
-            None => (RequestRoot::Query, self.selections.written()),
-            Some(type_) => (
-                RequestRoot::Node,
-                written_selection(
-                    "node",
-                    "node",
-                    "{ name: 'id' as ArgumentName, value: 'Id' }",
-                    &nullability(type_),
-                    &written_link(object, 0, &self.selections.written_with_id()),
-                ),
-            ),
-        };
+        let record = self.selections.0.iter().find_map(|(field, response)| {
+            let link = response.link.as_ref()?;
+            uses_record_id(field).to_option().map(|()| link.object)
+        });
+        let (fields, selections) = written_selections(self.selections.reference());
+        let text = serde_json::Value::from(self.text(record, fields.as_str()));
+        let (root, object) = record.map_or((RequestRoot::Query, query_type), |object| {
+            (RequestRoot::Node, object)
+        });
         let conversions = self
             .variables
             .iter()
@@ -129,7 +113,7 @@ impl Request {
             .map(|conversion| conversion.text.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        let argument_import = if self.node_type.is_some() || !self.variables.is_empty() {
+        let argument_import = if record.is_some() || !self.variables.is_empty() {
             "import type { ArgumentName } from '@isograph/runtime';\n"
         } else {
             ""
@@ -139,9 +123,7 @@ impl Request {
         } else {
             "import type { GraphQLVariableIndex } from '../validateGraphqlResponse';\n"
         };
-        let store_types = if self.node_type.is_some()
-            || self.selections.0.values().any(|field| field.link.is_some())
-        {
+        let store_types = if self.selections.0.values().any(|field| field.link.is_some()) {
             "ListDepth, TypeName"
         } else {
             "TypeName"
@@ -163,71 +145,57 @@ export const request = sendRequest({text}, '{root}', '{query_type}' as TypeName,
     }
 }
 
-impl Selections {
-    fn text(&self) -> String {
-        self.0
-            .iter()
-            .map(|(field, response)| {
-                let link = response
-                    .link
-                    .as_ref()
-                    .map_or_default(|link| format!(" {}", link.selections.text_with_id()));
-                format!("{}{link}", field.text())
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
-    /// The selection set of an object that has an ID.
-    fn text_with_id(&self) -> String {
-        let selections = self.text();
-        if selections.is_empty() {
-            "{ id }".to_owned()
-        } else {
-            format!("{{ id {selections} }}")
-        }
-    }
-
-    fn written(&self) -> String {
-        self.0
-            .iter()
-            .map(|(field, response)| {
-                let args = field
-                    .arguments
-                    .iter()
-                    .map(|(name, index)| written_binding(*name, *index))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let link = response.link.as_ref().map_or_else(
-                    || "null".to_owned(),
-                    |link| {
-                        written_link(
-                            link.object,
-                            link.list_depth,
-                            &link.selections.written_with_id(),
-                        )
-                    },
-                );
+fn written_selections(selections: &Selections) -> (String, String) {
+    let mut used = selections
+        .0
+        .keys()
+        .filter(|field| field.arguments.is_empty())
+        .map(|field| field.name.to_string())
+        .collect::<BTreeSet<_>>();
+    let (text, fields) = selections
+        .0
+        .iter()
+        .map(|(field, response)| {
+            let key = response_key(field, &mut used);
+            let mut text = field.text(key.as_str());
+            let link = response.link.as_ref().map(|link| {
+                let (fields, metadata) = written_selections_with_id(link.selections.reference());
+                let nested = if uses_record_id(field) {
+                    format!(" {{ ... on {} {fields} }}", link.object)
+                } else {
+                    format!(" {fields}")
+                };
+                text.push_str(nested.as_str());
+                written_link(link.object, link.list_depth, metadata.as_str())
+            });
+            let args = field
+                .arguments
+                .iter()
+                .map(|(name, index)| written_binding(*name, *index))
+                .collect::<Vec<_>>()
+                .join(", ");
+            (
+                text,
                 written_selection(
-                    &field.response_key(),
-                    field.name.to_string().as_str(),
-                    &args,
-                    &response.nullable,
-                    &link,
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(",\n")
-    }
+                    key.as_str(),
+                    field.name.lookup(),
+                    args.as_str(),
+                    response.nullable.as_slice(),
+                    link.as_deref().unwrap_or("null"),
+                ),
+            )
+        })
+        .unzip::<_, _, Vec<_>, Vec<_>>();
+    (text.join(" "), fields.join(",\n"))
+}
 
-    fn written_with_id(&self) -> String {
-        let id = written_selection("id", "id", "", &[false], "null");
-        if self.0.is_empty() {
-            id
-        } else {
-            format!("{id},\n{}", self.written())
-        }
+fn written_selections_with_id(selections: &Selections) -> (String, String) {
+    let (fields, metadata) = written_selections(selections);
+    let id = written_selection("id", "id", "", &[false], "null");
+    if fields.is_empty() {
+        return ("{ id }".to_owned(), id);
     }
+    (format!("{{ id {fields} }}"), format!("{id},\n{metadata}"))
 }
 
 fn written_selection(
@@ -255,22 +223,40 @@ fn written_link(object: EntityName, depth: usize, selections: &str) -> String {
 }
 
 fn written_binding(name: VariableName, index: VariableIndex) -> String {
-    format!(
-        "{{ name: '{name}' as ArgumentName, value: {} as GraphQLVariableIndex }}",
-        index.0
-    )
+    let value = match index {
+        VariableIndex::Id => "'Id'".to_owned(),
+        VariableIndex::Argument(index) => format!("{index} as GraphQLVariableIndex"),
+    };
+    format!("{{ name: '{name}' as ArgumentName, value: {value} }}")
+}
+
+fn uses_record_id(field: &SelectedField) -> bool {
+    field
+        .arguments
+        .iter()
+        .any(|(_, index)| *index == VariableIndex::Id)
+}
+
+fn response_key(field: &SelectedField, used: &mut BTreeSet<String>) -> String {
+    if field.arguments.is_empty() {
+        return field.name.to_string();
+    }
+    let mut key = if uses_record_id(field) {
+        field.name.to_string()
+    } else {
+        std::iter::once(field.name.to_string())
+            .chain(field.arguments.iter().map(|(_, index)| index.to_string()))
+            .collect::<Vec<_>>()
+            .join("__")
+    };
+    while !used.insert(key.clone()) {
+        key.push('_');
+    }
+    key
 }
 
 impl SelectedField {
-    /// Two selections of a field with different arguments need two keys.
-    fn response_key(&self) -> String {
-        std::iter::once(self.name.to_string())
-            .chain(self.arguments.iter().map(|(_, index)| index.to_string()))
-            .collect::<Vec<_>>()
-            .join("__")
-    }
-
-    fn text(&self) -> String {
+    fn text(&self, response_key: &str) -> String {
         if self.arguments.is_empty() {
             return self.name.to_string();
         }
@@ -280,7 +266,11 @@ impl SelectedField {
             .map(|(name, index)| format!("{name}: ${index}"))
             .collect::<Vec<_>>()
             .join(", ");
-        format!("{}: {}({arguments})", self.response_key(), self.name)
+        if response_key == self.name.lookup() {
+            format!("{}({arguments})", self.name)
+        } else {
+            format!("{response_key}: {}({arguments})", self.name)
+        }
     }
 }
 
@@ -300,10 +290,7 @@ pub(crate) fn requests<TProfile: CompilationProfile<HostLanguage = TypeScriptHos
         links: Vec::new(),
         variables: Vec::new(),
     };
-    [RequestRoot::Query, RequestRoot::Node]
-        .into_iter()
-        .filter_map(|root| request(&mut builder, root).transpose())
-        .collect()
+    request(&mut builder).map(|request| request.into_iter().collect())
 }
 
 /// Each field of a record is on its entity or on every type.
@@ -335,7 +322,6 @@ struct RequestBuilder<'a, TProfile: CompilationProfile> {
 
 fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
     mutable_builder: &mut RequestBuilder<'_, TProfile>,
-    request_root: RequestRoot,
 ) -> DiagnosticResult<Option<Request>> {
     let RequestBuilder {
         db,
@@ -344,38 +330,45 @@ fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         plans,
         ..
     } = *mutable_builder;
-    let (entity, object, plan_count, node_type) = match request_root {
-        RequestRoot::Query => {
-            let query_type = query_type(db, client, config).dereference();
-            (*ROOT, query_type, plans.len(), None)
-        }
-        RequestRoot::Node => {
-            let entity = record_entity(db, client, plans[0].reference())?
-                .filter(|entity| is_node(db, client, config, entity.dereference()).dereference());
-            let Some(entity) = entity else {
-                return None.wrap_ok();
-            };
-            let query = query_type(db, client, config).dereference();
-            let Some(field) =
-                object_field(db, client, config, query, "node".intern().to()).as_ref()
-            else {
-                return None.wrap_ok();
-            };
-            (entity, entity, 1, field.type_.clone().wrap_some())
-        }
-    };
     let mut selections = Selections::default();
-    (0..plan_count)
-        .try_for_each(|index| mutable_builder.select(entity, PlanIndex(index), &mut selections))?;
-    (!selections.0.is_empty())
-        .to_option()
-        .map(|()| Request {
-            node_type,
-            object,
-            variables: std::mem::take(&mut mutable_builder.variables),
-            selections,
-        })
-        .wrap_ok()
+    (0..plans.len())
+        .try_for_each(|index| mutable_builder.select(*ROOT, PlanIndex(index), &mut selections))?;
+    let query = query_type(db, client, config).dereference();
+    let name = "node".intern().to();
+    let entity = record_entity(db, client, plans[0].reference())?
+        .filter(|entity| is_node(db, client, config, entity.dereference()).dereference());
+    if let Some(entity) = entity
+        && let Some(field) = object_field(db, client, config, query, name).as_ref()
+    {
+        let mut node = Selections::default();
+        mutable_builder.select(entity, PlanIndex(0), &mut node)?;
+        if !node.0.is_empty() {
+            selections.0.insert(
+                SelectedField {
+                    name,
+                    arguments: ("id".intern().to(), VariableIndex::Id).wrap_vec(),
+                },
+                ResponseField {
+                    nullable: nullability(field.type_.reference()),
+                    link: LinkedSelections {
+                        object: entity,
+                        list_depth: list_depth(field.type_.reference()),
+                        selections: node,
+                    }
+                    .wrap_some(),
+                },
+            );
+        }
+    }
+    if selections.0.is_empty() {
+        return None.wrap_ok();
+    }
+    Request {
+        variables: std::mem::take(&mut mutable_builder.variables),
+        selections,
+    }
+    .wrap_some()
+    .wrap_ok()
 }
 
 impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
@@ -484,7 +477,7 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             .variables
             .iter()
             .position(|variable| variable.value == *value && variable.type_ == *type_);
-        VariableIndex(index.unwrap_or_else(|| {
+        VariableIndex::Argument(index.unwrap_or_else(|| {
             self.variables.push(RequestVariable {
                 value: value.clone(),
                 type_: type_.clone(),
@@ -502,24 +495,46 @@ mod tests {
 
     use crate::tests::{CLIENT, project, write};
 
-    fn texts(source: &str) -> Vec<String> {
+    fn request_files(schema: &str, source: &str) -> Vec<String> {
         let mut db = project();
-        write(
-            &mut db,
-            "schema.graphql",
-            "interface Node { id: ID! } \
-             type Query { pet(id: ID!): Pet! node(id: ID!): Node } \
-             type Pet implements Node { id: ID! name: String! friend: Pet! }",
-        );
+        write(&mut db, "schema.graphql", schema);
         write(&mut db, "src/a.ts", source);
-        let mut texts = TypeScriptHostLanguage::generate_artifacts(db.reference(), CLIENT)
+        TypeScriptHostLanguage::generate_artifacts(db.reference(), CLIENT)
             .expect("the literals have no error")
             .into_iter()
-            .filter_map(|(_, file)| file.split_once("sendRequest(\"")?.1.split_once('"'))
+            .filter(|(_, file)| file.contains("sendRequest(\""))
+            .map(|(_, file)| file.clone())
+            .collect()
+    }
+
+    fn files(source: &str) -> Vec<String> {
+        request_files(
+            "interface Node { id: ID! } \
+             type Query { pets: [Pet!]! pet(id: ID!): Pet! node(id: ID!): Node node__id: String count(by: Int!, label: String!): Int! } \
+             type Pet implements Node { id: ID! name: String! friend: Pet! age(tag: ID!, by: Int!): Int! }",
+            source,
+        )
+    }
+
+    fn texts(files: &[String]) -> Vec<String> {
+        let mut texts = files
+            .iter()
+            .filter_map(|file| file.split_once("sendRequest(\"")?.1.split_once('"'))
             .map(|(text, _)| text.to_owned())
             .collect::<Vec<_>>();
         texts.sort();
         texts
+    }
+
+    fn assert_field(metadata: &str, key: &str, field: &str, args: &str) {
+        let metadata = metadata
+            .lines()
+            .map(str::trim)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(metadata.contains(&format!(
+            "responseKey: '{key}' as ResponseKey,\nfield: '{field}' as FieldName,\nargs: [{args}],"
+        )));
     }
 
     #[test]
@@ -536,7 +551,7 @@ export const Page = iso(`field Root.Page => Cell* {
 iso(`fn() => Page`);
 "#;
         assert_eq!(
-            texts(source),
+            texts(&files(source)),
             ["query ($v0: ID!, $v1: ID!) { \
               pet__v0: pet(id: $v0) { id friend { id } name } \
               pet__v1: pet(id: $v1) { id name } }"]
@@ -558,12 +573,89 @@ export const Page = iso(`field Root.Page => Cell* {
 iso(`fn() => Page`);
 "#;
         assert_eq!(
-            texts(source),
+            texts(&files(source)),
             [
                 "query ($v0: ID!) { pet__v0: pet(id: $v0) { id friend { id } } }",
                 "query ($v0: ID!) { pet__v0: pet(id: $v0) { id name } }",
             ]
         );
+    }
+
+    #[test]
+    fn a_nested_fn_shares_variables_of_the_same_type_across_its_root_and_node_fields() {
+        let source = r#"
+export const root = iso(`field Pet.root to Root`)(() => null);
+export const Page = iso(`field Root.Page => {
+  pets {
+    load: fn(by: Number, label: String) => {
+      age(label, by)
+      root { count(by, label), node__id }
+    }
+  }
+}`)(({ data }) => data);
+iso(`fn() => Page`);
+"#;
+        let files = files(source);
+        assert_eq!(
+            texts(files.as_slice()),
+            [
+                "query ($id: ID!, $v0: Int!, $v1: String!, $v2: ID!) { \
+                 count__v0__v1: count(by: $v0, label: $v1) \
+                 node(id: $id) { ... on Pet { id age__v2__v0: age(tag: $v2, by: $v0) } } \
+                 node__id }",
+                "query { pets { id } }",
+            ]
+        );
+        let combined = files.iter().find(|file| file.contains("$id:")).unwrap();
+        for (key, name, args) in [
+            ("count__v0__v1", "count", [("by", 0), ("label", 1)]),
+            ("age__v2__v0", "age", [("tag", 2), ("by", 0)]),
+        ] {
+            let bindings = args.map(|(name, index)| {
+                format!(
+                    "{{ name: '{name}' as ArgumentName, value: {index} as GraphQLVariableIndex }}"
+                )
+            });
+            assert_field(combined, key, name, &bindings.join(", "));
+        }
+        assert_field(
+            combined,
+            "node",
+            "node",
+            "{ name: 'id' as ArgumentName, value: 'Id' }",
+        );
+    }
+
+    #[test]
+    fn a_generated_alias_and_a_selected_field_have_distinct_response_keys() {
+        let files = request_files(
+            "interface Node { id: ID! } \
+             type Query { pets: [Pet!]! node(id: ID!): Node count(by: Int!): Int! } \
+             type Pet implements Node { id: ID! age(by: Int!): Int! age__v1: String! }",
+            r#"
+export const root = iso(`field Pet.root to Root`)(() => null);
+export const Page = iso(`field Root.Page => {
+  pets { load: fn() => { age(2), age__v1, root { count(1) } } }
+}`)(({ data }) => data);
+iso(`fn() => Page`);
+"#,
+        );
+        let (query, metadata) = files
+            .iter()
+            .find_map(|file| file.split_once("\", 'Node', "))
+            .expect("the nested fn has a request");
+        assert_eq!(
+            query.split_once("sendRequest(\"").unwrap().1,
+            "query ($id: ID!, $v0: Int!, $v1: Int!) { count__v0: count(by: $v0) \
+             node(id: $id) { ... on Pet { id age__v1_: age(by: $v1) age__v1 } } }"
+        );
+        assert_field(
+            metadata,
+            "age__v1_",
+            "age",
+            "{ name: 'by' as ArgumentName, value: 1 as GraphQLVariableIndex }",
+        );
+        assert_field(metadata, "age__v1", "age__v1", "");
     }
 
     #[test]
@@ -576,7 +668,7 @@ export const Page = iso(`field Root.Page => Cell* {
 iso(`fn() => Page`);
 "#;
         assert_eq!(
-            texts(source),
+            texts(&files(source)),
             ["query ($v0: ID!) { pet__v0: pet(id: $v0) { id name } }"]
         );
     }
