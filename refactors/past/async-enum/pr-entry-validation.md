@@ -152,5 +152,5 @@ No question of this PR needs the owner.
 - Nothing is in scope past a `fn`, so a name from outside a nested `fn` has the message of rule 1. `check_types_in_front` does not follow this yet. It reports a name that is introduced outside a nested `fn` and again inside it, as [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) built it: `Async(*x) { load: fn() => Result(*x) { name } }` has the error `` `Async` already introduces the name `*x`.``
 - The check for a `Cell` in the payload of an arm of a `match` or of a `when` is not in this PR.
 - The messages of rule 4 give no advice to write `Cell*`, because in `Cell(*live) Async(*await) { *await *_ funFact }` a `Cell` is in front and the `*_` keeps the cell.
-- A `match` on a layer that a type in front of a selection set removes is not reported. [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md) reports it, because nothing is removed before it.
+- A `match` on a layer that a type in front of a selection set removes is not reported. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) reports it, because nothing is removed before it.
 - A layer of another enum than `Async`, `Result` and `Option`, such as `Access`, is a layer, and an entry with a name at it breaks rule 3.

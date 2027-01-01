@@ -113,7 +113,7 @@ A block is a selection set with one or more types in front of it, as in `Cell* A
 
 A block can mix the two forms, and one type can stand in front of it starred and with a name. A name that a type introduces is an error if a type in front of the same selection set, or of a selection set around it, already introduces that name. Rule 4 of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) has the message. A name therefore refers to one type, and no rule says which of two types a name refers to.
 
-Which type can stand in front of a selection set is a fact of the entity definition, and one memo returns it for one entity name ([pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md)). An enum declares it with `@unwrappable`, as [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md) says, and the compiler knows it of `Cell`.
+Which type can stand in front of a selection set is a fact of the entity definition, and one memo returns it for one entity name ([pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md)). An enum declares it with `@unwrappable`, as [pr-types-declare-that-they-stand-in-front.md](../../past/async-enum/pr-types-declare-that-they-stand-in-front.md) says, and the compiler knows it of `Cell`.
 
 The starred form and the form with a name follow the same rules for every type that can stand in front. `Cell` is one of these types, and the section "`Cell`" has the two facts in which it differs from an enum.
 

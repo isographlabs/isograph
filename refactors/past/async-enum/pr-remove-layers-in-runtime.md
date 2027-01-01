@@ -4,7 +4,7 @@ behavior-preserving addition
 
 This PR is built, as PR 2531.
 
-This PR adds the function `removeLayers` to `@isograph/runtime`, for the compiler. From [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md) on, the compiler writes one call of it into the generated plan for each block. No author calls it, and nothing changes for an author with this PR.
+This PR adds the function `removeLayers` to `@isograph/runtime`, for the compiler. From [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) on, the compiler writes one call of it into the generated plan for each block. No author calls it, and nothing changes for an author with this PR.
 
 ```ts
 export function removeLayers<TOutput>(
@@ -228,7 +228,7 @@ Each test of `removeLayers` calls `removeLayers(block, returnData)`.
 - `flatMapCell` ends the subscription to the previous inner cell when the outer cell holds a new value.
 - `collectCells` returns the same array from `getUnsafe` twice, and a new one after a `set`.
 
-No demo changes, because no generated plan calls the function before [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md).
+No demo changes, because no generated plan calls the function before [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md).
 
 ## Checks
 
@@ -246,7 +246,7 @@ No question of this PR needs the owner before the build.
 
 ### Built as written
 
-- This PR is reviewed on its own and lands together with [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md), whose generated plan is the first caller of `removeLayers`. `AGENTS.md` asks for a production reader of each new function.
+- This PR is reviewed on its own and lands together with [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), whose generated plan is the first caller of `removeLayers`. `AGENTS.md` asks for a production reader of each new function.
 - `Layers` has no node for an `Array`, so `removeLayers` passes an `Array` on as it is and removes no layer of an item. The owner has put the rules for lists aside.
 - Each time a removed cell holds a new value, every pass after the pass of the first `Cell` runs again on the whole object of the block, and each of them builds that object again. A reader therefore gets a new object for every part of `data` at each change, so a component that gets an unchanged part as a prop renders again.
 - A response that sets k cells of one block computes its value k times.

@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from the commits of [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md), [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md) and [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md), which are not built either. The types and signatures in this file are those of commit 3fd46ee660 on `i2`.
+This PR is built, as [PR 2538](https://github.com/isographlabs/isograph/pull/2538). It starts from the commits of [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), [pr-member-braces-select-from-the-value-in-a-cell.md](../../pending/async-enum/pr-member-braces-select-from-the-value-in-a-cell.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md), which are not built either. The types and signatures in this file are those of commit 3fd46ee660 on `i2`.
 
 From this PR on, the types in front of a selection set and the entries before its fields change the type and the value that a reader gets. Before it, the compiler validates them and generates what it generates without them. This is `PetDetails` of `demos/pets`, whose literal does not change.
 
@@ -66,8 +66,8 @@ const loaded = {
 ### What changes for an author
 
 1. Each type in front of a selection set puts one layer of its type around the object of the selection set, and the first type is the outermost layer.
-2. A field in the selection set loses each layer that a type in front removes. [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), which is on `i2`, decides which type removes which layer. A starred type removes every layer of its type, a type with a name removes the layer at which an entry with that name stands, and a layer with `*_` stays.
-3. The value of the selection set follows the removed layers. It is `Pending` while a removed `Async` layer is `Pending`, and it is a cell that changes when a removed cell changes. [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md#the-value-of-a-block) has the rules.
+2. A field in the selection set loses each layer that a type in front removes. [pr-entry-validation.md](./pr-entry-validation.md), which is on `i2`, decides which type removes which layer. A starred type removes every layer of its type, a type with a name removes the layer at which an entry with that name stands, and a layer with `*_` stays.
+3. The value of the selection set follows the removed layers. It is `Pending` while a removed `Async` layer is `Pending`, and it is a cell that changes when a removed cell changes. [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md#the-value-of-a-block) has the rules.
 4. The three rules hold at each place where a selection set with types in front stands. After the `=>` of a field, they give `data`. After the `=>` of a `fn`, they give what a call of the `fn` returns. After an alias, they give the value at the alias, and a type in front of the selection set around it removes layers of the fields inside, too.
 
    ```text
@@ -216,7 +216,7 @@ const after = {
 };
 ```
 
-[pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md#an-example-from-start-to-end) shows `petDetailsBlock`. `block_expression` writes a `PlanBlock` as the `Block` of that file. A `LayerType` is `'Entity.Variant'` with a variant and `'Cell'` without one, a map is an array of `{ alias, layers }` in the order of the map, each alias has the cast `as SelectionName`, and `None` is `null`.
+[pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md#an-example-from-start-to-end) shows `petDetailsBlock`. `block_expression` writes a `PlanBlock` as the `Block` of that file. A `LayerType` is `'Entity.Variant'` with a variant and `'Cell'` without one, a map is an array of `{ alias, layers }` in the order of the map, each alias has the cast `as SelectionName`, and `None` is `null`.
 
 A step of an aliased selection set has `returnData` as its `field` today, so the step of an aliased block is `removeLayers(block, returnData)`. The selection set of a block inside a block has `block: None`, so its step keeps `returnData`, and the `removeLayers` of the outermost block computes its value. `loadable_plan` puts the item after the `=>` of a `fn` under the alias `value`, so a block there is an aliased block with a `block` of its own, and `execute` returns its value as it is.
 
@@ -227,7 +227,7 @@ A step of an aliased selection set has `returnData` as its `field` today, so the
 3. The reader of `Pet.PetDetails` has a `block` with `Cell`, `Async` with `Ready`, `Result` with `Ok`, and the two trees.
 4. `param_type_module` asks for that reader. `layered_type` writes `ReadonlyArray<string>` and `Async<Option<string>>`, and `block_type` writes the type `After` of the first section around the object.
 5. `nested_record_plan` of the record of a pet builds the step of `PetDetails`, whose `PlanData` has the `block`. `generated_plan.rs` writes the step `after`.
-6. At run time, the executor constructs the two fields, builds `{ favoritePhrase: F, nicknames: N }` and calls the function that `removeLayers` returned. `Pet__PetDetails__resolver` gets one cell as `data`, and [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md#an-example-from-start-to-end) has each value that the cell holds.
+6. At run time, the executor constructs the two fields, builds `{ favoritePhrase: F, nicknames: N }` and calls the function that `removeLayers` returned. `Pet__PetDetails__resolver` gets one cell as `data`, and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md#an-example-from-start-to-end) has each value that the cell holds.
 
 ## Why
 
@@ -299,14 +299,14 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 ./scripts/check-file-names.sh && ./scripts/check-git-status.sh
 ```
 
-No literal of a demo stops compiling. With this PR alone, the function of every other reader with a type in front stops type checking, because its `data` or the result of its `fn` has the layers of its types in front, and the first test of `app.test.ts` and `generatedPlan.test.ts` of `demos/presidents` fail, because they read the `data` of a reader with `Cell*`. CI runs the typecheck and the tests of both demos, so this PR cannot land before [pr-demos-use-blocks-everywhere.md](./pr-demos-use-blocks-everywhere.md), which changes those readers and tests. The three PRs, [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md), this one and the one of the demos, are reviewed one by one and land together. The file of the demos also lists `PetDetails.tsx` and the line of `app.test.ts`, which are changes of this PR.
+No literal of a demo stops compiling. With this PR alone, the function of every other reader with a type in front stops type checking, because its `data` or the result of its `fn` has the layers of its types in front, and the first test of `app.test.ts` and `generatedPlan.test.ts` of `demos/presidents` fail, because they read the `data` of a reader with `Cell*`. CI runs the typecheck and the tests of both demos, so this PR cannot land before [pr-demos-use-blocks-everywhere.md](./pr-demos-use-blocks-everywhere.md), which changes those readers and tests. The three PRs, [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md), this one and the one of the demos, are reviewed one by one and land together. The file of the demos also lists `PetDetails.tsx` and the line of `app.test.ts`, which are changes of this PR.
 
 ## Depends on
 
-- [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), which is on `i2`, for `EnclosingType`, `EntityLayer` and `entry_layers`.
-- [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) and [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md), which are on `i2`. After them, the value at a field whose type starts with `Cell` is a `ReadonlyCell`, also when the field has braces, and each value of the cell holds what the plan of the braces built.
-- [pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md) and [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md). After them, braces and a `match` after a field are on its type without the layers that a type in front removes, so a `match` has no arm for a layer that this PR removes, and the value at the field still has each removed layer. The tree and `layered_type` follow the reader that the first of them builds for such a field. `Scope.enclosing_types` and `types_of_block` are from the first of them, too.
-- [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md), for `removeLayers` and the `Block` that `block_expression` writes.
+- [pr-entry-validation.md](./pr-entry-validation.md), which is on `i2`, for `EnclosingType`, `EntityLayer` and `entry_layers`.
+- [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md) and [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md), which are on `i2`. After them, the value at a field whose type starts with `Cell` is a `ReadonlyCell`, also when the field has braces, and each value of the cell holds what the plan of the braces built.
+- [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md) and [pr-member-braces-select-from-the-value-in-a-cell.md](../../pending/async-enum/pr-member-braces-select-from-the-value-in-a-cell.md). After them, braces and a `match` after a field are on its type without the layers that a type in front removes, so a `match` has no arm for a layer that this PR removes, and the value at the field still has each removed layer. The tree and `layered_type` follow the reader that the first of them builds for such a field. `Scope.enclosing_types` and `types_of_block` are from the first of them, too.
+- [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md), for `removeLayers` and the `Block` that `block_expression` writes.
 
 ## Approval
 
@@ -320,7 +320,7 @@ No question of this PR needs the owner before the build.
 
 ### Built as written
 
-- The owner has put lists aside. The tree has no node for an `Array`, as in [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md#decisions-needed-before-the-build), so a layer inside an `Array` stays, also where validation accepts an entry or a starred type for it, and the braces of a field whose type has an `Array` start with no type in scope.
+- The owner has put lists aside. The tree has no node for an `Array`, as in [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md#decisions-needed-before-the-build), so a layer inside an `Array` stays, also where validation accepts an entry or a starred type for it, and the braces of a field whose type has an `Array` start with no type in scope.
 - For a selection with a node, the compiler writes the type from the declared type of the field. TypeScript no longer computes it from the function of the field, as `read_type` does, so a function whose `readerSelectionSet` returns another shape than the declared type gives a wrong type without an error.
 - `LayerType.variant` is the variant of the enum whose declared payload is its type parameter, found with `entity_body` and `declared_variant_payload`, and the definition of an entity gets no new fact. It is `Ready` for `Async`, `Ok` for `Result` and `Some` for `Option`. [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md) decides it for an enum of a project.
 - The names `LayerType`, `TypeInFrontPosition`, `PlanData`, `PlanBlock`, `PlanLayers`, `RemovedLayer`, `PlanVariants`, `block_type`, `layered_type` and `block_expression` are proposals.

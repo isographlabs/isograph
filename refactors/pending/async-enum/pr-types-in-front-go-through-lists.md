@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built. It starts from the commits of [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) and [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md). Its runtime part ran on 40,000 random selection sets with lists, against a second implementation of the same rules, and the values were equal. The compiler part has not run.
+This PR is not built. It starts from the commits of [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md) and [pr-braces-are-on-each-item-of-a-list.md](./pr-braces-are-on-each-item-of-a-list.md). Its runtime part ran on 40,000 random selection sets with lists, against a second implementation of the same rules, and the values were equal. The compiler part has not run.
 
 Before this PR, a layer inside a list stays. After it, a type in front of a selection set goes through a list as it goes through braces.
 
@@ -83,11 +83,11 @@ A type in front of a selection set removes its layers at any depth of the select
 
 ## Changes
 
-1. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) passes no types in front into the braces of a field with an `Array`. This PR deletes that exception.
+1. [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md) passes no types in front into the braces of a field with an `Array`. This PR deletes that exception.
 2. `List` in `removeLayers.ts`, `execution_plan.rs`, `param_type.rs` and `generated_plan.rs`, and in [plugin-api.md](../../../docs-website/docs/plugins/plugin-api.md).
 
 ## Tests and demo
 
 - In `removeLayers.test.ts`, a block `Cell* Async*` on a list with the names of two pets is `Pending` until both are `Ready`, and then has both names. The same block on an empty list is `Ready` with an empty array.
 - In [generate_artifacts.rs](../../../crates/typescript_artifacts/tests/generate_artifacts.rs), one test asserts the type of `data` and the `List` node for a member of the type `Array<Pet>`.
-- In `demos/presidents`, `loadFavorites` selects `match fetch { … }` with `Card` directly below `terms`, in place of the row component that [pr-demos-use-blocks-everywhere.md](./pr-demos-use-blocks-everywhere.md) puts there, and that component goes. The `Cell*` of `loadFavorites` removes the cell of each `fetch`, and the Favorites page reads one cell.
+- In `demos/presidents`, `loadFavorites` selects `match fetch { … }` with `Card` directly below `terms`, in place of the row component that [pr-demos-use-blocks-everywhere.md](../../past/async-enum/pr-demos-use-blocks-everywhere.md) puts there, and that component goes. The `Cell*` of `loadFavorites` removes the cell of each `fetch`, and the Favorites page reads one cell.

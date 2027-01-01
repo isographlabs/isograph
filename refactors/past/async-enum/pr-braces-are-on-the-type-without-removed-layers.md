@@ -56,7 +56,7 @@ type ValueInCell =
     };
 ```
 
-The types in front do not change `data` yet. [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md) takes the removed layers out of it.
+The types in front do not change `data` yet. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) takes the removed layers out of it.
 
 ## What
 

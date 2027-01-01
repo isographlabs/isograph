@@ -55,7 +55,7 @@ microchip: Option<string>
 ```
 
 - The language of the fence is `HostLanguage::MARKDOWN_LANGUAGE`, as in the hover of a top-level `fn` ([hover.rs](../../../crates/isograph_lsp/src/hover.rs#L311-L317)).
-- The text of a type is what the compiler generates for `data`: each key is `readonly`, and the keys are ordered by name. The types above show the shape. The exact text is the one that `item_type` returns after [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), and it can contain the name of a generated type, such as `Pet__name__output_type`, as the hover of a top-level `fn` does today. The fixture records it.
+- The text of a type is what the compiler generates for `data`: each key is `readonly`, and the keys are ordered by name. The types above show the shape. The exact text is the one that `item_type` returns after [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md), and it can contain the name of a generated type, such as `Pet__name__output_type`, as the hover of a top-level `fn` does today. The fixture records it.
 - The two lines `// without …` and `// with …` hold the text of the type in front or of the entry as the author wrote it. For an entry, the alias of the selection and `: ` stand before each type.
 - A hover shows no fenced block if the reader selection set of its declaration has an error, or if the host language returns an error for one of the two types. It then shows the text of the first PR alone.
 
@@ -83,7 +83,7 @@ pub fn without_entry(selection: &ReaderSelectionItem<VariableName>, entry: usize
 fn two_types_markdown<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, field: Option<SelectableKey>, written: &str, alias: Option<SelectionName>, without: &ReaderSelectionItem<VariableName>, with: &ReaderSelectionItem<VariableName>) -> Option<String>;
 ```
 
-This PR reads three facts of [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md):
+This PR reads three facts of [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md):
 
 - The reader selection set of a block holds the types in front of it, in written order.
 - Each layer of a reader selection says which type in front removes it, as the `removed_by` of `entry_layers` does, and which entry is for it.
@@ -145,7 +145,7 @@ pnpm run format-prettier
 ## Depends on
 
 - [pr-hover-explains-types-in-front-and-entries.md](./pr-hover-explains-types-in-front-and-entries.md), which is not on `i2`, for the arms, the texts and the fixture.
-- [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), which is not on `i2`, for the three facts of "The signatures". It depends on every PR of the minimum before it in [enum-block-prs.md](./enum-block-prs.md).
+- [pr-blocks-in-types-and-plans.md](../../past/async-enum/pr-blocks-in-types-and-plans.md), which is not on `i2`, for the three facts of "The signatures". It depends on every PR of the minimum before it in [enum-block-prs.md](./enum-block-prs.md).
 
 ## Approval
 

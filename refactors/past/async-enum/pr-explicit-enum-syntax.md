@@ -165,4 +165,4 @@ export const PetDetails = iso(`
 
 - The types in front and the entries get no validation. [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) validates a type in front, and [pr-entry-validation.md](./pr-entry-validation.md) validates an entry.
 - Find references and rename do not include the identifier of a type in front. [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) adds it.
-- [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md) makes the types in front and the entries change the type and the plan.
+- [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) makes the types in front and the entries change the type and the plan.
