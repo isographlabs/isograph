@@ -1,20 +1,20 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{
-    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName,
-    ValueKeyName, VariantName,
+    DescriptionValue, EntityName, LayerName, RelativePathToSourceFile, SelectableName,
+    TypeParameterName, ValueKeyName, VariantName,
 };
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, BOOLEAN, ClientId, CompilationProfile, Directive, DocumentLanguage,
     EntityKeyword, FieldType, FileOffset, FileSpan, HostLanguage, IsographDb, KeySignature,
     LiteralId, LiteralSpan, NUMBER, ParameterSignature, ParameterSource, ParentKeyKind, STRING,
-    WrittenFieldName, anonymous_field, document_language, entity_description,
+    WrittenFieldName, alias_at_unwrap, anonymous_field, document_language, entity_description,
     entity_for_match_arms_path, entity_for_selection_set_path, entity_keyword, field_description,
     field_header, field_of_target_type, field_parameter_signature, field_parameter_signatures,
-    field_parent, field_type, field_type_parameters, globals_of_steps,
-    introducing_type_and_name_location, item_context, key_signature, key_signature_of_declaration,
-    keyword_of_declaration, literal_context, loadable_has_errors, loadable_literals, loadable_text,
+    field_parent, field_type, field_type_parameters, globals_of_steps, introducing_unwrap,
+    item_context, key_signature, key_signature_of_declaration, keyword_of_declaration,
+    layer_at_entry, literal_context, loadable_has_errors, loadable_literals, loadable_text,
     parameter_for_argument, parameter_signature, parameter_signatures, parent_type_parameters,
     reachable_globals, selectable_kind, selection_hover, source_file_paths,
     target_detail_of_declaration, type_of_variant_value, variable_for_path, variant_signature,
@@ -22,12 +22,13 @@ use isograph_compiler::{
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
-    DeclarationKeyword, EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode,
-    LoadableDeclaration, LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral,
-    SelectableNameWrapperPath, SelectionItem, SelectionNameWrapperParent, SelectionPath,
-    TypeAnnotationParent, Unwrap, UnwrapForm, ValueKeyNameWrapperParent, VariableNameWrapperParent,
-    VariantNameWrapperParent, canonical_header, canonical_type_parameters, every_item,
-    items_that_parsed, resolve_offset, selected_field_path,
+    DeclarationKeyword, EntityNameWrapperParent, EntityNameWrapperPath, IntroducedNamesPath,
+    IsographResolutionNode, LayerEntry, LayerNameWrapperParent, LoadableDeclaration,
+    LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral, SelectableNameWrapperPath,
+    SelectionItem, SelectionNameWrapperParent, SelectionPath, TypeAnnotationParent, Unwrap,
+    UnwrapForm, ValueKeyNameWrapperParent, VariableNameWrapperParent, VariantNameWrapperParent,
+    canonical_header, canonical_type_parameters, every_item, items_that_parsed, resolve_offset,
+    selected_field_path,
 };
 use prelude::Postfix;
 
@@ -44,7 +45,7 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<lsp_types::Hover> {
     let (literal_id, node, cursor) = resolved_position_at_lsp_position(db, client, path, position)?;
-    let value = hover_markdown(db, literal_id, node, artifact_uri)?;
+    let value = hover_markdown(db, literal_id, node, cursor, artifact_uri)?;
     let span = file_span_of_literal_span(db, literal_id, cursor);
     lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
@@ -63,6 +64,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
     node: IsographResolutionNode<'_>,
+    cursor: LiteralSpan,
     artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<String> {
     let client = literal_id.client;
@@ -188,11 +190,16 @@ fn hover_markdown<TProfile: CompilationProfile>(
         IsographResolutionNode::TypeParameterNameWrapper(name) => {
             type_parameter_hover_markdown(name.inner.0).wrap_some()
         }
-        IsographResolutionNode::LayerNameWrapper(name) => {
-            let (type_name, _) = introducing_type_and_name_location(name)?;
-            let description =
-                description_paragraph(entity_description(db, client, type_name).dereference());
-            format!("`{type_name}(*{})`{description}", name.inner.0).wrap_some()
+        IsographResolutionNode::LayerNameWrapper(name) => match name.parent.reference() {
+            LayerNameWrapperParent::IntroducedNameSlot(slot) => {
+                introduced_name_hover_markdown(name.inner.0, slot.parent.reference()).wrap_some()
+            }
+            LayerNameWrapperParent::Selection(selection) => {
+                entry_hover_markdown(db, literal_id, selection, cursor)
+            }
+        },
+        IsographResolutionNode::Stays(stays) => {
+            entry_hover_markdown(db, literal_id, stays.parent.reference(), cursor)
         }
         IsographResolutionNode::StringLiteralValueWrapper(value) => {
             value_hover_markdown(db, client, format!("`{STRING}`"), value.parent.reference())
@@ -255,7 +262,6 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::Unwrap(_)
         | IsographResolutionNode::IntroducedNames(_)
         | IsographResolutionNode::IntroducedNameSlot(_)
-        | IsographResolutionNode::Stays(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
         | IsographResolutionNode::IsographFieldDirective(_)
         | IsographResolutionNode::EntityValue(_)
@@ -644,6 +650,69 @@ fn unwrap_hover_markdown<TProfile: CompilationProfile>(
         }
     };
     format!("{hover}\n\n{unwraps}, and puts one `{entity}` around the selection set.").wrap_some()
+}
+
+fn introduced_name_hover_markdown(name: LayerName, names: &IntroducedNamesPath<'_>) -> String {
+    let type_name = names.parent.inner.name.item.0;
+    let hover = format!("name `*{name}` of `{type_name}`");
+    if name == "_" || every_item(names.inner.0.reference()).is_none_or(|names| names.len() != 1) {
+        return hover;
+    }
+    format!(
+        "{hover}\n\nAn entry `*{name}` before a field in this selection set is for one `{type_name}` layer of that field."
+    )
+}
+
+fn entry_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal_id: LiteralId,
+    selection: &SelectionPath<'_>,
+    cursor: LiteralSpan,
+) -> Option<String> {
+    let client = literal_id.client;
+    let entry = selection
+        .inner
+        .entries
+        .iter()
+        .find(|entry| entry.location.contains(cursor.0))?;
+    let layer = || {
+        let (field, details) = selection_hover(db, client, selection)?;
+        let type_ = match details.and_then(|details| details.type_) {
+            Some(type_) => type_,
+            None => field_type(db, client, field).clone().ok()?,
+        };
+        let layer = layer_at_entry(db, client, selection, type_.reference(), entry)?;
+        let text = format!(
+            "is for the layer `{}` of `{}`, whose type is `{type_}`.",
+            layer.type_,
+            written_field_name(db, client, field)
+        );
+        (text, layer.removed_by).wrap_some()
+    };
+    let name = match entry.item.reference() {
+        LayerEntry::Stays(_) => {
+            let (layer, _) = layer()?;
+            return format!("`*_` {layer} This layer stays at the field.").wrap_some();
+        }
+        LayerEntry::Name(name) => name.0,
+    };
+    let (layer, removed_by) = layer().unzip();
+    let unwrap = removed_by
+        .flatten()
+        .or_else(|| introducing_unwrap(selection, name))?;
+    let type_name = unwrap.type_name;
+    let place = match alias_at_unwrap(selection, unwrap.reference()) {
+        Some(alias) => format!("at `{alias}`"),
+        None => match parsed_iso_literal_by_id(db, literal_id).loadable() {
+            Some(_) => "of this `fn`".to_owned(),
+            None => "of this field".to_owned(),
+        },
+    };
+    let layer = layer.map_or_else(String::new, |layer| format!("\n\nHere it {layer}"));
+    format!(
+        "name `*{name}` of `{type_name}`, introduced in front of the selection set {place}{layer}"
+    )
+    .wrap_some()
 }
 
 fn generic_field_hover_markdown(

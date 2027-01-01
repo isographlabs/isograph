@@ -1,4 +1,4 @@
-use common_lang_types::{EntityName, LayerName, LiteralSpan};
+use common_lang_types::{EntityName, LayerName, LiteralSpan, SelectionName};
 use isograph_parser::{
     LayerNameWrapperParent, LayerNameWrapperPath, SelectionBodyParent, SelectionItemParent,
     SelectionPath, SelectionSetParent, Unwrap, UnwrapForm, every_item,
@@ -7,7 +7,7 @@ use prelude::Postfix;
 use span::WithSpan;
 
 #[derive(Clone)]
-pub(crate) struct EnclosingType {
+pub struct EnclosingType {
     pub type_name: EntityName,
     /// `None` for a starred unwrap.
     pub introduced: Option<WithSpan<LayerName>>,
@@ -32,25 +32,33 @@ pub(crate) struct EnclosingField<'p, 'a> {
 }
 
 enum Around<'p, 'a> {
-    Unwraps(Vec<&'p WithSpan<Unwrap>>),
+    Unwraps(Unwraps<'p>),
     Field(&'p SelectionPath<'a>),
+}
+
+struct Unwraps<'p> {
+    unwraps: Vec<&'p WithSpan<Unwrap>>,
+    alias: Option<SelectionName>,
 }
 
 /// The nearest selection set is first.
 pub(crate) fn enclosing_types_of_item(parent: &SelectionItemParent<'_>) -> Vec<EnclosingType> {
-    around_item(parent)
-        .filter_map(|around| match around {
-            Around::Unwraps(types) => types.wrap_some(),
-            Around::Field(_) => None,
-        })
+    unwraps_around(parent)
         .enumerate()
-        .flat_map(|(selection_set, types)| {
-            unwraps_of_selection_set(types.into_iter()).map(move |type_| EnclosingType {
+        .flat_map(|(selection_set, Unwraps { unwraps, .. })| {
+            unwraps_of_selection_set(unwraps.into_iter()).map(move |type_| EnclosingType {
                 selection_set,
                 ..type_
             })
         })
         .collect()
+}
+
+fn unwraps_around<'p>(parent: &'p SelectionItemParent<'_>) -> impl Iterator<Item = Unwraps<'p>> {
+    around_item(parent).filter_map(|around| match around {
+        Around::Unwraps(unwraps) => unwraps.wrap_some(),
+        Around::Field(_) => None,
+    })
 }
 
 /// The unwraps of one selection set, with the `selection_set` 0. An unwrap
@@ -96,21 +104,33 @@ pub(crate) fn introducing_type(
         .find(|type_| type_.introduced.map(|introduced| introduced.item) == name.wrap_some())
 }
 
-pub fn introducing_type_and_name_location(
-    path: &LayerNameWrapperPath<'_>,
-) -> Option<(EntityName, LiteralSpan)> {
-    let (type_name, location) = match path.parent.reference() {
-        LayerNameWrapperParent::IntroducedNameSlot(slot) => {
-            let unwrap = slot.parent.parent.inner;
-            (unwrap.name.item.0, slot.inner.item.location)
-        }
+pub fn introduced_name_location(path: &LayerNameWrapperPath<'_>) -> Option<LiteralSpan> {
+    let location = match path.parent.reference() {
+        LayerNameWrapperParent::IntroducedNameSlot(slot) => slot.inner.item.location,
         LayerNameWrapperParent::Selection(selection) => {
             let enclosing = enclosing_types_of_item(selection.parent.reference());
-            let type_ = introducing_type(enclosing.as_slice(), path.inner.0)?;
-            (type_.type_name, type_.introduced?.location)
+            introducing_type(enclosing.as_slice(), path.inner.0)?
+                .introduced?
+                .location
         }
     };
-    (type_name, LiteralSpan(location)).wrap_some()
+    LiteralSpan(location).wrap_some()
+}
+
+pub fn introducing_unwrap(selection: &SelectionPath<'_>, name: LayerName) -> Option<EnclosingType> {
+    let enclosing = enclosing_types_of_item(selection.parent.reference());
+    introducing_type(enclosing.as_slice(), name).cloned()
+}
+
+/// The alias of the selection set or of the nested `fn` that has the unwrap.
+/// `None` after the `=>` of a declaration or of a top-level `fn`.
+pub fn alias_at_unwrap(
+    selection: &SelectionPath<'_>,
+    unwrap: &EnclosingType,
+) -> Option<SelectionName> {
+    unwraps_around(selection.parent.reference())
+        .nth(unwrap.selection_set)?
+        .alias
 }
 
 /// The nearest field is first.
@@ -138,10 +158,15 @@ fn around_item<'p, 'a>(
         SelectionItemParent::AliasedSelection(selection) => {
             match selection.parent.parent.parent.reference() {
                 SelectionSetParent::SelectableDeclaration(declaration) => {
-                    let types = declaration.inner.unwraps.iter().collect::<Vec<_>>();
-                    (!types.is_empty())
+                    let unwraps = declaration.inner.unwraps.iter().collect::<Vec<_>>();
+                    (!unwraps.is_empty())
                         .to_option()
-                        .map(|()| Around::Unwraps(types))
+                        .map(|()| {
+                            Around::Unwraps(Unwraps {
+                                unwraps,
+                                alias: None,
+                            })
+                        })
                         .into_iter()
                         .boxed()
                 }
@@ -151,8 +176,16 @@ fn around_item<'p, 'a>(
                 }
                 SelectionSetParent::Item(parent) => around_item(parent),
                 SelectionSetParent::UnwrappedSelectionSet(unwrapped) => {
-                    let types = unwrapped.inner.unwraps.iter().collect();
-                    std::iter::once(Around::Unwraps(types))
+                    let unwraps = Unwraps {
+                        unwraps: unwrapped.inner.unwraps.iter().collect(),
+                        alias: unwrapped
+                            .parent
+                            .enclosing_item()
+                            .ok()
+                            .and_then(|selection| selection.inner.response_name())
+                            .map(|alias| alias.item.0),
+                    };
+                    std::iter::once(Around::Unwraps(unwraps))
                         .chain(around_item(unwrapped.parent.reference()))
                         .boxed()
                 }

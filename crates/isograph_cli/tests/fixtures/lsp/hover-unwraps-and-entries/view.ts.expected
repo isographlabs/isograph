@@ -1,0 +1,46 @@
+export const pet = iso(`
+  field Root.pet to Pet
+`)(f);
+export const name = iso(`
+  field Pet.name to Async<Result<String>>
+`)(f);
+export const microchip = iso(`
+  field Pet.microchip to Option<Async<String>>
+`)(f);
+export const PetDetails = iso(`
+  field Pet.PetDetails => Async(*await) Result* {
+    *await name
+    *await *_ microchip
+  }
+`)(f);
+export const Later = iso(`
+  field Pet.Later => {
+    later: Cell* Async(*await) {
+      *await *_ microchip
+    }
+  }
+`)(f);
+export const NoType = iso(`
+  field Pet.NoType => {
+    *await name
+  }
+`)(f);
+export const NoLayer = iso(`
+  field Pet.NoLayer => Async(*await) Result* {
+    *await *await name
+  }
+`)(f);
+export const load = iso(`
+  fn() => Async(*await) {
+    pet {
+      *await name
+    }
+  }
+`);
+export const Outer = iso(`
+  field Pet.Outer => Async(*x) {
+    later: Result(*x) {
+      *x name
+    }
+  }
+`)(f);

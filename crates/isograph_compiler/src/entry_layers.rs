@@ -1,12 +1,12 @@
 use std::iter::Peekable;
 
 use common_lang_types::EntityName;
-use iso_types::{CELL, EntityType, FieldType, SelectableKey};
-use isograph_parser::LayerEntry;
+use iso_types::{ARRAY, CELL, EntityType, FieldType, SelectableKey};
+use isograph_parser::{LayerEntry, SelectionPath};
 use prelude::Postfix;
 use span::WithSpan;
 
-use crate::enclosing_types::EnclosingType;
+use crate::enclosing_types::{EnclosingType, enclosing_types_of_item};
 use crate::selectable_definition::{SelectableFunction, field_cells_at_outside, field_function};
 use crate::selection_set_layers::UnwrapPosition;
 use crate::type_layers::type_layers;
@@ -65,6 +65,39 @@ fn entity_layer<'a>(
         entry,
         removed_by,
     }
+}
+
+pub struct LayerAtEntry<'a> {
+    /// The type of the field from this layer inwards.
+    pub type_: &'a FieldType,
+    /// `None` if the layer stays at the field.
+    pub removed_by: Option<EnclosingType>,
+}
+
+/// `type_` is the type of the selected field.
+pub fn layer_at_entry<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    selection: &SelectionPath<'_>,
+    type_: &'a FieldType,
+    entry: &WithSpan<LayerEntry>,
+) -> Option<LayerAtEntry<'a>> {
+    let enclosing = enclosing_types_of_item(selection.parent.reference());
+    let entries = selection.inner.entries.as_slice();
+    let types = std::iter::successors(type_.wrap_some(), |type_| type_.inside_layers(1))
+        .filter(|type_| type_.entity_name().is_none_or(|name| name != *ARRAY));
+    entry_layers(db, client, type_, enclosing.as_slice(), entries)
+        .into_iter()
+        .zip(types)
+        .find(|(layer, _)| {
+            layer
+                .entry
+                .is_some_and(|other| other.location == entry.location)
+        })
+        .map(|(layer, type_)| LayerAtEntry {
+            type_,
+            removed_by: layer.removed_by.cloned(),
+        })
 }
 
 #[derive(Clone)]

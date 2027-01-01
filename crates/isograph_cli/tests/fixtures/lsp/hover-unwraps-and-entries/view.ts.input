@@ -1,0 +1,27 @@
+export const pet = iso(`field Root.pet to Pet`)(f);
+export const name = iso(`field Pet.name to Async<Result<String>>`)(f);
+export const microchip = iso(`field Pet.microchip to Option<Async<String>>`)(f);
+export const PetDetails = iso(`
+  field Pet.PetDetails => Async(*await) Result* {
+    *await name
+    *await *_ microchip
+  }
+`)(f);
+export const Later = iso(`field Pet.Later => { later: Cell* Async(*await) { *await *_ microchip } }`)(f);
+export const NoType = iso(`field Pet.NoType => { *await name }`)(f);
+export const NoLayer = iso(`field Pet.NoLayer => Async(*await) Result* { *await *await name }`)(f);
+export const load = iso(`fn() => Async(*await) { pet { *await name } }`);
+export const Outer = iso(`field Pet.Outer => Async(*x) { later: Result(*x) { *x name } }`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":26}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":33}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":40}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":46}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":5}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":12}}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":9,"character":54}}}
+{"jsonrpc":"2.0","id":8,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":9,"character":77}}}
+{"jsonrpc":"2.0","id":9,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":10,"character":50}}}
+{"jsonrpc":"2.0","id":10,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":11,"character":74}}}
+{"jsonrpc":"2.0","id":11,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":12,"character":56}}}
+{"jsonrpc":"2.0","id":12,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":13,"character":78}}}
