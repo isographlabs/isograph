@@ -1605,6 +1605,86 @@ pets: Option<ReadonlyArray<Option<{ name: string }>>>;
 pets: ReadonlyArray<Option<{ name: string }>>;
 ```
 
+## Quick fixes
+
+The language server offers a quick fix where a block can be written in a shorter form that gives the reader the same type and the same values.
+
+### A name that removes everything
+
+A keyword that introduces a name does the same as its starred form if the name stands before every layer of the keyword's enum in the block. The quick fix replaces the keyword with its starred form and deletes the names.
+
+In this field, `owner` has the only `Option` of the selection set, and the name stands before it:
+
+```ts
+export const CallOwner = iso(`
+  field Pet.CallOwner async* try* required(*nonNull) => {
+    *nonNull owner {
+      phone
+    }
+  }
+`)(({ data }) => …);
+```
+
+The quick fix gives:
+
+```ts
+export const CallOwner = iso(`
+  field Pet.CallOwner async* try* required* {
+    owner {
+      phone
+    }
+  }
+`)(({ data }) => …);
+```
+
+Both forms have this type:
+
+```ts
+data: ReadonlyCell<Async<Result<Option<{ owner: { phone: string } }>>>>;
+```
+
+No quick fix is offered for `PetContact` above. There `tagline` has an `Option` without the name, so the starred form would remove one more layer.
+
+### A keyword that removes nothing
+
+A keyword removes nothing in three cases. In each of them the layer that the keyword puts around the block is always `Ready`, `Ok` or `Some`, and the quick fix deletes the keyword.
+
+- A starred keyword whose enum is nowhere in the tree of its block.
+- A keyword that introduces a name, where no selection has the name.
+- The second of two starred keywords of the same kind in one block.
+
+In this field, no selection has an `Option`:
+
+```ts
+export const PetCard = iso(`
+  field Pet.PetCard async* try* required* {
+    name
+    age
+  }
+`)(({ data }) => …);
+```
+
+The quick fix gives:
+
+```ts
+export const PetCard = iso(`
+  field Pet.PetCard async* try* {
+    name
+    age
+  }
+`)(({ data }) => …);
+```
+
+```ts
+// before the quick fix
+data: ReadonlyCell<Async<Result<Option<{ name: string; age: number }>>>>;
+
+// after the quick fix
+data: ReadonlyCell<Async<Result<{ name: string; age: number }>>>;
+```
+
+This quick fix changes the type, because it takes away a layer that is always `Some`. The component has to stop reading through that layer.
+
 ## What changes in the language and the run time
 
 - `Result<T, E>` becomes `Result<T>`.
@@ -1619,6 +1699,7 @@ pets: ReadonlyArray<Option<{ name: string }>>;
 - The braces after a field with a layer are on the named type. `owner { when Some { phone } }` becomes `owner { phone }` or a `match`.
 - A field that is declared on a layered type cannot be selected through a field of that type.
 - Hover on a keyword shows the type of its block without the keyword and with it. Hover on a name shows the same for its field.
+- The language server offers a quick fix for a keyword with a name that does the same as its starred form, and for a keyword that removes nothing.
 
 ## Not decided
 
