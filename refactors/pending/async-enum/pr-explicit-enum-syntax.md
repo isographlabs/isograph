@@ -1,4 +1,4 @@
-# The parser accepts `Cell*` and `Cell(*live)` in front of a selection set and `*live` before a field, and nothing reads them yet
+# The parser accepts `Type*` and `Type(*name)` in front of a selection set and `*name` before a field, and nothing reads them yet
 
 behavior-preserving addition
 
