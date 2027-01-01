@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.build.json",
+  "compilerOptions": {
+    "noUnusedLocals": false,
+    "paths": { "@isograph/store": ["./src/index.ts"] }
+  },
+  "include": ["test/**/*.ts"],
+  "exclude": ["**/node_modules", "**/dist"]
+}

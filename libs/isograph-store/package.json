@@ -1,0 +1,46 @@
+{
+  "name": "@isograph/store",
+  "version": "0.1.0",
+  "description": "A normalized record store with selections, subscriptions and garbage collection.",
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "LICENSE",
+    "dist",
+    "src"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.cts",
+  "license": "MIT",
+  "scripts": {
+    "compile-libs": "tsdown",
+    "watch-libs": "tsdown --watch",
+    "test": "vitest run",
+    "test-watch": "vitest watch",
+    "prepack": "pnpm --filter @isograph/store... run compile-libs",
+    "tsc": "tsc -b",
+    "tsc-force": "tsc --build --clean && tsc --build --force"
+  },
+  "devDependencies": {
+    "@isograph/disposable-types": "workspace:*",
+    "typescript": "5.6.3",
+    "vitest": "^2.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isographlabs/isograph.git",
+    "directory": "libs/isograph-store"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "module-sync": "./dist/index.mjs",
+      "module": "./dist/index.mjs",
+      "node": "./dist/index.cjs",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  }
+}
