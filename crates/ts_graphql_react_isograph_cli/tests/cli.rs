@@ -11,7 +11,8 @@ use std::time::Duration;
 use lsp_server::{Message, Request, RequestId};
 use lsp_types::notification::{DidOpenTextDocument, Initialized, Notification, ShowMessage};
 use lsp_types::request::{
-    Initialize, Request as LspRequest, SemanticTokensFullRequest, SemanticTokensRefresh, Shutdown,
+    GotoDefinition, Initialize, Request as LspRequest, SemanticTokensFullRequest,
+    SemanticTokensRefresh, Shutdown,
 };
 use prelude::Postfix;
 
@@ -302,14 +303,13 @@ fn a_command_of_another_build_than_the_running_daemon_exits_2() {
     std::fs::write(path.reference(), port_file.to_string())
         .expect("a test can write the port file");
 
-    let commands: [&[&str]; 7] = [
+    let commands: [&[&str]; 6] = [
         &[],
         &["start"],
         &["logs"],
         &["errors"],
         &["format"],
         &["config-path"],
-        &["lsp"],
     ];
     for args in commands {
         let output = daemon.isograph(args);
@@ -321,6 +321,18 @@ fn a_command_of_another_build_than_the_running_daemon_exits_2() {
             "{args:?}: {text}"
         );
     }
+
+    let mut child = daemon.spawn(["lsp"].reference());
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    let uri = file_uri(source_path(daemon.reference(), "Home.ts").as_path());
+    open_document(&mut stdin, &mut stdout, &uri);
+    let message = read_shown_message(&mut stdout);
+    assert!(message.contains("daemon:  another-build"), "{message}");
+    assert!(message.contains("isograph restart --config"), "{message}");
+    assert!(!semantic_tokens(&mut stdin, &mut stdout, &uri, 2).is_empty());
+    drop(stdin);
+    assert!(child.wait().expect("the proxy exits").success());
 
     let status = daemon.isograph(["status"].reference());
     assert!(status.status.success(), "{}", stderr(status.reference()));
@@ -441,15 +453,13 @@ fn daemon_with_empty_source_files() -> Daemon {
     Daemon(dir)
 }
 
-fn initialize_then_eof(child: &mut std::process::Child) {
+fn open_then_eof(child: &mut std::process::Child, uri: &str) {
     let mut stdin = child.stdin.take().expect("the child has stdin");
     let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
-    write_initialize(&mut stdin);
-    read_initialize_result(&mut stdout);
+    open_document(&mut stdin, &mut stdout, uri);
+    assert!(!semantic_tokens(&mut stdin, &mut stdout, uri, 2).is_empty());
     drop(stdin);
-    let status = child.wait().expect("the proxy exits");
-    assert!(status.success(), "proxy exit: {status}");
-    drop(stdout);
+    assert!(child.wait().expect("the proxy exits").success());
 }
 
 #[test]
@@ -475,7 +485,10 @@ fn lsp_is_in_help() {
 fn lsp_with_the_daemon_stopped_starts_it() {
     let daemon = daemon_with_empty_source_files();
     let mut child = daemon.spawn(["lsp"].reference());
-    initialize_then_eof(&mut child);
+    open_then_eof(
+        &mut child,
+        &file_uri(source_path(daemon.reference(), "Home.ts").as_path()),
+    );
     assert!(daemon.isograph(["status"].reference()).status.success());
 }
 
@@ -508,36 +521,128 @@ fn lsp_without_a_config_colors_a_document_and_writes_no_file() {
     assert!(entries(folder.0.path().join("home").as_path()).is_empty());
 }
 
-#[test]
-fn lsp_with_an_empty_object_config_exits_1() {
-    let dir = tempfile::tempdir().expect("a test can create a temp directory");
-    let config = dir.path().join("isograph.config.json");
-    std::fs::write(config.reference(), "{}\n").expect("a test can write a config file");
-    let home = dir.path().join("home");
-    std::fs::create_dir_all(home.reference()).expect("a test can create its private HOME");
-    let output = Command::new(isograph_bin())
-        .args(["lsp"].reference())
-        .current_dir(dir.path())
-        .env("HOME", home.reference())
-        .env("XDG_STATE_HOME", home.join("state"))
-        .env("LOCALAPPDATA", home.join("appdata"))
-        .output()
-        .expect("the isograph binary runs");
-    assert!(!output.status.success());
-    let err = stderr(output.reference());
-    assert!(err.contains("source_files"), "{err}");
-    assert!(!err.contains("could not start the daemon"), "{err}");
-}
-
 fn read_shown_message(stdout: &mut impl BufRead) -> String {
-    let Message::Notification(shown) = read_message(stdout) else {
-        panic!("a notification has the message");
+    let shown = loop {
+        if let Message::Notification(notification) = read_message(stdout)
+            && notification.method == ShowMessage::METHOD
+        {
+            break notification;
+        }
     };
-    assert_eq!(shown.method, ShowMessage::METHOD);
     shown.params["message"]
         .as_str()
         .expect("the message is text")
         .to_owned()
+}
+
+#[test]
+fn one_editor_resolves_definitions_in_two_projects_and_colors_markdown_outside_both() {
+    let workspace = new_project();
+    let card = "export const Card = iso(`field User.Card => { name }`)(({ data }) => data.name);";
+    let uri = |relative: &str| file_uri(source_path(workspace.reference(), relative).as_path());
+    let projects = ["app", "admin"];
+    for project in projects {
+        write_project_file(
+            workspace.reference(),
+            &format!("{project}/isograph.config.json"),
+            r#"{"source_files":["src/**"]}"#,
+        );
+        write_project_file(
+            workspace.reference(),
+            &format!("{project}/src/model.iso"),
+            "struct User { name: String }",
+        );
+        write_project_file(
+            workspace.reference(),
+            &format!("{project}/src/Card.ts"),
+            card,
+        );
+    }
+    let mut child = workspace.spawn(["lsp"].reference());
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    write_initialize(&mut stdin);
+    read_initialize_result(&mut stdout);
+    write_initialized(&mut stdin);
+    for project in projects {
+        did_open(
+            &mut stdin,
+            &uri(&format!("{project}/src/Card.ts")),
+            "typescript",
+            card,
+        );
+    }
+    for project in projects {
+        let id = RequestId::from(2);
+        write_message(
+            &mut stdin,
+            Request::new(
+                id.clone(),
+                GotoDefinition::METHOD.to_owned(),
+                serde_json::json!({
+                    "textDocument": { "uri": uri(&format!("{project}/src/Card.ts")) },
+                    "position": { "line": 0, "character": card.find("name").unwrap() }
+                }),
+            )
+            .to(),
+        );
+        let answer = read_response(&mut stdout, &id);
+        assert!(answer.error.is_none(), "{answer:?}");
+        assert_eq!(
+            answer.result.unwrap()[0]["uri"],
+            uri(&format!("{project}/src/model.iso"))
+        );
+    }
+    let readme = uri("README.md");
+    did_open(
+        &mut stdin,
+        &readme,
+        "markdown",
+        "```iso\nfn() => HomeRoute\n```",
+    );
+    let tokens = semantic_tokens(&mut stdin, &mut stdout, &readme, 3);
+    assert_eq!((tokens[0].delta_line, tokens[0].token_type), (1, KEYWORD));
+    drop(stdin);
+    assert!(child.wait().expect("the proxy exits").success());
+    for project in projects {
+        assert!(
+            workspace
+                .isograph(&[
+                    "stop",
+                    "--config",
+                    &format!("{project}/isograph.config.json")
+                ])
+                .status
+                .success()
+        );
+    }
+}
+
+#[test]
+fn the_editor_cannot_start_a_project_read_over_stdio() {
+    let workspace = new_project();
+    let mut child = workspace.spawn(["lsp"].reference());
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    write_initialize(&mut stdin);
+    read_initialize_result(&mut stdout);
+    write_initialized(&mut stdin);
+    let id = RequestId::from(2);
+    write_message(
+        &mut stdin,
+        Request::new(
+            id.clone(),
+            "isograph/compile".to_owned(),
+            serde_json::json!({}),
+        )
+        .to(),
+    );
+    assert_eq!(
+        read_response(&mut stdout, &id).error.unwrap().code,
+        lsp_server::ErrorCode::MethodNotFound as i32
+    );
+    drop(stdin);
+    assert!(child.wait().expect("the proxy exits").success());
 }
 
 #[test]
@@ -547,25 +652,27 @@ fn the_editor_shows_once_why_no_daemon_starts() {
     let mut child = daemon.spawn(["lsp"].reference());
     let mut stdin = child.stdin.take().expect("the child has stdin");
     let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
-    write_initialize(&mut stdin);
-    read_initialize_result(&mut stdout);
+    let uri = file_uri(source_path(daemon.reference(), "Home.ts").as_path());
+    open_document(&mut stdin, &mut stdout, &uri);
     let message = read_shown_message(&mut stdout);
     assert!(
         message.contains("missing field `source_files`"),
         "{message}"
     );
 
+    assert!(message.contains("isograph.config.json"), "{message}");
+    let second = file_uri(source_path(daemon.reference(), "Other.ts").as_path());
+    did_open(&mut stdin, &second, "typescript", CONTENTS);
+    assert!(!semantic_tokens(&mut stdin, &mut stdout, &second, 2).is_empty());
     drop(stdin);
-    assert!(!child.wait().expect("the proxy exits").success());
-    assert!(
-        Message::read(&mut stdout)
-            .expect("the output ends after a message")
-            .is_none()
-    );
+    assert!(child.wait().expect("the proxy exits").success());
+    while let Some(message) = Message::read(&mut stdout).expect("reading an lsp message") {
+        assert!(!matches!(message, Message::Notification(n) if n.method == ShowMessage::METHOD));
+    }
 }
 
 #[test]
-fn lsp_with_empty_stdin_exits_0_and_leaves_the_daemon() {
+fn lsp_with_empty_stdin_exits_0_without_starting_a_daemon() {
     let daemon = daemon_with_empty_source_files();
     let mut child = daemon.spawn(["lsp"].reference());
     drop(child.stdin.take());
@@ -573,7 +680,7 @@ fn lsp_with_empty_stdin_exits_0_and_leaves_the_daemon() {
     let status = child.wait().expect("the proxy exits");
     assert!(status.success(), "proxy exit: {status}");
     drop(stdout);
-    assert!(daemon.isograph(["status"].reference()).status.success());
+    assert!(!daemon.isograph(["status"].reference()).status.success());
 }
 
 #[test]
@@ -586,10 +693,11 @@ fn lsp_two_proxies_share_one_daemon() {
     let mut second_in = second.stdin.take().expect("the child has stdin");
     let mut first_out = BufReader::new(first.stdout.take().expect("the child has stdout"));
     let mut second_out = BufReader::new(second.stdout.take().expect("the child has stdout"));
-    write_initialize(&mut first_in);
-    write_initialize(&mut second_in);
-    read_initialize_result(&mut first_out);
-    read_initialize_result(&mut second_out);
+    let uri = file_uri(source_path(daemon.reference(), "Home.ts").as_path());
+    open_document(&mut first_in, &mut first_out, &uri);
+    open_document(&mut second_in, &mut second_out, &uri);
+    assert!(!semantic_tokens(&mut first_in, &mut first_out, &uri, 2).is_empty());
+    assert!(!semantic_tokens(&mut second_in, &mut second_out, &uri, 2).is_empty());
     drop(first_in);
     drop(second_in);
     assert!(first.wait().expect("the proxy exits").success());
@@ -626,7 +734,7 @@ fn lsp_forwards_config_to_nested_start() {
         .stderr(Stdio::inherit())
         .spawn()
         .expect("the isograph binary runs");
-    initialize_then_eof(&mut child);
+    open_then_eof(&mut child, &file_uri(cwd.join("Home.ts").as_path()));
     let status = Command::new(isograph_bin())
         .args(["status", "--config", config_flag].reference())
         .current_dir(cwd.reference())
@@ -654,7 +762,10 @@ fn lsp_forwards_config_to_nested_start() {
 fn lsp_stdio_flag_is_ignored() {
     let daemon = Daemon::start();
     let mut child = daemon.spawn(["lsp", "--stdio"].reference());
-    initialize_then_eof(&mut child);
+    open_then_eof(
+        &mut child,
+        &file_uri(source_path(daemon.reference(), "Home.ts").as_path()),
+    );
 }
 
 #[test]
@@ -994,23 +1105,18 @@ fn config_path_with_no_config_exits_1() {
 }
 
 struct LspClient {
-    process: std::process::Child,
-    writer: Option<std::process::ChildStdin>,
-    reader: BufReader<std::process::ChildStdout>,
+    writer: TcpStream,
+    reader: BufReader<TcpStream>,
     next_id: i32,
 }
 
 impl LspClient {
     fn start(daemon: &Daemon) -> Self {
-        let mut process = daemon.spawn(["lsp"].reference());
-        let mut writer = process.stdin.take().expect("the child has stdin");
-        let mut reader = BufReader::new(process.stdout.take().expect("the child has stdout"));
-        write_initialize(&mut writer);
-        read_initialize_result(&mut reader);
+        start(daemon);
+        let (mut writer, reader) = connect(daemon);
         write_initialized(&mut writer);
         Self {
-            process,
-            writer: writer.wrap_some(),
+            writer,
             reader,
             next_id: 2,
         }
@@ -1020,7 +1126,7 @@ impl LspClient {
         let id = RequestId::from(self.next_id);
         self.next_id += 1;
         write_message(
-            self.writer.as_mut().expect("the session is open"),
+            &mut self.writer,
             Message::Request(Request {
                 id: id.clone(),
                 method: SemanticTokensFullRequest::METHOD.to_owned(),
@@ -1028,15 +1134,6 @@ impl LspClient {
             }),
         );
         tokens_from_response(read_response(&mut self.reader, id.reference()))
-    }
-}
-
-/// Without the wait, `isograph lsp` could start another daemon after the test
-/// stops its own.
-impl Drop for LspClient {
-    fn drop(&mut self) {
-        self.writer.take();
-        let _ = self.process.wait();
     }
 }
 
@@ -1052,8 +1149,12 @@ fn read_message(reader: &mut impl BufRead) -> Message {
 
 fn read_response(reader: &mut impl BufRead, expected: &RequestId) -> lsp_server::Response {
     loop {
-        let Message::Response(response) = read_message(reader) else {
-            continue;
+        let response = match read_message(reader) {
+            Message::Response(response) => response,
+            Message::Notification(notification) if notification.method == ShowMessage::METHOD => {
+                panic!("unexpected editor message: {:?}", notification.params);
+            }
+            _ => continue,
         };
         assert_eq!(&response.id, expected);
         return response;
@@ -1290,23 +1391,18 @@ fn open_document(stdin: &mut impl Write, stdout: &mut impl BufRead, uri: &str) {
         }),
     );
     read_initialize_result(stdout);
-    write_message(
-        stdin,
-        Message::Notification(lsp_server::Notification {
-            method: Initialized::METHOD.to_owned(),
-            params: serde_json::json!({}),
-        }),
-    );
+    write_initialized(stdin);
+    did_open(stdin, uri, "typescript", CONTENTS);
+}
+
+fn did_open(stdin: &mut impl Write, uri: &str, language_id: &str, text: &str) {
     write_message(
         stdin,
         Message::Notification(lsp_server::Notification {
             method: DidOpenTextDocument::METHOD.to_owned(),
             params: serde_json::json!({
                 "textDocument": {
-                    "uri": uri,
-                    "languageId": "typescript",
-                    "version": 1,
-                    "text": CONTENTS
+                    "uri": uri, "languageId": language_id, "version": 1, "text": text
                 }
             }),
         }),
@@ -1383,11 +1479,11 @@ fn lsp_survives_a_rebuild_and_a_daemon_restart() {
 fn the_editor_shows_why_a_stopped_daemon_does_not_start_again() {
     let daemon = daemon_with_empty_source_files();
     let mut child = daemon.spawn(["lsp"].reference());
-    // The open stream shows that the proxy does not end because of the editor.
     let mut stdin = child.stdin.take().expect("the child has stdin");
     let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
-    write_initialize(&mut stdin);
-    read_initialize_result(&mut stdout);
+    let uri = file_uri(source_path(daemon.reference(), "Home.ts").as_path());
+    open_document(&mut stdin, &mut stdout, &uri);
+    assert!(!semantic_tokens(&mut stdin, &mut stdout, &uri, 2).is_empty());
 
     write_project_file(daemon.reference(), "isograph.config.json", "{}");
     assert!(daemon.isograph(STOP).status.success());
@@ -1397,7 +1493,9 @@ fn the_editor_shows_why_a_stopped_daemon_does_not_start_again() {
         message.contains("missing field `source_files`"),
         "{message}"
     );
-    assert!(!child.wait().expect("the proxy exits").success());
+    assert!(!semantic_tokens(&mut stdin, &mut stdout, &uri, 3).is_empty());
+    drop(stdin);
+    assert!(child.wait().expect("the proxy exits").success());
 }
 
 #[cfg(unix)]
@@ -1440,11 +1538,11 @@ fn start_exits_1_when_the_daemon_cannot_take_its_lock() {
 fn the_editor_shows_why_a_crashed_daemon_does_not_start_again() {
     let daemon = daemon_with_empty_source_files();
     let mut child = daemon.spawn(["lsp"].reference());
-    // The open stream shows that the proxy does not end because of the editor.
     let mut stdin = child.stdin.take().expect("the child has stdin");
     let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
-    write_initialize(&mut stdin);
-    read_initialize_result(&mut stdout);
+    let uri = file_uri(source_path(daemon.reference(), "Home.ts").as_path());
+    open_document(&mut stdin, &mut stdout, &uri);
+    assert!(!semantic_tokens(&mut stdin, &mut stdout, &uri, 2).is_empty());
 
     break_lock(port_file_path(daemon.reference()).as_path());
     crash(daemon.reference());
@@ -1454,7 +1552,9 @@ fn the_editor_shows_why_a_crashed_daemon_does_not_start_again() {
         message.contains("could not take the single-instance lock"),
         "{message}"
     );
-    assert!(!child.wait().expect("the proxy exits").success());
+    assert!(!semantic_tokens(&mut stdin, &mut stdout, &uri, 3).is_empty());
+    drop(stdin);
+    assert!(child.wait().expect("the proxy exits").success());
 }
 
 #[cfg(unix)]
@@ -1462,7 +1562,6 @@ fn the_editor_shows_why_a_crashed_daemon_does_not_start_again() {
 fn the_proxy_starts_a_crashed_daemon_4_times_and_then_shows_a_message() {
     let daemon = daemon_with_empty_source_files();
     let mut child = daemon.spawn(["lsp"].reference());
-    // The open stream shows that the proxy does not end because of the editor.
     let mut stdin = child.stdin.take().expect("the child has stdin");
     let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
     let uri = file_uri(source_path(daemon.reference(), "src/Home.ts").reference());
@@ -1482,8 +1581,9 @@ fn the_proxy_starts_a_crashed_daemon_4_times_and_then_shows_a_message() {
         message.contains("crashed or did not start 5 times in 3 minutes"),
         "{message}"
     );
-    let status = child.wait().expect("the proxy is a child");
-    assert!(!status.success());
+    assert!(!semantic_tokens(&mut stdin, &mut stdout, &uri, 7).is_empty());
+    drop(stdin);
+    assert!(child.wait().expect("the proxy exits").success());
     // The connections of a dying process can close before its lock is free.
     freddie_single_instance::await_free_at(lock.as_path()).expect("a test can open the lock");
     assert!(!daemon.isograph(["status"].reference()).status.success());

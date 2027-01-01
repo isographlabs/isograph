@@ -168,8 +168,9 @@ struct LspArgs {
 
 #[derive(clap::Args, Debug)]
 struct ConfigFlag {
-    /// Path to the isograph config. When absent, the nearest
-    /// isograph.config.json, .js, or .ts at or above the current directory.
+    /// Path to the Isograph config. Without this flag, lsp searches upward
+    /// from each file's folder for isograph.config.json, .js, or .ts.
+    /// Other commands search upward from the current directory.
     #[arg(long)]
     pub config: Option<std::path::PathBuf>,
 }

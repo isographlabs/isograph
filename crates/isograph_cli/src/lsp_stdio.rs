@@ -1,51 +1,62 @@
+use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::ops::ControlFlow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
 use std::time::Instant;
 
-use crossbeam::channel::{Receiver, Sender};
+use crossbeam::channel::{Receiver, Sender, TryRecvError};
 use isograph_compiler::CompilationProfile;
-use lsp_server::{Message, Response};
-use lsp_types::notification::{Exit, Notification, ShowMessage};
-use lsp_types::request::{Formatting, GotoDefinition, References, Request, WillSaveWaitUntil};
+use lsp_server::Message;
+use lsp_types::notification::{DidOpenTextDocument, Notification, ShowMessage};
 use prelude::Postfix;
+use serde::Deserialize;
 
 use crate::LspArgs;
 use crate::daemon::connect_without_config;
-use crate::discover::{ConfigPath, DiscoverError};
-use crate::lsp_client::{
-    ConnectError, DaemonConnection, DaemonProcess, LspError, connect, current_exe,
-};
-use crate::lsp_frame::{Frame, ReadMessageError};
+use crate::discover::{ConfigPath, config_for_document};
+use crate::lsp_client::{DaemonConnection, DaemonProcess, connect, current_exe};
+use crate::lsp_frame::Frame;
 use crate::lsp_proxy::{
-    DaemonClosedEvent, Outgoing, ProxyEffect, ProxyEvent, ProxyState, ReconnectFailedEvent,
-    StreamEvent, handle,
+    ConnectionId, DaemonClosedEvent, DaemonMessageEvent, OpenEvent, Outgoing, ProxyEffect,
+    ProxyEvent, ProxyState, ReconnectFailedEvent, StreamEvent, handle,
 };
-use crate::lsp_without_daemon::NoDaemon;
 
-struct ProxyIo<'a> {
-    args: &'a LspArgs,
-    /// Read once, at startup. After a rebuild replaces the file, Linux reports
-    /// the path of this process's executable with ` (deleted)` appended.
+struct ProxyIo {
+    /// After a rebuild replaces the file, Linux appends ` (deleted)` to the
+    /// path of this process's executable.
     executable: PathBuf,
     events: Sender<ProxyEvent>,
     stdout: io::Stdout,
-    daemon: DaemonWriter,
+    in_process: TcpStream,
+    daemons: BTreeMap<ConfigPath, DaemonWriter>,
 }
 
 struct DaemonWriter {
+    active: Sender<Infallible>,
     sender: Sender<Outgoing>,
     worker: thread::JoinHandle<()>,
 }
 
-impl ProxyIo<'_> {
+impl ProxyIo {
     fn finish(self, state: &ProxyState, code: ExitCode) -> ExitCode {
-        drop(self.daemon.sender);
-        if state.is_connected() {
-            let _ = self.daemon.worker.join();
+        let workers = self
+            .daemons
+            .into_iter()
+            .filter_map(|(config, writer)| {
+                drop(writer.active);
+                drop(writer.sender);
+                state
+                    .is_connected(&config)
+                    .to_option()
+                    .map(|()| writer.worker)
+            })
+            .collect::<Vec<_>>();
+        for worker in workers {
+            let _ = worker.join();
         }
         code
     }
@@ -53,164 +64,153 @@ impl ProxyIo<'_> {
 
 #[expect(clippy::print_stderr)]
 pub fn run<TProfile: CompilationProfile>(args: &LspArgs) -> ExitCode {
-    let (events, received) = crossbeam::channel::unbounded();
-    let connected = current_exe()
-        .map_err(ConnectError::NotConnected)
-        .and_then(|executable| {
-            let daemon = spawn_connect(executable.clone(), args.id.config.clone(), events.clone());
-            match received.recv().expect("the proxy owns a sender") {
-                ProxyEvent::Connected(config) => (executable, daemon, config).wrap_ok(),
-                ProxyEvent::ReconnectFailed(failed) => failed.error.wrap_err(),
-                _ => unreachable!("only the connection worker can send the first event"),
-            }
-        });
-    let (executable, daemon, config) = match connected {
-        Ok(connected) => connected,
+    let executable = match current_exe() {
+        Ok(path) => path,
         Err(error) => {
-            let reason = match error {
-                ConnectError::NotConnected(LspError::Discover(DiscoverError::NotFound(_))) => None,
-                ConnectError::NotRunning(error) => NoDaemon::NotRunning(error).wrap_some(),
-                ConnectError::NotConnected(error) => NoDaemon::NotConnected(error).wrap_some(),
-            };
-            if let Some(reason) = reason.as_ref() {
-                eprintln!("{reason}");
-            }
-            if let Err(error) = serve_without_daemon::<TProfile>(reason.as_ref()) {
-                eprintln!("{error}");
-                return ExitCode::FAILURE;
-            }
-            return reason.map_or(ExitCode::SUCCESS, |reason| reason.exit_code());
+            eprintln!("{error}");
+            return error.exit_code();
         }
     };
+    let in_process = std::env::current_dir()
+        .and_then(connect_without_config::<TProfile>)
+        .and_then(|writer| (writer.try_clone()?, writer).wrap_ok());
+    let (reader, writer) = match in_process {
+        Ok(streams) => streams,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let (events, received) = crossbeam::channel::unbounded();
+    let server_events = events.clone();
+    thread::spawn(move || {
+        read_stream(BufReader::new(reader), |event| {
+            server_events.send(ProxyEvent::InProcess(event)).is_ok()
+        });
+    });
+    let flag = args.id.config.clone();
     let editor_events = events.clone();
     thread::spawn(move || {
-        read_stream(
-            io::stdin().lock(),
-            ProxyEvent::Editor,
-            editor_events.reference(),
-        );
+        read_stream(io::stdin().lock(), |event| {
+            editor_events
+                .send(editor_event(event, flag.as_deref()))
+                .is_ok()
+        });
     });
     run_event_loop(
-        received.reference(),
+        &received,
         ProxyIo {
-            args,
             executable,
             events,
             stdout: io::stdout(),
-            daemon,
+            in_process: writer,
+            daemons: BTreeMap::new(),
         },
-        config,
     )
 }
 
-fn serve_without_daemon<TProfile: CompilationProfile>(
-    reason: Option<&NoDaemon>,
-) -> Result<(), ReadMessageError> {
-    let mut to_server = connect_without_config::<TProfile>(std::env::current_dir()?)?;
-    let mut from_server = BufReader::new(to_server.try_clone()?);
-    let shown = reason.map(|reason| Outgoing::Composed(reason.show_message()));
-    thread::spawn(move || {
-        let mut messages = std::iter::from_fn(|| Frame::read(&mut from_server).ok()?)
-            .map(|frame| Outgoing::Forwarded(frame.bytes));
-        let initialize_response = messages.next();
-        initialize_response
-            .into_iter()
-            .chain(shown)
-            .chain(messages)
-            .try_for_each(|message| write(&mut io::stdout().lock(), message))
-    });
-    let mut editor = io::stdin().lock();
-    while let Some(Frame { bytes, message }) = Frame::read(&mut editor)? {
-        match message {
-            Message::Notification(notification) if notification.method == Exit::METHOD => break,
-            // The files can belong to a project of another version of Isograph,
-            // and a save must not reformat them. A definition can be in
-            // `built_ins.iso`, which does not exist here.
-            Message::Request(request)
-                if matches!(
-                    request.method.as_str(),
-                    Formatting::METHOD
-                        | WillSaveWaitUntil::METHOD
-                        | GotoDefinition::METHOD
-                        | References::METHOD
-                ) =>
-            {
-                let response = Response::new_ok(request.id, ());
-                write(&mut io::stdout().lock(), Outgoing::Composed(response.to()))?;
-            }
-            _ => write(&mut to_server, Outgoing::Forwarded(bytes))?,
+fn editor_event(event: StreamEvent, flag: Option<&Path>) -> ProxyEvent {
+    if let StreamEvent::Message(frame) = event {
+        if let Message::Notification(notification) = &frame.message
+            && notification.method == DidOpenTextDocument::METHOD
+            && let Ok(params) =
+                lsp_types::DidOpenTextDocumentParams::deserialize(&notification.params)
+        {
+            let item = params.text_document;
+            let config = config_for_document(&item.uri, flag);
+            return ProxyEvent::Open(OpenEvent {
+                frame,
+                item,
+                config,
+            });
         }
+        return ProxyEvent::Editor(StreamEvent::Message(frame));
     }
-    ().wrap_ok()
+    ProxyEvent::Editor(event)
 }
 
-fn spawn_daemon_reader(stream: TcpStream, process: DaemonProcess, events: Sender<ProxyEvent>) {
-    let closed = move |error| {
-        ProxyEvent::DaemonClosed(DaemonClosedEvent {
-            exit: process.exit(),
-            error,
-        })
-    };
+fn spawn_daemon_reader(
+    stream: TcpStream,
+    process: DaemonProcess,
+    id: ConnectionId,
+    active: Receiver<Infallible>,
+    events: Sender<ProxyEvent>,
+) {
     thread::spawn(move || {
-        read_stream(
-            BufReader::new(stream),
-            |event| match event {
-                StreamEvent::Message(frame) => ProxyEvent::DaemonMessage(frame),
-                StreamEvent::Ended => closed(None),
-                StreamEvent::Failed(error) => closed(error.wrap_some()),
-            },
-            events.reference(),
-        );
+        read_stream(BufReader::new(stream), |event| {
+            let error = match event {
+                StreamEvent::Message(frame) => {
+                    return events
+                        .send(ProxyEvent::DaemonMessage(DaemonMessageEvent {
+                            id: id.clone(),
+                            frame,
+                        }))
+                        .is_ok();
+                }
+                StreamEvent::Ended => None,
+                StreamEvent::Failed(error) => error.wrap_some(),
+            };
+            if matches!(active.try_recv(), Err(TryRecvError::Disconnected)) {
+                return true;
+            }
+            events
+                .send(ProxyEvent::DaemonClosed(DaemonClosedEvent {
+                    id: id.clone(),
+                    exit: process.exit(),
+                    error,
+                }))
+                .is_ok()
+        });
     });
 }
 
 fn spawn_connect(
     executable: PathBuf,
-    config: Option<PathBuf>,
+    id: ConnectionId,
     events: Sender<ProxyEvent>,
 ) -> DaemonWriter {
     let (sender, outgoing) = crossbeam::channel::unbounded();
-    let worker = thread::spawn(
-        move || match connect(executable.as_path(), config.as_deref()) {
+    let (active, still_active) = crossbeam::channel::unbounded();
+    let worker = thread::spawn(move || {
+        match connect(executable.as_path(), id.config.path().as_path().wrap_some()) {
             Ok(DaemonConnection {
                 to_daemon,
                 from_daemon,
                 process,
-                config,
             }) => {
-                if events.send(ProxyEvent::Connected(config)).is_err() {
-                    return;
-                }
-                spawn_daemon_reader(from_daemon, process, events);
+                spawn_daemon_reader(from_daemon, process, id, still_active, events);
                 let _ = write_daemon(to_daemon, outgoing);
             }
             Err(error) => {
                 let failed = ReconnectFailedEvent {
+                    id,
                     at: Instant::now(),
                     error,
                 };
                 let _ = events.send(ProxyEvent::ReconnectFailed(failed));
             }
-        },
-    );
-    DaemonWriter { sender, worker }
+        }
+    });
+    DaemonWriter {
+        active,
+        sender,
+        worker,
+    }
 }
 
 fn write_daemon(mut writer: TcpStream, outgoing: Receiver<Outgoing>) -> io::Result<()> {
-    outgoing
+    let written = outgoing
         .into_iter()
-        .try_for_each(|message| write(&mut writer, message))
+        .try_for_each(|message| write(&mut writer, message));
+    let closed = writer.shutdown(Shutdown::Both);
+    written.and(closed)
 }
 
-fn read_stream(
-    mut reader: impl BufRead,
-    event: impl Fn(StreamEvent) -> ProxyEvent,
-    events: &Sender<ProxyEvent>,
-) {
+fn read_stream(mut reader: impl BufRead, send: impl Fn(StreamEvent) -> bool) {
     let end = loop {
         match Frame::read(&mut reader) {
             Ok(Some(frame)) => {
-                if events.send(event(StreamEvent::Message(frame))).is_err() {
+                if !send(StreamEvent::Message(frame)) {
                     return;
                 }
             }
@@ -218,17 +218,11 @@ fn read_stream(
             Err(error) => break StreamEvent::Failed(error),
         }
     };
-    let _ = events.send(event(end));
+    send(end);
 }
 
-/// The editor's `Ended` and `Failed` exit, and its reader sends one of them, so
-/// the channel does not close while this runs.
-fn run_event_loop(
-    received: &Receiver<ProxyEvent>,
-    mut io: ProxyIo<'_>,
-    config: ConfigPath,
-) -> ExitCode {
-    let mut state = ProxyState::new(config);
+fn run_event_loop(received: &Receiver<ProxyEvent>, mut io: ProxyIo) -> ExitCode {
+    let mut state = ProxyState::default();
     let code = received
         .iter()
         .try_for_each(|event| {
@@ -237,28 +231,38 @@ fn run_event_loop(
                 .try_for_each(|effect| perform(&mut io, effect))
         })
         .break_value()
-        .expect("`io` has a sender of this channel, so only an effect ends the loop");
-    io.finish(state.reference(), code)
+        .expect("the proxy owns a sender, so only an effect ends the loop");
+    io.finish(&state, code)
 }
 
 #[expect(clippy::print_stderr)]
-fn perform(io: &mut ProxyIo<'_>, effect: ProxyEffect) -> ControlFlow<ExitCode> {
+fn perform(io: &mut ProxyIo, effect: ProxyEffect) -> ControlFlow<ExitCode> {
     let mut write_editor = |outgoing| match write(&mut io.stdout, outgoing) {
         Ok(()) => ControlFlow::Continue(()),
         Err(_) => ControlFlow::Break(ExitCode::SUCCESS),
     };
     match effect {
         ProxyEffect::WriteEditor(outgoing) => write_editor(outgoing),
-        ProxyEffect::WriteDaemon(outgoing) => {
-            let _ = io.daemon.sender.send(outgoing);
+        ProxyEffect::WriteInProcess(outgoing) => match write(&mut io.in_process, outgoing) {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(error) => {
+                eprintln!("{error}");
+                ControlFlow::Break(ExitCode::FAILURE)
+            }
+        },
+        ProxyEffect::WriteDaemon(effect) => {
+            let _ = io.daemons[&effect.config].sender.send(effect.outgoing);
             ControlFlow::Continue(())
         }
-        ProxyEffect::Reconnect => {
-            io.daemon = spawn_connect(
-                io.executable.clone(),
-                io.args.id.config.clone(),
-                io.events.clone(),
+        ProxyEffect::Connect(id) => {
+            io.daemons.insert(
+                id.config.clone(),
+                spawn_connect(io.executable.clone(), id, io.events.clone()),
             );
+            ControlFlow::Continue(())
+        }
+        ProxyEffect::Disconnect(config) => {
+            io.daemons.remove(&config);
             ControlFlow::Continue(())
         }
         ProxyEffect::Report(error) => {
@@ -330,23 +334,21 @@ fn shell_argument(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{self, BufReader};
+    use std::collections::BTreeMap;
+    use std::io::{self, BufReader, ErrorKind, Read};
     use std::net::{Ipv4Addr, TcpListener, TcpStream};
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
     use std::thread;
+    use std::time::Duration;
 
-    use lsp_server::{Message, Notification, Request, RequestId, Response};
-    use lsp_types::notification::{Exit, Initialized, Notification as _};
-    use lsp_types::request::{Initialize, Request as _};
+    use lsp_server::{Message, Notification};
+    use lsp_types::notification::{DidCloseTextDocument, Initialized, Notification as _};
     use prelude::Postfix;
-    use serde_json::json;
 
     use super::{DaemonWriter, ProxyIo, shell_argument, write_daemon};
     use crate::discover::config_path_for_test;
-    use crate::lsp_frame::Frame;
-    use crate::lsp_proxy::{Outgoing, ProxyEvent, ProxyState, StreamEvent, handle};
-    use crate::{ConfigFlag, LspArgs};
+    use crate::lsp_proxy::{Outgoing, ProxyState};
 
     #[test]
     fn a_restart_command_quotes_a_path_with_shell_metacharacters() {
@@ -377,65 +379,60 @@ mod tests {
     }
 
     #[test]
-    fn the_writer_flushes_queued_frames_before_the_proxy_exits() {
+    fn the_proxy_waits_for_the_connected_writer_to_flush_and_close_the_readers_socket() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let writer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let mut reader_socket = writer.try_clone().unwrap();
         let (peer, _) = listener.accept().unwrap();
+        for socket in [&reader_socket, &peer] {
+            socket
+                .set_read_timeout(Duration::from_secs(5).wrap_some())
+                .unwrap();
+        }
         let (sender, outgoing) = crossbeam::channel::unbounded();
         let (finished, completion) = crossbeam::channel::bounded(1);
         let worker = thread::spawn(move || {
             write_daemon(writer, outgoing).unwrap();
             finished.send(()).unwrap();
         });
+        for method in [Initialized::METHOD, DidCloseTextDocument::METHOD] {
+            sender
+                .send(Outgoing::Composed(
+                    Notification::new(method.to_owned(), ()).to(),
+                ))
+                .unwrap();
+        }
+        let config = config_path_for_test(Path::new(env!("CARGO_MANIFEST_DIR")));
+        let state = ProxyState::with_connected_daemon(&config);
+        let daemon = DaemonWriter {
+            active: crossbeam::channel::unbounded().0,
+            sender,
+            worker,
+        };
         let io = ProxyIo {
-            args: &LspArgs {
-                id: ConfigFlag { config: None },
-                stdio: true,
-            },
             executable: PathBuf::new(),
             events: crossbeam::channel::unbounded().0,
             stdout: io::stdout(),
-            daemon: DaemonWriter { sender, worker },
+            in_process: reader_socket.try_clone().unwrap(),
+            daemons: BTreeMap::from([(config, daemon)]),
         };
-        let id = RequestId::from(1);
-        let mut state =
-            ProxyState::new(config_path_for_test(Path::new(env!("CARGO_MANIFEST_DIR"))));
-        handle(
-            &mut state,
-            ProxyEvent::Editor(StreamEvent::Message(Frame {
-                bytes: Vec::new(),
-                message: Request::new(
-                    id.clone(),
-                    Initialize::METHOD.to_owned(),
-                    json!({ "capabilities": {} }),
-                )
-                .to(),
-            })),
-        );
-        handle(
-            &mut state,
-            ProxyEvent::DaemonMessage(Frame {
-                bytes: Vec::new(),
-                message: Response::new_ok(id, json!({ "capabilities": {} })).to(),
-            }),
-        );
-        for method in [Initialized::METHOD, Exit::METHOD] {
-            let message = Notification::new(method.to_owned(), ()).to::<Message>();
-            io.daemon.sender.send(Outgoing::Composed(message)).unwrap();
-        }
-        assert_eq!(
-            io.finish(state.reference(), ExitCode::SUCCESS),
-            ExitCode::SUCCESS
-        );
+        assert_eq!(io.finish(&state, ExitCode::SUCCESS), ExitCode::SUCCESS);
         completion
             .try_recv()
             .expect("the writer finished before the proxy returned");
-        let mut reader = BufReader::new(peer);
-        for expected in [Initialized::METHOD, Exit::METHOD] {
+        let mut peer = BufReader::new(peer);
+        for expected in [Initialized::METHOD, DidCloseTextDocument::METHOD] {
             assert!(
-                matches!(Message::read(&mut reader).unwrap(), Some(Message::Notification(notification)) if notification.method == expected)
+                matches!(Message::read(&mut peer).unwrap(), Some(Message::Notification(notification)) if notification.method == expected)
             );
         }
-        assert!(Message::read(&mut reader).unwrap().is_none());
+        assert!(Message::read(&mut peer).unwrap().is_none());
+        match reader_socket.read(&mut [0]) {
+            Ok(count) => assert_eq!(count, 0),
+            Err(error) => assert!(!matches!(
+                error.kind(),
+                ErrorKind::WouldBlock | ErrorKind::TimedOut
+            )),
+        }
     }
 }
