@@ -1,6 +1,6 @@
 # `Cell` in front of a selection set collects the cells of its fields
 
-`Cell` can stand in front of a selection set, in the place of an enum. It removes `Cell` layers from the selections and puts one `Cell` layer around the block, so the reader gets one cell of plain values and subscribes once. `Cell*` removes every `Cell` layer, and `Cell(*live)` removes one only where `*live` stands before a field. Without `Cell` in front, a selection set is a plain object in which each field keeps its cells. [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) is the design of blocks, which this doc calls the main doc, and [declared-type-of-a-field.md](./declared-type-of-a-field.md) says where a `Cell` stands in the type after `to`. `Cell*` is in the minimum of [enum-block-prs.md](./enum-block-prs.md), and it is the first form of a block that has to work. This doc has no example with an `Array`, and it states no rule for a type that has a `Cell` and an `Array`. Nothing in this doc is built, and nothing has run.
+`Cell` can stand in front of a selection set, in the place of an enum. It removes `Cell` layers from the selections and puts one `Cell` layer around the block, so the reader gets one cell of plain values and subscribes once. `Cell*` removes every `Cell` layer, and `Cell(*live)` removes one only where `*live` stands before a field. Without `Cell` in front, a selection set is a plain object in which each field keeps its cells. [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) is the design of blocks, which this doc calls the main doc, and [declared-type-of-a-field.md](./declared-type-of-a-field.md) says where a `Cell` stands in the type after `to`. `Cell` in front of a selection set is in the minimum of [enum-block-prs.md](./enum-block-prs.md). This doc has no example with an `Array`, and it states no rule for a type that has a `Cell` and an `Array`. Nothing in this doc is built, and nothing has run.
 
 ## The rule
 
@@ -24,7 +24,7 @@ export const PetCard = iso(`
 - `Cell*` is a starred item of a block. It removes every `Cell` layer of every selection of the block, at any depth of the selections and of the types, and the block gets one `Cell` layer. The cell of the block holds a new object each time one of the removed cells holds a new value.
 - `Cell(*live)` introduces the name `live`, and only a field with `*live` loses a `Cell` layer. Every other field keeps its cell, and the reader calls `useCell` on it. With `Cell(*live) { *live name, age }` on the same field, `data` is a `ReadonlyCell<{ readonly age: ReadonlyCell<Async<Result<number>>>; readonly name: Async<Result<string>> }>`.
 - The `Cell` layer of the block stands at its written position among the enums. `Cell* Async(*await) { … }` is a `ReadonlyCell<Async<{ … }>>`, and `data` is a `ReadonlyCell` exactly if `Cell` is the first item in front of the selection set of the declaration.
-- A block with `Cell` stands in the two places of every block. After an alias, `card: Cell* { name }` gives the enclosing object a `card` of the type `ReadonlyCell<{ readonly name: Async<Result<string>> }>`.
+- A block with `Cell` stands in the places of every block. After an alias, `card: Cell* { name }` gives the enclosing object a `card` of the type `ReadonlyCell<{ readonly name: Async<Result<string>> }>`.
 
 ## A selection set without `Cell` in front
 
@@ -89,11 +89,11 @@ The error is at the entry that removes `X`, and it has this message: "`*await` c
 - "Where the removal ends" holds as it is. `Cell*` removes no layer from a nested `fn`, from a `_`, or from a block inside its block that has `Cell`. A cell that is part of a `_` is not written in the type, so the reader keeps it.
 - Several `Cell` layers of one field are all removed, and they give the block one layer. Under `Cell*`, a field of the type `Cell<Option<Cell<Number>>>` gives the reader an `Option<number>`. The second `Cell*` in `Cell* Cell* { … }` finds no layer, and its cell never changes.
 - "The value of a block" holds for the enums of a block with `Cell`. The layers of the enums before `Cell` are decided once, when the field is constructed, and the layers of the enums after `Cell` are decided again for each object that the cell holds.
-- `*_` can be for a `Cell` layer, as for a layer of any enum, and the cell stays at the field. Every entry further from the field is then for a layer inside that cell, so a name there is the error of the check. A `*_` for a `Cell` is valid and never needed. It arrives with `*_` in [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md).
+- `*_` can be for a `Cell` layer, as for a layer of any enum, and the cell stays at the field. Every entry further from the field is then for a layer inside that cell, so a name there is the error of the check. A `*_` for a `Cell` is valid and never needed. [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) says what `*_` means, and its PR comes after the minimum.
 
 ## Run time
 
-The plan says which cells a block collects in the `Block` of [enum-block-transformation.md](./enum-block-transformation.md#what-changes-in-the-plan). One type changes, and the plan gets no kind of node, no kind of step and no field.
+The plan says which cells a block collects in the `Block` of [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md). One type changes, and the plan gets no kind of node, no kind of step and no field.
 
 ```ts
 // libs/isograph-runtime/src/removeLayers.ts
@@ -109,10 +109,10 @@ type Block = {
 
 `removeLayers(block, field)` calls `field` with the value of the block as `data`. `valueOfBlock(block, object)` computes it from the object that the executor built, and handles the entries of `enums` from the first to the last.
 
-1. For the enums before the first `'Cell'`, it does steps 4 and 5 of [enum-block-transformation.md](./enum-block-transformation.md#what-the-executor-does) once. The check above puts their layers outside every cell, so the walk reads no cell. If a value is recorded, it is the value of the block, and no cell is built.
+1. For the enums before the first `'Cell'`, it does steps 1 to 3 of [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md) once. The check above puts their layers outside every cell, so the walk reads no cell. If a value is recorded, it is the value of the block, and no cell is built.
 2. At a `'Cell'`, it walks the object and takes the cell at each `Removed` of this entry that it reaches. It goes into an enum value only in the variant that holds the value that stays. If it reaches no cell, the layer is `createConstantCell` of what the later entries give for this object.
 3. Otherwise the layer is `flatMapCell(collectCells(cells), (values) => …)`. The function does step 2 again, on the object in which each of these cells is replaced by its value. A record inside a removed cell and a second `Cell` layer of one field are reached in that next round.
-4. The entries after the `'Cell'` are handled inside that function. Steps 4 to 6 of that doc therefore run on the current values, once for each array that the collected cell holds. The value of a `Block` node is computed in the same way, after the entries of the outer block.
+4. The entries after the `'Cell'` are handled inside that function. Steps 1 to 5 of that doc therefore run on the current values, once for each array that the collected cell holds. The value of a `Block` node is computed in the same way, after the entries of the outer block.
 
 The cell of a block subscribes to nothing until a caller subscribes to it, because `flatMapCell` and `collectCells` subscribe only then. This trace is for `Cell* Async(*await) Result(*catch) { *catch *await name, *catch *await age }` on the record of Makayla.
 
@@ -129,11 +129,11 @@ The cell of a block subscribes to nothing until a caller subscribes to it, becau
 
 ## The fields of the GraphQL plugin and the two demos
 
-Every field of the GraphQL plugin that is not a list of objects declares `Cell<Async<Result<…>>>`, and thirteen fields of `demos/presidents` declare `Cell<…>` ([cell-in-the-type-after-to.md](./cell-in-the-type-after-to.md)). Each reader with a `match` on such a field, or with an entry before one, then needs `Cell` in front, before the enums.
+Every field of the GraphQL plugin that is not a list of objects declares `Cell<Async<Result<…>>>`, and thirteen fields of `demos/presidents` declare `Cell<…>`. They get these declarations in the PR of [pr-fields-declare-cell.md](./pr-fields-declare-cell.md). Each reader with a `match` on such a field, or with an entry before one, then needs `Cell` in front, before the enums.
 
 - 11 field declarations have such a `match`. These are `HomePage` and `PetPage` in `demos/pets`, and `TimelineRow`, `Card`, `Nameplate`, `Stepper`, `Lineage`, `LineagePage`, `MountRushmorePage`, `GalleryPage` and `TimelinePage` in `demos/presidents`. Each gets `Cell*` in front.
-- `PetCard` and `PetDetails` have the entries that [enum-block-syntax.md](./enum-block-syntax.md#the-demo) writes. With `Cell*` first, as in `Cell* Async(*await) Result(*catch) { … }`, every entry stays as written. Without it, each entry is at a `Cell` and is the error above.
-- The top-level `fn` `loadFavorites` and the nested `fn` `loadMoreTerms` of `demos/presidents` have such a `match` and no block around it. Each gets a block after an alias inside its braces, or a block after its `=>` if item 1 of [enum-block-syntax.md](./enum-block-syntax.md#not-decided) allows one.
+- `PetCard` and `PetDetails` have the entries that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) writes. With `Cell*` first, as in `Cell* Async(*await) Result(*catch) { … }`, every entry stays as written. Without it, each entry is at a `Cell` and is the error above.
+- The top-level `fn` `loadFavorites` and the nested `fn` `loadMoreTerms` of `demos/presidents` have such a `match` and no block around it, and `loadMoreTerms` has its `match` directly after `=>`. Each gets `Cell*` after its `=>`, where [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) lets a block stand.
 - `President.zoom` and `President.isFavorite` have no `to`. Their cells are part of a `_`, and their readers keep `useCell` on them.
 - `PetCard` calls `useCell` on `data` and on each of three fields today ([PetCard.tsx](../../../demos/pets/src/PetCard.tsx#L13-L16)). With `Cell*` in front, it calls `useCell(data)` once, and `name` in the result is an `Async<Result<string>>`.
 
@@ -146,16 +146,18 @@ Every field of the GraphQL plugin that is not a list of objects declares `Cell<A
 
 ## The PRs
 
-This order keeps both demos and the tests working at every commit. It changes PRs of the two tracks of [enum-block-prs.md](./enum-block-prs.md), and adds one PR.
+[enum-block-prs.md](./enum-block-prs.md) has the order of all PRs. This list says what each of them does for `Cell`. The starred form and the form that introduces a name land once, for `Cell`, `Async`, `Result` and `Option` alike, and no PR has a check for one of the four.
 
-1. The constant cell around `data` goes away. It is PR 3 of [data-as-one-cell.md](./data-as-one-cell.md#the-prs), it is new, and it depends on no other PR.
-2. PR 2 of track A lands in two parts. The first part is the compiler: `FieldType::Cell`, the braces that go through a `Cell`, and the error for a `match` on a field whose `Cell` stays. No plugin and no demo declares a `Cell` in it.
-3. PR 1 of track B also reads a star after the identifier of an item, with `BlockEnumForm` and `Starred` of [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md#the-ast-and-the-parser). `RemovableLayer` gets the variant `Cell`, which `removable_layer` returns for the name `Cell`, and the message of the check ends with "Only `Async`, `Result`, `Option` and `Cell` can." A starred item other than `Cell` is the error "`Async*` is not built yet. Only `Cell` can have a star." This check exists only until PR 1 of that doc lands and deletes it.
-4. PR 2 of track B depends on the first part of PR 2 of track A. `Layer` gets the variant `Cell`, and a `Cell` layer gets the `entry` and the `removed_by` of an `EnumLayer`. `entry_layers` gets the step for a starred item from [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md#which-layers-a-starred-enum-removes). `EntryError` gets the variant for the error of the check above, and `RemovedByStar`.
-5. PR 4 of track B adds `'Cell'` to `Block.enums` and steps 1 to 4 to `valueOfBlock`. `flatMapCell` and `collectCells` land in it, with `removeLayers` as their first caller.
-6. PR 5 of track B grows the generated plan by the entry `'Cell'`, and the owner approves it. `block_type` writes `ReadonlyCell<…>` at a `Cell`, and `layered_type` writes it for a `Cell` layer that stays. The second part of PR 2 of track A is in the same PR: the declarations of the GraphQL plugin and of `demos/presidents` get their `Cell`, the 13 field declarations and the two `fn`s above get their block, and each compile fixture with a `match` on a field that gets a `Cell` gets `Cell*`.
+1. [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) parses the items in front of a selection set and the entries before a field. `Cell` is an identifier like `Async` there, so the parser has no code for it.
+2. [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) declares the entity `Cell<T>` in `built_ins.iso` and gives it its TypeScript type. The braces of a field go through a `Cell`, and a `match` on a field whose `Cell` stays gets its message. No plugin and no demo declares a `Cell` in it.
+3. [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) checks that only a type that can stand in front of a selection set stands there. `Cell` is one of the four, and the message of that check ends with "Only `Async`, `Result`, `Option` and `Cell` can."
+4. [pr-entry-validation.md](./pr-entry-validation.md) depends on item 2. `entry_layers` returns a `Cell` layer with the `entry` and the `removed_by` of an enum layer, and the check of this doc is one of its errors.
+5. [pr-fields-declare-cell.md](./pr-fields-declare-cell.md) gives the fields of the GraphQL plugin and of `demos/presidents` their `Cell`, and each reader above its `Cell*`. The declarations and the readers change in one PR, because a field that declares `Cell` makes each `match` on it and each entry before it an error until `Cell*` stands in front of the reader.
+6. [pr-data-without-a-constant-cell.md](./pr-data-without-a-constant-cell.md) removes the constant cell around `data`. It depends on no other PR.
+7. [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md) adds `'Cell'` to `Block.enums` and steps 1 to 4 of "Run time" to `valueOfBlock`. `flatMapCell` and `collectCells` land in it, with `removeLayers` as their first caller.
+8. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) grows the generated plan by the entry `'Cell'`, and the owner approves it. `block_type` writes `ReadonlyCell<…>` at a `Cell`, and `layered_type` writes it for a `Cell` layer that stays. From this PR on, a `Cell` in front of a selection set changes what the reader gets.
 
-The declarations cannot land before PR 5 of track B, because a `match` on their fields is an error until `Cell*` removes the cell. They cannot land after it, because from that PR on the entries of `PetCard` and `PetDetails` remove a layer of a value that is a cell. PR 3 of track A lands without `flatMapCell`, and PR 4 of track A does not change.
+[pr-cell-functions-in-runtime.md](./pr-cell-functions-in-runtime.md) lands without `flatMapCell`, and [pr-stores-cache-an-error.md](./pr-stores-cache-an-error.md) does not change.
 
 ## After the minimum
 
@@ -164,12 +166,8 @@ A pattern of a `match` writes a layer, as in Rust. This section is not designed 
 - `match favoritePet { Cell => { … } }` selects inside the cell, and the reader gets a `ReadonlyCell<…>` of the arm.
 - `Cell(Ok) => { … }` is a nested pattern. It is defined as the nested `match`, which is `Cell => match { Ok => { … } }`. The same nested pattern works for enums, as in `Ready(Ok) => { … }`.
 
-The starred enums `Async*`, `Result*` and `Option*` stay after the minimum, in [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md).
-
 ## Not decided
 
-1. The rule for a type with a `Cell` and an `Array` is not written. `loadFavorites` has a `match fetch` below two lists, and `TimelinePage` and `PetDetails` select a list inside a cell, so item 6 of "The PRs" cannot convert the demos without it. This item blocks that PR.
-2. It is not decided whether the check of item 3 of "The PRs" is built. The other option parses and handles the star for every item at once. Items 3 and 4 already contain all code of the starred enum, so the check saves only the demo change, the tests and the docs of `Async*`. This doc builds the check, so no PR is blocked.
-3. It is not decided whether a `Cell` can move out of a `Cell`. The function from `Cell<Cell<X>>` to `Cell<Cell<X>>` that exchanges the two exists. It flattens both and puts a cell that never changes around the result. This doc builds the check as stated, so such a move is an error, and the walk of a block never reads inside a cell that stays. No PR is blocked.
-4. It is not decided whether item 6 of "The PRs" is one PR. It can be two if PR 1 of track B writes no entry into `PetCard` and `PetDetails`. PR 5 of track B then lands with fixtures only, and the declarations and the demos follow. No PR is blocked.
-5. The texts of the three messages, the variant of `EntryError`, and the names `collectCells` and `'Cell'` are proposals of this doc. No PR is blocked.
+1. The rule for a type with a `Cell` and an `Array` is not written. `loadFavorites` has a `match fetch` below two lists, and `TimelinePage` and `PetDetails` select a list inside a cell, so items 5 and 8 of "The PRs" need it. Each of the two PR files says which of its changes the rule blocks.
+2. It is not decided whether a `Cell` can move out of a `Cell`. The function from `Cell<Cell<X>>` to `Cell<Cell<X>>` that exchanges the two exists. It flattens both and puts a cell that never changes around the result. This doc builds the check as stated, so such a move is an error, and the walk of a block never reads inside a cell that stays. No PR is blocked.
+3. The texts of the two messages and the names `collectCells` and `'Cell'` are proposals of this doc. No PR is blocked.

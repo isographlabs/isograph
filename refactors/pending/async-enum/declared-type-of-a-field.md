@@ -4,13 +4,13 @@ The type that a field declares after `to` says what the function of the field re
 
 ## The two additions
 
-- `Cell<T>` is a layer, like `Option<T>` and `Array<T>`. It can stand at any position of a type. The function returns a `ReadonlyCell` at this position.
+- `Cell<T>` is a built-in entity and a layer, like `Array<T>`. It can stand at any position of a type. The function returns a `ReadonlyCell` at this position.
 - `_` stands where a named type can stand. The compiler knows nothing about what is there. TypeScript alone knows its type, from the function of the field. Nothing acts on a `_`, and nothing goes into it.
 - A field without `to` has the type `_`.
 
 The function returns a cell exactly where `Cell` is written. The executor never looks at a returned value to find out whether it is a cell. It passes a cell on, and the reader gets the cell, unless a block removes the layer. A cell that is part of a `_` is not written, so no block removes it. `Cell<Cell<T>>` is valid, and its function returns a cell that holds a cell.
 
-`Cell` and `_` can be written only in the type after `to` of a field. The type of a parameter, of a member of a struct and of the payload of a variant has neither. The formatter prints a written `to _` as it is, and adds none to a field without `to`.
+`_` can be written only in the type after `to` of a field. The type of a parameter, of a member of a struct and of the payload of a variant has none. `Cell` is an entity like every other one, and it can be written in every type. The formatter prints a written `to _` as it is, and adds none to a field without `to`.
 
 ## What the function returns and what the reader gets
 
@@ -83,8 +83,8 @@ field Person.pets to Cell<Array<Pet>>
 field Block.occupants to Array<Cell<Option<Pet>>>
 ```
 
-- For `Cell<Array<Pet>>`, each change gives the executor a whole new array. [data-as-one-cell.md](./data-as-one-cell.md) has the open decision about which items it keeps.
-- For `Array<Cell<Option<Pet>>>`, the executor subscribes to each item, and a change in one item constructs only that item again.
+- For `Cell<Array<Pet>>`, the cell holds a whole new array after each change. [data-as-one-cell.md](./data-as-one-cell.md#not-decided) has the open decision about which items are kept.
+- For `Array<Cell<Option<Pet>>>`, each item is a cell of its own, and a change in one item constructs only that item again. The executor subscribes to none of them.
 
 ## A block removes a `Cell`
 
@@ -101,11 +101,13 @@ Query.pet(id: ID!): Pet   to Cell<Async<Result<Option<Pet>>>>
 Person.pets: [Pet!]!      to Cell<Async<Result<Array<Pet>>>>
 ```
 
-Today it declares these types without `Cell`, and `to Pet` for `Person.pets` ([lib.rs](../../../crates/graphql_plugin/src/lib.rs#L376-L395)). Its functions give the reader a `ReadonlyCell<Async<Result<…>>>` in every case ([readField.ts](../../../crates/graphql_plugin/src/readField.ts), [readLinks.ts](../../../crates/graphql_plugin/src/readLinks.ts)).
+Today it declares these types without `Cell`, and `to Pet` for `Person.pets` ([lib.rs](../../../crates/graphql_plugin/src/lib.rs#L376-L395)). Its functions give the reader a `ReadonlyCell<Async<Result<…>>>` in every case ([readField.ts](../../../crates/graphql_plugin/src/readField.ts), [readLinks.ts](../../../crates/graphql_plugin/src/readLinks.ts)). The GraphQL plugin and the presidents demo get their declarations with `Cell` in the PR of [pr-fields-declare-cell.md](./pr-fields-declare-cell.md), together with `Cell*` in front of each reader, because a `match` on such a field is an error while its `Cell` stays.
 
-## How the compiler holds the type after `to`
+## How the compiler holds the two additions
 
-The type after `to` is a `FieldType`. It is a type of its own next to `IsoType`, and only it can hold a `Cell` or a `_`.
+`Cell` is a built-in entity. `built_ins.iso` declares `entity Cell<T>` with `@provided`, as it declares `Array<T>`, and a type with a cell is an `IsoType::Entity` with the name `Cell`. No enum of the compiler has a variant for it. Where the compiler has to know that a layer is a cell, it compares the name of the entity with `CELL`, as it does with `ARRAY` for a list.
+
+`_` is no entity. The type after `to` is a `FieldType`, which is a type of its own next to `IsoType`, and only it can hold a `_`.
 
 ```rust
 // crates/iso_types/src/iso_type.rs. `IsoType` does not change.
@@ -119,8 +121,6 @@ pub struct EntityType<TArgument = IsoType> {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, strum::Display)]
 pub enum FieldType {
-    #[strum(to_string = "Cell<{0}>")]
-    Cell(Box<FieldType>),
     #[strum(transparent)]
     Entity(EntityType<FieldType>),
     #[strum(transparent)]
@@ -138,17 +138,16 @@ impl FieldType {
 pub fn match_parent(parent: &IsoType, record: &FieldType) -> Option<BTreeMap<TypeParameterName, FieldType>>;
 ```
 
-- An `IsoType` is the type of a parameter, of a member, of a payload, of the parent of a field and of a type argument that a selection writes. It cannot hold a `Cell` or a `_`, so no check rejects them there.
-- `Option<Cell<Pet>>` is an `EntityType<FieldType>`. `OpaqueType` is the `_` of one field, as [opaque-type-underscore.md](./opaque-type-underscore.md) says, and its `arguments` are `FieldType`s.
-- `Cell` is a variant, and `built_ins.iso` declares no entity `Cell`. Only the function that resolves the type after `to` gives the name `Cell` this meaning, and every reader of a `FieldType` has an arm for the variant.
-- A selection set, a `match`, a block and an entry before a field act on the `FieldType` as it is, with its `Cell` layers. No function computes a second type from it for them. Until a block can remove a `Cell`, PR 2 has one open decision about the `Cell` layers at the outside of a field's type, in [cell-in-the-type-after-to.md](./cell-in-the-type-after-to.md#decisions-needed-before-the-build).
-- One thing is computed from a `FieldType`, and that is the TypeScript type. It has a `ReadonlyCell<…>` at each `Cell`, the alias of PR 1 at a `_`, and the type of the entity everywhere else.
+- An `IsoType` is the type of a parameter, of a member, of a payload, of the parent of a field and of a type argument that a selection writes. It cannot hold a `_`, so no check rejects one there.
+- `Option<Cell<_>>` is an `EntityType<FieldType>`. `OpaqueType` is the `_` of one field, as [opaque-type-underscore.md](./opaque-type-underscore.md) says, and its `arguments` are `FieldType`s.
+- A selection set, a `match`, a block and an entry before a field act on the type as it is, with its `Cell` layers. No function computes a second type from it for them. The braces of a selection go through a `Cell` that stays, and a `match` on a field whose `Cell` stays is an error, because a cell has no variants ([cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#a-selection-set-without-cell-in-front)).
+- One thing is computed from the type, and that is the TypeScript type. It has a `ReadonlyCell<…>` at each `Cell`, the alias of the PR for `_` at a `_`, and the type of the entity everywhere else.
 
 ```text
 field Root.favoritePet to Cell<Option<Pet>>
 
 // what `field_type` returns, and the type of a selection of the field
-FieldType::Cell(FieldType::Entity(Option<Pet>))
+FieldType::Entity(Cell<Option<Pet>>)
 // the TypeScript type of what the function returns, and of what the reader gets for `favoritePet` without a block
 ReadonlyCell<Option<Pet>>
 // what the reader of `HomePage` above gets, with `Cell*` and the `match`
@@ -157,27 +156,24 @@ ReadonlyCell<{ favoritePet: Option<{ name: Async<Result<string>> }> }>
 
 ## What follows
 
-- A `Cell` in the type of a parameter, of a member, of a payload or of the parent of a field is resolved as an entity, and the error is today's "Entity `Cell` is not defined." A `_` there is the error "`_` can only stand in the type after `to` of a field.", which the function that resolves a written type to an `IsoType` reports. `to Cell<Pet, Pet>` is the error "Wrong number of type arguments: `Cell` takes 1, and this type passes 2."
-- `Field::target` of a plugin is an `Option<FieldType>`. `Field::parent`, `FieldParameter::type_`, `Member::type_`, `Variant::payload`, `EntityBody::Wrapper` and `PluginStep::globals` stay an `IsoType`. A plugin passes a type that it has to `FieldType::from`, and puts `FieldType::Cell` around the result.
-- A member and a payload are declared with an `IsoType`. The type of a selection of a member, and of the payload in an arm, is that type with the type arguments of the record, and these are `FieldType`s. With `struct Edge<T> { node: T }`, `node` below `to Edge<Cell<Pet>>` has the type `Cell<Pet>`, and below `to Edge<_>` it has the `_` of that field. So the bindings of type parameters, the type arguments of a selection and the record that a selection set is on are `FieldType`s.
-- The parent of a field is an `IsoType`, so `field Option<Pet>.describe` is not on a record of the type `Option<Cell<Pet>>`, whose value holds a cell. `field<T> Option<T>.describe` is on it with `Cell<Pet>` for `T`, and its function receives the cell.
-- `field_type` returns a `DiagnosticResult<FieldType>`, and the `_` of the field for a declaration without `to`. `field_target` returns `None` if the type is exactly `_`. `SelectableKind` keeps `Opaque` and `To`. A type with a layer around a `_`, such as `Cell<_>`, is `To`, as `Async<Result<_>>` is in PR 1.
-- The parser does not change. A written type stays a name with type arguments, and `Cell<Option<Pet>>` parses today ([types.rs](../../../crates/isograph_parser/src/types.rs#L17-L26)). The formatter, `IsoType`, and the check of a value against a type do not change either. PRs 1 and 2 change nothing in the plan and at run time.
-- `Cell` is no entity, so hover, completion after `to` and go to definition do nothing for it unless a PR adds that. The PR doc builds neither hover nor completion, and the owner has not decided whether a PR adds them.
+- A `_` in the type of a parameter, of a member, of a payload or of the parent of a field is the error "`_` can only stand in the type after `to` of a field.", which the function that resolves a written type to an `IsoType` reports. A `Cell` there is valid. `to Cell<Pet, Pet>` is the error "Wrong number of type arguments: `Cell` takes 1, and this type passes 2."
+- `Field::target` of a plugin is an `Option<FieldType>`. `Field::parent`, `FieldParameter::type_`, `Member::type_`, `Variant::payload`, `EntityBody::Wrapper` and `PluginStep::globals` stay an `IsoType`. A plugin passes a type that it has to `FieldType::from`.
+- A member and a payload are declared with an `IsoType`. The type of a selection of a member, and of the payload in an arm, is that type with the type arguments of the record, and these are `FieldType`s. With `struct Edge<T> { node: T }`, `node` below `to Edge<_>` has the `_` of that field. So the bindings of type parameters, the type arguments of a selection and the record that a selection set is on are `FieldType`s.
+- `field Option<Pet>.describe` is not on a record of the type `Option<Cell<Pet>>`, whose value holds a cell. `field<T> Option<T>.describe` is on it with `Cell<Pet>` for `T`, and its function receives the cell.
+- `field_type` returns a `DiagnosticResult<FieldType>`, and the `_` of the field for a declaration without `to`. `field_target` returns `None` if the type is exactly `_`. `SelectableKind` keeps `Opaque` and `To`. A type with a layer around a `_`, such as `Cell<_>`, is `To`, as `Async<Result<_>>` is in the PR for `_`.
+- The parser does not change for `Cell`. A written type stays a name with type arguments, and `Cell<Option<Pet>>` parses today ([types.rs](../../../crates/isograph_parser/src/types.rs#L17-L26)). The PR for `Cell` and the PR for `_` change nothing in the plan and at run time.
+- `Cell` is a declared entity, so hover, completion of a type and go to definition work for it as for `Array`, with no code of their own. An entity `Cell` of a project or of a plugin is a second definition, and a type parameter `Cell` has the name of a type. Both are errors today.
 
 ## The PRs
 
-1. `_` is a type, and a field without `to` has it. [opaque-type-underscore.md](./opaque-type-underscore.md) has its description. It adds `FieldType` with the variants `Entity`, `Parameter` and `Opaque`, and the type parameter of `EntityType`. It changes no behavior, because a field without `to` is passed on as its function returned it today.
-2. `Cell<T>` is a type. [cell-in-the-type-after-to.md](./cell-in-the-type-after-to.md) has its description. It adds the variant `Cell`, and the plugins and the demos declare it where a function returns a cell. Nothing changes at run time.
-3. A block removes `Cell` layers. [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) and [data-as-one-cell.md](./data-as-one-cell.md) have the design and the descriptions of these PRs.
+1. `Cell<T>` is a built-in type. [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) has its description. It adds the declaration in `built_ins.iso` and the TypeScript type. No plugin and no demo declares a `Cell` in it, and nothing changes at run time.
+2. `_` is a type, and a field without `to` has it. [opaque-type-underscore.md](./opaque-type-underscore.md) has its description. It adds `FieldType` with the variants `Entity`, `Parameter` and `Opaque`, and the type parameter of `EntityType`. It changes no behavior, because a field without `to` is passed on as its function returned it today.
+3. The fields of the GraphQL plugin and of the presidents demo declare `Cell`, and a block removes `Cell` layers. [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) and [data-as-one-cell.md](./data-as-one-cell.md) have the design, and [enum-block-prs.md](./enum-block-prs.md) lists these PRs.
 
 ## Not decided
 
-- A parameter can get a type with a `Cell` or a `_` when the type arguments of the record are put in. With `field<T> Edge<T>.withFallback(fallback: T)`, a selection below `to Edge<Cell<Pet>>` has a parameter of the type `Cell<Pet>`. The check of a value takes an `IsoType` ([lib.rs](../../../crates/iso_value_check/src/lib.rs#L89-L165)), and no value that iso can write is a cell or has a type that only TypeScript knows. PR 1 meets this first, with `_`.
+- A parameter can get a type with a `_` when the type arguments of the record are put in. With `field<T> Edge<T>.withFallback(fallback: T)`, a selection below `to Edge<_>` has a parameter of the type `_`. The check of a value takes an `IsoType` ([lib.rs](../../../crates/iso_value_check/src/lib.rs#L89-L165)), and no value that iso can write has a type that only TypeScript knows. The PR for `_` meets this.
   - The selection is an error with a new message at the argument. This needs one function from a `FieldType` to an `Option<IsoType>`.
   - The argument is not checked, as an argument is not checked today when the type of its parameter has an error. The function then receives a value that its TypeScript type does not describe.
-- A project can declare an entity or a type parameter with the name `Cell`.
-  - After `to`, a type parameter in scope is resolved first, as for every name today ([declaration.rs](../../../crates/isograph_compiler/src/declaration.rs#L376-L390)), then `Cell` is the layer, and an entity `Cell` of the project cannot be written after `to`. This adds no check, and the PR doc builds it.
-  - The name is reserved, and a declaration of an entity or a type parameter `Cell` is an error with a new message.
-- The TypeScript type at a `Cell` with a `_` inside is not verified. `ReadonlyCell<T>` has no brand, and `T` stands only where the cell gives a value out ([cell.ts](../../../libs/isograph-runtime/src/cell.ts#L3-L8)), so a `ReadonlyCell<typeof BiographyPanel>` should be assignable to a `ReadonlyCell<unknown>`, and `Cell<_>` should need no special form. No one has run this through TypeScript. `Async` and `Result` have a brand, and the session that builds PR 1 found with TypeScript 5.6.3 that `Async<Result<typeof BiographyPanel>>` is not assignable to `Async<Result<unknown>>`. `Cell<Async<Result<_>>>` therefore needs the form of PR 1 inside the cell. PRs 1 and 2 keep `ConstructedField`, so this is decided with the PR that lets a function return the cell itself.
+- The TypeScript type at a `Cell` with a `_` inside is not verified. `ReadonlyCell<T>` has no brand, and `T` stands only where the cell gives a value out ([cell.ts](../../../libs/isograph-runtime/src/cell.ts#L3-L8)), so a `ReadonlyCell<typeof BiographyPanel>` should be assignable to a `ReadonlyCell<unknown>`, and `Cell<_>` should need no special form. No one has run this through TypeScript. `Async` and `Result` have a brand, and the session that builds the PR for `_` found with TypeScript 5.6.3 that `Async<Result<typeof BiographyPanel>>` is not assignable to `Async<Result<unknown>>`. `Cell<Async<Result<_>>>` therefore needs the form of the PR for `_` inside the cell. Both PRs keep `ConstructedField`, so this stays open with the question whether a function returns the cell itself, in "Not decided" of [data-as-one-cell.md](./data-as-one-cell.md#not-decided).
 - The PR for `_` fixes the name of the enum that this doc writes as `FieldType`, and of its variants.

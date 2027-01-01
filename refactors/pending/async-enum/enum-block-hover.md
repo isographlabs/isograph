@@ -17,8 +17,8 @@ These two PRs add hover for an enum in front of a selection set, for the name th
 ```tsx
 // Pet.name Async<Result<String>>
 // Pet.microchip Option<Async<String>>
-// data, after enum-block-transformation.md:
-// ReadonlyCell<Async<Result<{ name: string; microchip: Option<string> }>>>
+// data, after the PR of pr-blocks-in-types-and-plans.md:
+// Async<Result<{ name: string; microchip: Option<string> }>>
 export const PetDetails = iso(`
   field Pet.PetDetails => Async(*await) Result* {
     *await name
@@ -64,7 +64,7 @@ Here it is for the layer `Async<String>` of `Pet.microchip`, whose type is `Opti
 - No text of the first PR says that a layer is removed. "Is for" is the relation that the main doc states between an entry and a layer.
 - A layer is shown as the part of the field's type that starts at it. The type is the declared type with the type arguments of the selection put in, as the check of the entries reads it.
 - For a block after an alias, the first line of an entry ends with ``introduced in front of the selection set at `later` ``.
-- An entry with an error of [enum-name-usage-validation.md](./enum-name-usage-validation.md) shows the parts whose facts exist. Without an enum that introduced its name, it has no hover. Without a layer, it shows only the first line.
+- An entry with an error of [pr-entry-validation.md](./pr-entry-validation.md) shows the parts whose facts exist. Without an enum that introduced its name, it has no hover. Without a layer, it shows only the first line.
 
 ```rust
 // crates/isograph_compiler/src/enclosing_enums.rs
@@ -92,9 +92,9 @@ fn entry_hover_markdown<TProfile: CompilationProfile>(
 ) -> Option<String>;
 ```
 
-- `entry_hover_markdown` covers a name and `*_`. `entry` is the index in `Selection.entries`, which hover finds by the location of the node, as `argument_index` does for an argument ([selectable_for_path.rs](../../../crates/isograph_compiler/src/selectable_for_path.rs#L349-L353)). The function gets the enum and the block of a name from `enclosing_enums`, by the rule of [enum-block-syntax.md](./enum-block-syntax.md), and the field and its type from `selection_hover`.
-- The function calls `entry_layers` of [enum-name-usage-validation.md](./enum-name-usage-validation.md) with that type, the result of `enclosing_enums` and the entries of the selection. The layer of an entry is the one whose `entry` is the index of the entry, and the text shows the part of the field's type that starts at this layer. An entry without such a layer has no layer.
-- `BlockEnumPath` is the path of the node `BlockEnum` of [enum-block-syntax.md](./enum-block-syntax.md). After that PR, the name of an enum of a block is an `EntityNameWrapper`, so it shows the first two paragraphs without this PR. `hover_markdown` gets an arm for each new variant of `IsographResolutionNode`, and the arm for an `EntityNameWrapper` adds the third paragraph.
+- `entry_hover_markdown` covers a name and `*_`. `entry` is the index in `Selection.entries`, which hover finds by the location of the node, as `argument_index` does for an argument ([selectable_for_path.rs](../../../crates/isograph_compiler/src/selectable_for_path.rs#L349-L353)). The function gets the enum and the block of a name from `enclosing_enums`, by the rule of [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), and the field and its type from `selection_hover`.
+- The function calls `entry_layers` of [pr-entry-validation.md](./pr-entry-validation.md) with that type, the result of `enclosing_enums` and the entries of the selection. The layer of an entry is the one whose `entry` is the index of the entry, and the text shows the part of the field's type that starts at this layer. An entry without such a layer has no layer.
+- `BlockEnumPath` is the path of the node `BlockEnum` of [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md). After that PR, the name of an enum of a block is an `EntityNameWrapper`, so it shows the first two paragraphs without this PR. `hover_markdown` gets an arm for each new variant of `IsographResolutionNode`, and the arm for an `EntityNameWrapper` adds the third paragraph.
 
 ## The second PR: hover shows both types
 
@@ -123,7 +123,7 @@ microchip: Option<Async<string>>;
 microchip: Option<string>;
 ```
 
-- Hover reads the `ReaderSelectionSet` of the declaration from `selectable_reader_selection_set`, and goes to the block or to the selection under the cursor by the aliases on the path ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs#L400-L428)). After [enum-block-transformation.md](./enum-block-transformation.md), a block has its `enums` there, and each layer of a selection has a `removed_by`.
+- Hover reads the `ReaderSelectionSet` of the declaration from `selectable_reader_selection_set`, and goes to the block or to the selection under the cursor by the aliases on the path ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs#L400-L428)). After the PR of [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), a block has its `enums` there, and each layer of a selection has a `removed_by`.
 - The type with the enum or the name is the type of that item. For the type without it, hover prints a copy of the item. Without an enum, the copy has one enum less, and each layer that this enum removed has `removed_by: None`. These include the layers of the entries with its name. Without a name, the layer of that one entry has `removed_by: None`. The other indexes in the copy are not corrected, because the printing reads only whether a layer is removed.
 - `*_` keeps the hover of the first PR. It removes no layer, so both types would be equal.
 - The text of a type is what the compiler generates for `data`, so it has `readonly`, and its keys are ordered by name.
@@ -143,13 +143,13 @@ fn reader_item_type<TProfile: CompilationProfile<HostLanguage = Self>>(
 ## What follows
 
 - Neither PR changes `resolve_position` or `resolve_position_macros`. Hover reads only the node that `resolve_offset` returns, and the new nodes are variants of `IsographResolutionNode`, which is in `isograph_parser`.
-- Hover needs that a position on the star of a starred enum, on a name in the parentheses, on an entry and on `*_` each resolves to a node whose path leads to the `BlockEnum` or to the `Selection`, and that the span of a name and of an entry contains its star. [enum-block-syntax.md](./enum-block-syntax.md) gives this for a name and an entry, and [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) gives it for the star and `*_` with the unit structs `Starred` and `Stays`.
-- The first PR depends on [enum-block-syntax.md](./enum-block-syntax.md) for `introduced` with its location, on [enum-name-usage-validation.md](./enum-name-usage-validation.md) for `enum_name`, `block` and `entry_layers`, and on [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) for the starred enum, `*_` and `EnumLayer.entry`. It needs nothing of [enum-block-declaration.md](./enum-block-declaration.md). The second PR depends on [enum-block-transformation.md](./enum-block-transformation.md) for `enums`, `removed_by`, `block_type` and `layered_type`.
+- Hover needs that a position on the star of a starred enum, on a name in the parentheses, on an entry and on `*_` each resolves to a node whose path leads to the `BlockEnum` or to the `Selection`, and that the span of a name and of an entry contains its star. The parser of [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) has to give this for a name, an entry, the star and `*_`.
+- The first PR depends on [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) for `introduced` with its location, for the starred enum and for the node of `*_`, on [pr-entry-validation.md](./pr-entry-validation.md) for `enum_name`, `block`, `entry_layers` and `EnumLayer.entry`, and on [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) for the layer that a `*_` is for. It needs nothing of [enum-block-declaration.md](./enum-block-declaration.md). The second PR depends on [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) for `enums`, `removed_by`, `block_type` and `layered_type`.
 - Each PR adds a fixture in `crates/isograph_cli/tests/fixtures/lsp` with one request for each text above.
 
 ## Not decided
 
-- It is not decided whether the first PR is one PR. The hover of an enum and of an introduced name needs only [enum-block-syntax.md](./enum-block-syntax.md), so these two can land before the validation. The hover of an entry and of `*_` needs `entry_layers`.
+- It is not decided whether the first PR is one PR. The hover of an enum and of an introduced name needs only [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), so these two can land before the validation. The hover of an entry and of `*_` needs `entry_layers`.
 - It is not decided what the introduced name shows in the second PR. As this doc stands, it shows the two types of its enum, because the name cannot be taken away without its enum. The other option is to keep only the text of the first PR.
 - It is not decided whether the text of the first PR stays above the two types in the second PR. As this doc stands, it stays. The main doc shows only the two types.
 - It is not decided how the second PR prints a type. The main doc shows the keys in written order and without `readonly`. As this doc stands, hover prints what the compiler generates, as the hover of a top-level `fn` does today.

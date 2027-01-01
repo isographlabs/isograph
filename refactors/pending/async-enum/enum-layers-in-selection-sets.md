@@ -1,6 +1,6 @@
 # Enum layers in selection sets
 
-This doc states how a field declares that its value can be pending, failed, missing or a list, and how the name of `Async`, `Result` or `Option` in front of a selection set removes these layers from what the reader gets at the fields. Nothing in this doc is built. [enum-block-prs.md](./enum-block-prs.md) lists the PRs that build it.
+This doc states how a field declares that its value can be pending, failed, missing, a list or a cell, and how `Cell`, `Async`, `Result` or `Option` in front of a selection set removes these layers from what the reader gets at the fields. Nothing in this doc is built. [enum-block-prs.md](./enum-block-prs.md) lists the PRs that build it.
 
 ## The fields of the examples
 
@@ -8,26 +8,28 @@ The type after the arrow is the declared type of the field.
 
 ```text
 // The GraphQL plugin declares these.
-Root.pet(id: String)  ->  Async<Result<Option<Pet>>>
-Root.pets             ->  Async<Result<Array<Pet>>>
-Pet.name              ->  Async<Result<String>>
-Pet.age               ->  Async<Result<Number>>
-Pet.tagline           ->  Async<Result<Option<String>>>
-Pet.tags              ->  Async<Result<Array<Option<String>>>>
-Pet.owner             ->  Async<Result<Option<Owner>>>
-Pet.stay              ->  Async<Result<Stay>>
-Owner.phone           ->  Async<Result<String>>
-Owner.pets            ->  Async<Result<Option<Array<Option<Pet>>>>>
-Kennel.number         ->  Async<Result<Number>>
+Root.pet(id: String)  ->  Cell<Async<Result<Option<Pet>>>>
+Root.pets             ->  Cell<Async<Result<Array<Pet>>>>
+Pet.name              ->  Cell<Async<Result<String>>>
+Pet.age               ->  Cell<Async<Result<Number>>>
+Pet.tagline           ->  Cell<Async<Result<Option<String>>>>
+Pet.tags              ->  Cell<Async<Result<Array<Option<String>>>>>
+Pet.owner             ->  Cell<Async<Result<Option<Owner>>>>
+Pet.stay              ->  Cell<Async<Result<Stay>>>
+Owner.phone           ->  Cell<Async<Result<String>>>
+Owner.pets            ->  Cell<Async<Result<Option<Array<Option<Pet>>>>>>
+Kennel.number         ->  Cell<Async<Result<Number>>>
 
 // The project declares these. Their functions call a REST API.
-Root.settings         ->  Async<Settings>
-Settings.theme        ->  Async<String>
-Pet.chart             ->  Async<Result<Chart>>
+Root.settings         ->  Cell<Async<Settings>>
+Settings.theme        ->  Cell<Async<String>>
+Pet.chart             ->  Cell<Async<Result<Chart>>>
 Chart.weight          ->  Number
-Pet.microchip         ->  Option<Async<String>>
+Pet.microchip         ->  Option<Cell<Async<String>>>
 Root.admin            ->  Access<Root>
 ```
+
+Each field whose value arrives later or changes has a `Cell` around the part that changes. Every field of the GraphQL plugin has one at the outside ([declared-type-of-a-field.md](./declared-type-of-a-field.md#the-fields-of-the-graphql-plugin)).
 
 ```iso
 enum Stay {
@@ -43,7 +45,7 @@ enum Access<T> {
 
 ## Types
 
-A declared type is a named type inside any number of layers. A layer is an enum or `Array`, applied to a type argument, as in `Option<Pet>`. The layers stand in any order. `Async<Result<Option<Array<Option<Pet>>>>>` has five layers, and its named type is `Pet`. An enum without a type argument, such as `Stay`, is a named type and not a layer.
+A declared type is a named type inside any number of layers. A layer is an enum, `Array` or `Cell`, applied to a type argument, as in `Option<Pet>`. The layers stand in any order. `Async<Result<Option<Array<Option<Pet>>>>>` has five layers, and its named type is `Pet`. An enum without a type argument, such as `Stay`, is a named type and not a layer.
 
 The built-in enums for layers are `Async<T>`, `Result<T>` and `Option<T>`. `Result` has one type parameter, and `Err` holds no value. `built_ins.iso` declares `Async` next to the others:
 
@@ -75,7 +77,8 @@ type Option<T> =
 - `Ready`, `Ok` and `Some` hold the value of type `T`. `Pending`, `Err` and `None` hold no such value.
 - `Async<Result<T>>` takes the place of `PromiseWrapper`. No field returns a `PromiseWrapper`.
 - `Array<T>` is a built-in entity, and it is a layer.
-- Every enum with a type argument, and `Array`, can be gone through to its type argument. Nothing is declared for this. It also holds for an enum that a project or a plugin declares, such as `Access<T>`.
+- `Cell<T>` is a built-in entity, and it is a layer. The function of a field returns a `ReadonlyCell` at its position in the type after `to` ([declared-type-of-a-field.md](./declared-type-of-a-field.md)).
+- Every enum with a type argument, `Array` and `Cell` can be gone through to its type argument. Nothing is declared for this. It also holds for an enum that a project or a plugin declares, such as `Access<T>`.
 - `match` and `when` work on every enum.
 - A field writes `_` for the part of its value that is opaque ([opaque-type-underscore.md](./opaque-type-underscore.md)). Nothing in this doc acts on a `_` or goes into it, and the reader gets the value as the function returned it. A field whose function returns a structure of its own, or a cell that a component writes to, writes `_` for it.
 
@@ -85,22 +88,22 @@ Every field declares its type with its layers. A field writes the type after `to
 
 ```ts
 export const settings = iso(`
-  field Root.settings to Async<Settings>
+  field Root.settings to Cell<Async<Settings>>
 `)(() => …);
 ```
 
-- Every field of the GraphQL plugin has the type `Async<Result<T>>`, or `Async<Result<Option<T>>>` where the GraphQL type can be null.
+- Every field of the GraphQL plugin has the type `Cell<Async<Result<T>>>`, or `Cell<Async<Result<Option<T>>>>` where the GraphQL type can be null.
 - A field that calls a REST API declares what holds for it. `Root.settings` cannot fail in the model of its author, so it has no `Result`.
-- The function of a field returns a value of the declared type, or a cell that holds such a value. The function of `Root.settings` returns a `ReadonlyCell<Async<Settings>>`, which holds `Pending` and later `Ready`.
-- The framework subscribes to a cell that a function returns. The function runs once for each construction of the field, and a later value reaches the readers through the cell.
+- The function of a field returns a value of the declared type, with a `ReadonlyCell` exactly where the type has a `Cell`. The function of `Root.settings` returns a `ReadonlyCell<Async<Settings>>`, which holds `Pending` and later `Ready`.
+- The framework subscribes to no cell. The function runs once for each construction of the field, and a later value reaches the readers through the cell.
 
 ## `data`
 
-The `data` of every field is one `ReadonlyCell` around the object of the field's selection set. Any change of a value inside the selection set gives a new object in this cell. A change is in no declared type and has no syntax.
+The `data` of a field is the object of its selection set, or the value of its block. It is a `ReadonlyCell` exactly if `Cell` is the first item in front of the selection set. With `Cell*`, each new value of a cell inside the selection set gives a new object in this cell. Without `Cell` in front, `data` is the plain object, and each field in it keeps the cells of its declared type ([cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#a-selection-set-without-cell-in-front)).
 
 ```ts
 export const Theme = iso(`
-  field Settings.Theme => {
+  field Settings.Theme => Cell* {
     theme
   }
 `)(({ data }) => …);
@@ -114,7 +117,7 @@ data: ReadonlyCell<{ theme: Async<string> }>;
 { theme: { kind: 'Async.Ready', value: 'dark' } }
 ```
 
-A component reads the cell with `useCell` and renders once for each object. It never holds a promise, and it subscribes to nothing except `data`.
+A component reads the cell with `useCell` and renders once for each object. It never holds a promise.
 
 ## The type of a selection set
 
@@ -126,7 +129,7 @@ A selection set has one type. This type is a tree of objects, enums and lists.
 
 ```ts
 export const PetPage = iso(`
-  field Root.PetPage(id: String) => {
+  field Root.PetPage(id: String) => Cell* {
     pet(id) {
       name
       tags
@@ -156,11 +159,17 @@ In this tree, a layer of a field's own type and a layer of a field further down 
 
 ## Blocks
 
-A block is a selection set with one or more enums in front of it. The enums are `Async`, `Result` and `Option`. Each of them puts one layer of itself around the object of the block, so the enums in front of a block read as the type of the block.
+A block is a selection set with one or more items in front of it. An item is `Cell`, `Async`, `Result` or `Option`. Each of them puts one layer of itself around the object of the block, so the items in front of a block read as the type of the block.
+
+`Cell` is no enum. It stands in front of a block by the same rules as an enum, and every rule of this doc about an enum of a block holds for it. Two facts differ, and [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) has their derivation and the run time.
+
+- A `Cell` has no variants. The layer that `Cell` puts around its block is a cell, which holds a new value of the block each time a removed cell holds a new value.
+- A layer can move into a cell and never out of one. An enum therefore removes a layer inside a `Cell` only if a `Cell` before it in front of the block, or a block further out, removes that cell.
 
 An enum in front of a block either has a star or introduces a name.
 
 ```text
+Cell*         Cell(*name)
 Async*        Async(*name)
 Result*       Result(*name)
 Option*       Option(*name)
@@ -177,20 +186,21 @@ Async(*await) Result(*catch) { … }        // Async<Result<{ … }>>
 Async* Result* Option(*nonNull) { … }     // Async<Result<Option<{ … }>>>
 ```
 
-A block stands in two places.
+A block stands in three places.
 
-- A block stands in a field declaration. It is the whole selection set of the field, and its value is the object in `data`. The enums stand after the `=>` of the declaration, and before the braces.
+- A block stands in a field declaration. It is the whole selection set of the field, and its value is the `data` of the field. The enums stand after the `=>` of the declaration, and before the braces.
 - A block stands after an alias inside a selection set. The alias is needed there, because the value of the block needs a key in the object of the enclosing selection set. The selections of the block are on the current record.
+- A block stands after the `=>` of a `fn`, a top-level `fn` and a nested one.
 
 ```text
-field Pet.PetCard => Async* Result* { … }
-field Root.favoritePet(id: String) to Pet => Async* Result* { … }
+field Pet.PetCard => Cell* Async* Result* { … }
+field Root.favoritePet(id: String) to Pet => Cell* Async* Result* { … }
 card: Async* Result* { … }
 ```
 
 The parser tells a block from a field by the tokens after the first identifier.
 
-- A block begins with an identifier that is followed by `*`, or by a parenthesis whose first token is `*`. The name of a field has no case rule, so these tokens decide. Validation then checks that the identifier is `Async`, `Result` or `Option`.
+- A block begins with an identifier that is followed by `*`, or by a parenthesis whose first token is `*`. The name of a field has no case rule, so these tokens decide. Validation then checks that the identifier is `Cell`, `Async`, `Result` or `Option`.
 - A block after an alias has no `=>`. A nested `fn` is the form with `fn` and `=>`.
 - A line break or a comma separates selections, so the star after an enum and the star before a name never meet.
 
@@ -203,7 +213,7 @@ import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
-  field Pet.PetCard => Async* Result* {
+  field Pet.PetCard => Cell* Async* Result* {
     name
     age
     tagline
@@ -278,7 +288,7 @@ A starred enum does not remove a layer from three places.
 
 ```ts
 export const PetsPage = iso(`
-  field Root.PetsPage(id: String) => Async* Result* {
+  field Root.PetsPage(id: String) => Cell* Async* Result* {
     pet(id) {
       name
     }
@@ -294,7 +304,9 @@ export const PetsPage = iso(`
 The enums of the field remove the layers of `pet` and of the `name` below it. In the value of a call of `loadPets`, the selections keep their layers:
 
 ```ts
-pets: Async<Result<ReadonlyArray<{ name: Async<Result<string>> }>>>;
+pets: ReadonlyCell<
+  Async<Result<ReadonlyArray<{ name: ReadonlyCell<Async<Result<string>>> }>>>
+>;
 ```
 
 ## Names
@@ -305,7 +317,7 @@ A name is an identifier with `*` in front of it. Names stand before the field of
 alias: *name *_ *name field(arguments) { selections }
 ```
 
-The entries before a field match the enums among the layers that are left at the field, one for one, from the outside in. The entry nearest to the field is for the outermost of these enums, and the next entry is for the enum inside that one.
+The entries before a field match the enums and the `Cell` layers among the layers that are left at the field, one for one, from the outside in. The entry nearest to the field is for the outermost of these layers, and the next entry is for the layer inside that one.
 
 - The layers that are left at the field are the layers of its declared type without those that a starred enum removes.
 - No entry is for a list. One entry can be for a layer around a list, and the next entry for a layer around each item.
@@ -316,7 +328,7 @@ The entries before a field match the enums among the layers that are left at the
 
 ```ts
 export const PetDetails = iso(`
-  field Pet.PetDetails => Async(*await) Result(*catch) {
+  field Pet.PetDetails => Cell* Async(*await) Result(*catch) {
     *catch *await name
     *await age
     *await *_ microchip
@@ -334,13 +346,13 @@ data: ReadonlyCell<
 
 - In `*catch *await name`, `*await` is nearest to the field, so it is for the `Async`, and `*catch` is for the `Result`. `*await *catch name` is an error, because the outermost layer of `name` is an `Async`.
 - The entries of `age` end at `*await`, so its `Result` stays.
-- `Pet.microchip` has the type `Option<Async<String>>`. `*_` is for the `Option`, which stays, and `*await` is for the `Async` inside it.
+- `Pet.microchip` has the type `Option<Cell<Async<String>>>`, and `Cell*` removes its cell. `*_` is for the `Option`, which stays, and `*await` is for the `Async` inside it.
 
-`Owner.pets` has the type `Async<Result<Option<Array<Option<Pet>>>>>`. Under `Async* Result*`, one `Option`, the list and the `Option` of each item are left at `pets`:
+`Owner.pets` has the type `Cell<Async<Result<Option<Array<Option<Pet>>>>>>`. Under `Cell* Async* Result*`, one `Option`, the list and the `Option` of each item are left at `pets`:
 
 ```ts
 export const PetNames = iso(`
-  field Owner.PetNames => Async* Result* Option(*outer) Option(*inner) {
+  field Owner.PetNames => Cell* Async* Result* Option(*outer) Option(*inner) {
     *inner *outer pets {
       name
     }
@@ -367,7 +379,7 @@ Several blocks can be around one selection, and more than one of them can have t
 
 ```ts
 export const PetProfile = iso(`
-  field Pet.PetProfile => Async(*await) Result* Option* {
+  field Pet.PetProfile => Cell* Async(*await) Result* Option* {
     *await name
     *await tagline
     later: Async(*awaitLater) Option(*nonNull) {
@@ -417,11 +429,11 @@ Each enum of a block is one layer of the block. The same rule gives the value of
 - Otherwise the layer of the block is `Ready`, `Ok` or `Some`. Its payload is what the later enums of the block and the selection set give.
 - A layer that is inside a `Pending`, an `Err` or a `None` does not exist.
 - The layer of the first enum is decided first. The order of the enums decides only how the layers of the block nest, and both orders remove the same layers.
-- The value is computed from the current values each time one of them changes.
+- Inside a `Cell` of the block, the value is computed from the current values each time a removed cell holds a new value. The layers of the enums before a `Cell` are decided once ([cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#run-time)).
 
 ```ts
 export const Summary = iso(`
-  field Pet.Summary => {
+  field Pet.Summary => Cell* {
     a: Async* Result* {
       name
       chart {
@@ -466,7 +478,7 @@ A layer of a block can be `Ready`, `Ok` or `Some` while a layer that is left at 
 
 ```ts
 export const PetName = iso(`
-  field Pet.PetName => Result* {
+  field Pet.PetName => Cell* Result* {
     name
   }
 `)(({ data }) => …);
@@ -505,12 +517,13 @@ alias: match *name *name field(arguments) { arms }
 - Names and starred enums act first. `match` handles the outermost enum that is left at the field. That enum is a layer, or the named type itself when no layer is left and the named type is an enum.
 - `match` is the one form that handles a layer at its field. The reader gets the value at the field, with a `kind` and a `value`.
 - `match` on an enum that is not the outermost one left at the field is an error. That includes a layer that a starred enum or a name removed.
+- `match` on a field whose outermost layer left is a `Cell` is an error, because a cell has no variants. `Cell*` in front of the selection set removes the cell ([cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#a-selection-set-without-cell-in-front)).
 - A nested `match` stands directly after `=>`, as today.
 - The selections in the arms are part of the tree, so the starred enums of a block remove their layers too.
 
 ```ts
 export const Weight = iso(`
-  field Pet.Weight => Async(*await) {
+  field Pet.Weight => Cell* Async(*await) {
     match *await chart {
       Err => {}
       Ok => {
@@ -533,11 +546,11 @@ data: ReadonlyCell<
 
 `*await` removes the `Async` of `chart`, and `match` is on the `Result` that is left. The block waits for `chart`, and the failure of `chart` is handled at `chart`. An author who handles the `Async` of one field at that field writes `Async` with a name, and leaves the name off that field.
 
-`Pet.stay` has the type `Async<Result<Stay>>`. Under `Async* Result*`, no layer is left, and `match` is on the named type:
+`Pet.stay` has the type `Cell<Async<Result<Stay>>>`. Under `Cell* Async* Result*`, no layer is left, and `match` is on the named type:
 
 ```ts
 export const StayNote = iso(`
-  field Pet.StayNote => Async* Result* {
+  field Pet.StayNote => Cell* Async* Result* {
     match stay {
       AtHome => {}
       Boarding => {
@@ -566,7 +579,7 @@ data: ReadonlyCell<
 
 ```ts
 export const KennelNumber = iso(`
-  field Pet.KennelNumber => Async* Result* {
+  field Pet.KennelNumber => Cell* Async* Result* {
     stay {
       when Boarding {
         number
@@ -594,7 +607,7 @@ A starred enum goes through a list as it goes through an enum. It removes the la
 
 ```ts
 export const PetList = iso(`
-  field Root.PetList => Async* Result* {
+  field Root.PetList => Cell* Async* Result* {
     pets {
       name
     }
@@ -650,7 +663,7 @@ export const admin = iso(`
 `)(() => …);
 
 export const AdminPage = iso(`
-  field Root.AdminPage => Async* Result* {
+  field Root.AdminPage => Cell* Async* Result* {
     match admin {
       Denied => {}
       Granted => {
@@ -684,21 +697,25 @@ The function of `admin` returns `Granted` with the record that it is on, or `Den
 
 Hover on an enum of a block shows the type of the block twice: without this enum, and as the block is written. Both types have the other enums of the block applied. An enum that introduces a name has the same hover.
 
-With `Async* Result* Option*` in front of the selection set of `PetPage` above, hover on `Option*` shows:
+With `Cell* Async* Result* Option*` in front of the selection set of `PetPage` above, hover on `Option*` shows:
 
 ```ts
 // without Option*
-Async<
-  Result<{
-    pet: Option<{ name: string; tags: ReadonlyArray<Option<string>> }>;
-  }>
+ReadonlyCell<
+  Async<
+    Result<{
+      pet: Option<{ name: string; tags: ReadonlyArray<Option<string>> }>;
+    }>
+  >
 >;
 
 // with Option*
-Async<Result<Option<{ pet: { name: string; tags: ReadonlyArray<string> } }>>>;
+ReadonlyCell<
+  Async<Result<Option<{ pet: { name: string; tags: ReadonlyArray<string> } }>>>
+>;
 ```
 
-Hover on a name before a field shows the type that the reader gets at that field twice: without this name, and with it. In `field Owner.PetNames => Async* Result* Option(*nonNull) { … }` with the selection `*nonNull pets { name }`, hover on `*nonNull` shows:
+Hover on a name before a field shows the type that the reader gets at that field twice: without this name, and with it. In `field Owner.PetNames => Cell* Async* Result* Option(*nonNull) { … }` with the selection `*nonNull pets { name }`, hover on `*nonNull` shows:
 
 ```ts
 // without *nonNull
@@ -716,7 +733,7 @@ An enum that introduces a name does the same as its starred form if its name rem
 
 ```ts
 export const CallOwner = iso(`
-  field Pet.CallOwner => Async* Result* Option(*nonNull) {
+  field Pet.CallOwner => Cell* Async* Result* Option(*nonNull) {
     *nonNull owner {
       phone
     }
@@ -728,7 +745,7 @@ export const CallOwner = iso(`
 data: ReadonlyCell<Async<Result<Option<{ owner: { phone: string } }>>>>;
 ```
 
-The quick fix gives `Async* Result* Option*` in front and `owner` without the name, and the type stays the same.
+The quick fix gives `Cell* Async* Result* Option*` in front and `owner` without the name, and the type stays the same.
 
 An enum of a block removes nothing in three cases, and the quick fix deletes it. This quick fix changes the type, because it takes away a layer that is always `Ready`, `Ok` or `Some`.
 
@@ -739,13 +756,13 @@ An enum of a block removes nothing in three cases, and the quick fix deletes it.
 ## What changes in the language and the run time
 
 - `Result<T, E>` becomes `Result<T>`, and `Err` holds no value.
-- `built_ins.iso` declares `Async<T>`.
+- `built_ins.iso` declares `Async<T>` and `Cell<T>`.
 - `*` becomes a token of the iso parser.
-- The name of `Async`, `Result` or `Option`, with `*` or `(*name)`, can stand in front of a selection set, after an alias and in a field declaration.
+- `Cell`, `Async`, `Result` or `Option`, with `*` or `(*name)`, can stand in front of a selection set, after an alias, in a field declaration and after the `=>` of a `fn`.
 - A selection can have names before the field. `*_` before a field marks a layer that stays at the field.
 - No field returns a `PromiseWrapper`. A field that loads data has a type with `Async`, and one that can fail has a type with `Result`.
-- The framework subscribes to a cell that the function of a field returns.
-- The object in `data` can change without a second call of a function.
+- A field declares `Cell<T>` where its function returns a cell, and the framework subscribes to no cell.
+- The `data` of a field is a cell exactly if `Cell` is the first item in front of its selection set.
 - The braces after a field with a layer are on the named type. `owner { when Some { phone } }` becomes `owner { phone }` or a `match`.
 - A field that is declared on a layered type cannot be selected through a field of that type.
 - Hover on an enum of a block shows the type of its block without the enum and with it. Hover on a name shows the same for its field.
@@ -753,7 +770,7 @@ An enum of a block removes nothing in three cases, and the quick fix deletes it.
 
 ## Not decided
 
-- It is not decided whether the enums of a block can stand on a `fn`. Item 1 of "Not decided" in [enum-block-syntax.md](./enum-block-syntax.md#not-decided) has the options.
 - It is not decided how an enum that a project or a plugin declares says that it can stand in front of a selection set. [enum-block-declaration.md](./enum-block-declaration.md#not-decided) has the options.
 - It is not decided whether a `*_` furthest from the field is an error. Item 1 of "Not decided" in [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md#not-decided) has the options.
-- It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. Item 2 of "Not decided" in [enum-name-usage-validation.md](./enum-name-usage-validation.md#not-decided) says what is built.
+- It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. [pr-entry-validation.md](./pr-entry-validation.md#decisions-needed-before-the-build) says what is built.
+- The rule for a type with a `Cell` and an `Array` is not written. Item 1 of "Not decided" in [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#not-decided) has it, and the types of `PetsPage`, `PetNames`, `PetList` and `AdminPage` above are written without what it decides.

@@ -46,7 +46,7 @@ export function constructLatest<T, C>(
 - `flatMapCell(cell, f)` returns a cell that holds what the cell `f(value)` holds, for the current value of `cell`. It subscribes to `cell` and to that inner cell only while a caller is subscribed to it. When `cell` holds a new value, it calls `f` once, subscribes to the new inner cell, ends the subscription to the previous one, and then calls each listener. It is new.
 - `collectCells(cells)` returns a cell that holds the array of what the cells hold, in their order. It subscribes to the cells only while a caller is subscribed to it. Each `set` of one cell gives a new array and one call of each listener. It is new.
 - `getUnsafe` of each derived cell returns the same value until a cell that it reads holds another value, because `useCell` passes `getUnsafe` to `useSyncExternalStore` ([index.ts](../../../libs/isograph-react/src/index.ts#L12-L26)).
-- `flatMapCell` and `collectCells` land with their first caller, which is `removeLayers` in PR 4 of track B of [enum-block-prs.md](./enum-block-prs.md).
+- `flatMapCell` and `collectCells` land with their first caller, which is `removeLayers` in the PR of [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md).
 - `constructLatest(cell, construct)` returns a cell that holds what `construct` returned for the latest value of `cell`, and a cleanup. It subscribes to `cell` at once. For a later value, it calls `construct`, sets its cell, and then runs the cleanup of the previous value. It exists in the GraphQL plugin ([constructLatest.ts](../../../crates/graphql_plugin/src/constructLatest.ts#L9-L28)) and stays there. `latestRecord` of the presidents demo has the same code ([latestRecord.ts](../../../demos/presidents/src/data-layer/latestRecord.ts#L35-L55)).
 
 ## A record inside a cell
@@ -106,7 +106,7 @@ No PR changes a core library, and the three land in any order.
 
 1. `createCell` and `mapCell` are in `@isograph/runtime`. [pr-cell-functions-in-runtime.md](./pr-cell-functions-in-runtime.md) has its description. It is a behavior-preserving addition.
 2. The stores cache an error as a value. [pr-stores-cache-an-error.md](./pr-stores-cache-an-error.md) has its description. It depends on PR 4 of [async-enum-prs.md](./async-enum-prs.md).
-3. `data` has no cell around it. It changes `executionPlan.ts` and `cell.ts` in `libs/isograph-runtime/src`, `param_type.rs`, the 22 functions above with the generated `param_type.ts` of each field, the tests `demos/pets/test/app.test.ts` and `demos/presidents/test/generatedPlan.test.ts`, and `README.md` and the 22 pages of `docs-website/docs` that show `useCell(data)` or `data.getUnsafe()`. It changes the type of `data` for every author, so the owner approves it.
+3. `data` has no cell around it. [pr-data-without-a-constant-cell.md](./pr-data-without-a-constant-cell.md) has its description and the list of its files. It changes the type of `data` for every author, so the owner approves it.
 
 ## Not decided
 
@@ -119,4 +119,4 @@ No item blocks a PR of this doc.
 - Does a function return the cell itself where its type has a `Cell` around a record, so that the executor calls `constructLatest` and `ConstructedField` goes away? No PR of the minimum needs it. [declared-type-of-a-field.md](./declared-type-of-a-field.md#not-decided) has the TypeScript question that it depends on.
 - Does `constructLatest` move into the runtime, so that the GraphQL plugin and the presidents demo share it? No PR of this doc moves it.
 - Not active, because it concerns a list: what is kept when a cell holds a later list? `constructLatest` keeps nothing, so the nested plan runs on every item again.
-- Not active, because it concerns a list: how does a step say that its nested plan runs on each item of a list? It is item 3 of [enum-block-transformation.md](./enum-block-transformation.md#not-decided).
+- Not active, because it concerns a list: how does a step say that its nested plan runs on each item of a list? [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md#decisions-needed-before-the-build) has this question.

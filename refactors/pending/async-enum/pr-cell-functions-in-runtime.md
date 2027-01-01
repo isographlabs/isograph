@@ -94,4 +94,10 @@ The owner approves it. `@isograph/runtime` is not one of the core libraries of "
 
 ## Decisions needed before the build
 
-No decision blocks this PR. `flatMapCell` is not part of it, because no production code calls it yet. It lands with its first caller, in the PR that lets `Cell` stand in front of a selection set ([cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md)).
+The owner decides:
+
+No question of this PR needs the owner.
+
+Built as written:
+
+- `flatMapCell` is not part of this PR, because no production code calls it yet. It lands with its first caller, `removeLayers`, in the PR of [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md).
