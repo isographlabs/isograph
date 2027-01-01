@@ -184,8 +184,8 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               kind: 'UnwrappedSelectionSet',
               selectionSetLayers: {
                 unwraps: [
-                  'Async.Ready',
                   'Result.Ok',
+                  'Async.Ready',
                   'Option.Some',
                 ],
                 selections: [
@@ -198,11 +198,11 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 0,
+                        index: 1,
                         payload: {
                           kind: 'Removed',
                           selectionSet: 0,
-                          index: 1,
+                          index: 0,
                           payload: {
                             kind: 'Removed',
                             selectionSet: 0,
@@ -223,8 +223,8 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               kind: 'UnwrappedSelectionSet',
               selectionSetLayers: {
                 unwraps: [
-                  'Async.Ready',
                   'Result.Ok',
+                  'Async.Ready',
                   'Option.Some',
                 ],
                 selections: [
@@ -237,11 +237,11 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 0,
+                        index: 1,
                         payload: {
                           kind: 'Removed',
                           selectionSet: 0,
-                          index: 1,
+                          index: 0,
                           payload: {
                             kind: 'Removed',
                             selectionSet: 0,
@@ -355,8 +355,8 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               kind: 'UnwrappedSelectionSet',
               selectionSetLayers: {
                 unwraps: [
-                  'Async.Ready',
                   'Result.Ok',
+                  'Async.Ready',
                   'Option.Some',
                 ],
                 selections: [
@@ -369,11 +369,11 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 0,
+                        index: 1,
                         payload: {
                           kind: 'Removed',
                           selectionSet: 0,
-                          index: 1,
+                          index: 0,
                           payload: {
                             kind: 'Removed',
                             selectionSet: 0,
@@ -399,11 +399,11 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                                           payload: {
                                             kind: 'Removed',
                                             selectionSet: 0,
-                                            index: 0,
+                                            index: 1,
                                             payload: {
                                               kind: 'Removed',
                                               selectionSet: 0,
-                                              index: 1,
+                                              index: 0,
                                               payload: null,
                                             },
                                           },
@@ -429,8 +429,8 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               kind: 'UnwrappedSelectionSet',
               selectionSetLayers: {
                 unwraps: [
-                  'Async.Ready',
                   'Result.Ok',
+                  'Async.Ready',
                   'Option.Some',
                 ],
                 selections: [
@@ -443,11 +443,11 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 0,
+                        index: 1,
                         payload: {
                           kind: 'Removed',
                           selectionSet: 0,
-                          index: 1,
+                          index: 0,
                           payload: {
                             kind: 'Removed',
                             selectionSet: 0,
@@ -468,8 +468,8 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               kind: 'UnwrappedSelectionSet',
               selectionSetLayers: {
                 unwraps: [
-                  'Async.Ready',
                   'Result.Ok',
+                  'Async.Ready',
                   'Option.Some',
                 ],
                 selections: [
@@ -482,11 +482,11 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 0,
+                        index: 1,
                         payload: {
                           kind: 'Removed',
                           selectionSet: 0,
-                          index: 1,
+                          index: 0,
                           payload: {
                             kind: 'Removed',
                             selectionSet: 0,
@@ -834,8 +834,8 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
       field: removeLayers({
         unwraps: [
           'Cell',
-          'Async.Ready',
           'Result.Ok',
+          'Async.Ready',
         ],
         selections: [
           {
@@ -860,11 +860,11 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
                     payload: {
                       kind: 'Removed',
                       selectionSet: 0,
-                      index: 1,
+                      index: 2,
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 2,
+                        index: 1,
                         payload: null,
                       },
                     },
@@ -981,8 +981,8 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
       field: removeLayers({
         unwraps: [
           'Cell',
-          'Async.Ready',
           'Result.Ok',
+          'Async.Ready',
         ],
         selections: [
           {
@@ -1003,11 +1003,11 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
                     payload: {
                       kind: 'Removed',
                       selectionSet: 0,
-                      index: 1,
+                      index: 2,
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 2,
+                        index: 1,
                         payload: null,
                       },
                     },
@@ -1928,8 +1928,8 @@ const getRecordPlan26 = (): NestedPlan => (recordPlan26 ??= {
               selectionSetLayers: {
                 unwraps: [
                   'Cell',
-                  'Async.Ready',
                   'Result.Ok',
+                  'Async.Ready',
                 ],
                 selections: [
                   {
@@ -1941,11 +1941,11 @@ const getRecordPlan26 = (): NestedPlan => (recordPlan26 ??= {
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 1,
+                        index: 2,
                         payload: {
                           kind: 'Removed',
                           selectionSet: 0,
-                          index: 2,
+                          index: 1,
                           payload: null,
                         },
                       },
@@ -1960,11 +1960,11 @@ const getRecordPlan26 = (): NestedPlan => (recordPlan26 ??= {
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 1,
+                        index: 2,
                         payload: {
                           kind: 'Removed',
                           selectionSet: 0,
-                          index: 2,
+                          index: 1,
                           payload: null,
                         },
                       },

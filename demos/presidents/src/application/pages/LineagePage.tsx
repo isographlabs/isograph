@@ -6,7 +6,7 @@ import type { SelectProps } from '../component';
 export const LineagePage = iso(`
   field Root.LineagePage(termId: TermId) @description(
     "The list starts with the selected president and ends with Washington."
-  ) => Cell* Async* Result* Option* {
+  ) => Cell* Result* Async* Option* {
     term(termId) {
       president {
         fetch {
@@ -21,11 +21,11 @@ export const LineagePage = iso(`
   return function LineagePageComponent({ onSelect }: SelectProps) {
     const page = useCell(data);
     const lineage = () => {
-      if (page.kind === 'Async.Pending') {
-        return <li className="lineage-pending">Loading…</li>;
-      }
-      if (page.value.kind === 'Result.Err') {
+      if (page.kind === 'Result.Err') {
         return <li className="blank">The president did not load.</li>;
+      }
+      if (page.value.kind === 'Async.Pending') {
+        return <li className="lineage-pending">Loading…</li>;
       }
       if (page.value.value.kind === 'Option.None') {
         return <li className="blank">No such president.</li>;

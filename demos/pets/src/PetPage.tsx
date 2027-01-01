@@ -3,7 +3,7 @@ import { iso } from './__isograph/iso';
 import { ShowMore } from './ShowMore';
 
 export const PetPage = iso(`
-  field Root.PetPage(id: String) => Cell* Async* Result* Option* {
+  field Root.PetPage(id: String) => Cell* Result* Async* Option* {
     pet(id) {
       PetCard
       loadDetails: fn() => PetDetails
@@ -12,11 +12,11 @@ export const PetPage = iso(`
 `)(({ data }) => {
   return function PetPageComponent() {
     const page = useCell(data);
-    if (page.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (page.value.kind === 'Result.Err') {
+    if (page.kind === 'Result.Err') {
       return <p>The request failed. Does the server run at port 4100?</p>;
+    }
+    if (page.value.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
     }
     if (page.value.value.kind === 'Option.None') {
       return <p>There is no pet with this ID.</p>;

@@ -88,7 +88,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const VisitReminder = iso(`
-  field Pet.VisitReminder => Cell* Async* Result* Option* {
+  field Pet.VisitReminder => Cell* Result* Async* Option* {
     name
     lastWeight
     nextVisit {
@@ -99,7 +99,7 @@ export const VisitReminder = iso(`
     }
   }
 `)(({ data }) => {
-  // data: ReadonlyCell<Async<Result<Option<{
+  // data: ReadonlyCell<Result<Async<Option<{
   //   lastWeight: number;
   //   name: string;
   //   nextVisit: { date: string };
@@ -107,11 +107,11 @@ export const VisitReminder = iso(`
   // }>>>>
   return function VisitReminderComponent() {
     const reminder = useCell(data);
-    if (reminder.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (reminder.value.kind === 'Result.Err') {
+    if (reminder.kind === 'Result.Err') {
       return <p>The reminder did not load.</p>;
+    }
+    if (reminder.value.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
     }
     if (reminder.value.value.kind === 'Option.None') {
       return <p>There is nobody to remind.</p>;
@@ -127,8 +127,8 @@ export const VisitReminder = iso(`
 ```
 
 - `Cell*` gives the component one cell, so it calls `useCell` once. The cell gets a new value when one of the fields changes.
+- `Result*` gives `Result.Err` as soon as one field failed.
 - `Async*` gives `Async.Pending` until every field is ready.
-- `Result*` gives `Result.Err` if one field failed.
 - `Option*` gives `Option.None` if one field has no value. Here that is a pet without a visit or without an owner.
 
 An unwrap does not change a field without its type, such as `name`. Leave out an unwrap whose type no field has, because it puts its type around the value all the same. A type without an unwrap stays at its field. Without `Option*`, `nextVisit` and `owner` are an `Option`, and the component selects from them with [`match`](#match-and-when).
@@ -156,7 +156,7 @@ import { iso } from '../__isograph/iso';
 export const PetHealth = iso(`
   field Pet.PetHealth => {
     name
-    health: Cell* Async* Result* Option* {
+    health: Cell* Result* Async* Option* {
       lastWeight
       nextVisit {
         date
@@ -165,7 +165,7 @@ export const PetHealth = iso(`
   }
 `)(({ data }) => {
   // data: {
-  //   health: ReadonlyCell<Async<Result<Option<{
+  //   health: ReadonlyCell<Result<Async<Option<{
   //     lastWeight: number;
   //     nextVisit: { date: string };
   //   }>>>>;
@@ -197,13 +197,13 @@ import { iso } from '../__isograph/iso';
 
 export const Scales = iso(`
   field Root.Scales => Cell* {
-    makayla: Async* Result* Option* {
+    makayla: Result* Async* Option* {
       patient(PetId("p1")) {
         name
         lastWeight
       }
     }
-    mimi: Async* Result* Option* {
+    mimi: Result* Async* Option* {
       patient(PetId("p2")) {
         name
         lastWeight
@@ -212,8 +212,8 @@ export const Scales = iso(`
   }
 `)(({ data }) => {
   // data: ReadonlyCell<{
-  //   makayla: Async<Result<Option<{ patient: { lastWeight: number; name: string } }>>>;
-  //   mimi: Async<Result<Option<{ patient: { lastWeight: number; name: string } }>>>;
+  //   makayla: Result<Async<Option<{ patient: { lastWeight: number; name: string } }>>>;
+  //   mimi: Result<Async<Option<{ patient: { lastWeight: number; name: string } }>>>;
   // }>
   return function ScalesComponent() {
     const { makayla, mimi } = useCell(data);
@@ -242,14 +242,14 @@ import { iso } from '../__isograph/iso';
 
 export const healthLoader = iso(`
   field Pet.healthLoader => {
-    loadHealth: fn() => Cell* Async* Result* {
+    loadHealth: fn() => Cell* Result* Async* {
       lastWeight
       nextVisit
     }
   }
 `)(({ data }) => {
   // data: {
-  //   loadHealth: () => ItemCleanupPair<ReadonlyCell<Async<Result<{
+  //   loadHealth: () => ItemCleanupPair<ReadonlyCell<Result<Async<{
   //     lastWeight: number;
   //     nextVisit: Option<Visit>;
   //   }>>>>;
@@ -264,7 +264,7 @@ A top-level `fn` has the same form:
 import { iso } from '../__isograph/iso';
 
 export const loadPatient = iso(`
-  fn(id: PetId) => Cell* Async* Result* Option* {
+  fn(id: PetId) => Cell* Result* Async* Option* {
     patient(id) {
       name
       lastWeight
@@ -275,10 +275,10 @@ export const loadPatient = iso(`
 
 ### The order of the unwraps
 
-The first unwrap is the outermost type of the value. Use the order `Cell* Async* Result* Option*`, and leave out what you do not need.
+The first unwrap is the outermost type of the value. Use the order `Cell* Result* Async* Option*`, and leave out what you do not need.
 
 - `Cell*` stands before the unwrap of each type that is inside the `Cell`. `Async* Cell*` is an error for `lastWeight`.
-- Enums can stand in any order, and the order decides what the component receives first. With `Async* Result*`, it receives an error when every field is ready. With `Result* Async*`, it receives `Result.Err` as soon as one field has failed.
+- Enums can stand in any order, and the order decides what the component receives first. With `Result*` before `Async*`, it shows an error as soon as one field fails, and does not wait for the other requests.
 
 ## Unwrapping only some fields
 
@@ -289,22 +289,22 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const WeightFirst = iso(`
-  field Pet.WeightFirst => Cell* Async(*await) Result* {
+  field Pet.WeightFirst => Cell* Result* Async(*await) {
     *await lastWeight
     nextVisit
   }
 `)(({ data }) => {
-  // data: ReadonlyCell<Async<Result<{
+  // data: ReadonlyCell<Result<Async<{
   //   lastWeight: number;
   //   nextVisit: Async<Option<Visit>>;
   // }>>>
   return function WeightFirstComponent() {
     const health = useCell(data);
-    if (health.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (health.value.kind === 'Result.Err') {
+    if (health.kind === 'Result.Err') {
       return <p>The data did not load.</p>;
+    }
+    if (health.value.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
     }
     const { lastWeight, nextVisit } = health.value.value;
     return (
@@ -325,12 +325,12 @@ A field can have several names before it. The name next to the field is for its 
 import { iso } from '../__isograph/iso';
 
 export const healthWithNames = iso(`
-  field Pet.healthWithNames => Cell* Async(*await) Result(*catch) {
+  field Pet.healthWithNames => Cell* Result(*catch) Async(*await) {
     *catch *await lastWeight
     *catch *_ nextVisit
   }
 `)(({ data }) => {
-  // data: ReadonlyCell<Async<Result<{
+  // data: ReadonlyCell<Result<Async<{
   //   lastWeight: number;
   //   nextVisit: Async<Option<Visit>>;
   // }>>>
@@ -352,7 +352,7 @@ If two selection sets around a field unwrap the same type, the nearest one unwra
 import { iso } from '../__isograph/iso';
 
 export const separateVisit = iso(`
-  field Root.separateVisit(id: PetId) => Cell* Async* Result* Option* {
+  field Root.separateVisit(id: PetId) => Cell* Result* Async* Option* {
     patient(id) {
       name
       lastWeight
@@ -365,7 +365,7 @@ export const separateVisit = iso(`
     }
   }
 `)(({ data }) => {
-  // data: ReadonlyCell<Async<Result<Option<{
+  // data: ReadonlyCell<Result<Async<Option<{
   //   patient: {
   //     lastWeight: number;
   //     name: string;
@@ -387,7 +387,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const WeightAndVisit = iso(`
-  field Pet.WeightAndVisit => Cell* Async* Result* {
+  field Pet.WeightAndVisit => Cell* Result* Async* {
     lastWeight
     match nextVisit {
       None => {}
@@ -397,7 +397,7 @@ export const WeightAndVisit = iso(`
     }
   }
 `)(({ data }) => {
-  // data: ReadonlyCell<Async<Result<{
+  // data: ReadonlyCell<Result<Async<{
   //   lastWeight: number;
   //   nextVisit:
   //     | { kind: 'Option.None'; value: Record<PropertyKey, never> }
@@ -465,12 +465,12 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const MedicalRecord = iso(`
-  field Pet.MedicalRecord => Cell* Async* Result* Access* {
+  field Pet.MedicalRecord => Cell* Result* Async* Access* {
     diagnosis
     medication
   }
 `)(({ data }) => {
-  // data: ReadonlyCell<Async<Result<Access<{
+  // data: ReadonlyCell<Result<Async<Access<{
   //   diagnosis: string;
   //   medication: string;
   // }>>>>
@@ -496,11 +496,11 @@ If one field is `Access.Denied`, the value is this `Access.Denied` with its text
 
 ## Errors
 
-- ``Field `Cell<Async<Result<Option<Visit>>>>.date` is not defined.`` is the error of `=> { nextVisit { date } }`. The braces are on a type that no unwrap has removed. Unwrap each type in the message, as in `=> Cell* Async* Result* Option* { nextVisit { date } }`. If only an `Option` is left, `match` works too.
+- ``Field `Cell<Async<Result<Option<Visit>>>>.date` is not defined.`` is the error of `=> { nextVisit { date } }`. The braces are on a type that no unwrap has removed. Unwrap each type in the message, as in `=> Cell* Result* Async* Option* { nextVisit { date } }`. If only an `Option` is left, `match` works too.
 - `... is an opaque entity, so it has no variants to match.` is the error of `=> { match nextVisit { ... } }`. The `match` is on the `Cell`. Add `Cell*`.
 - `` `Result<Option<Visit>>` declares no variant `Pending`. `` is the error of an arm `Pending` in `=> Cell* Async* { match nextVisit { ... } }`. `Async*` has already unwrapped the `Async`. Write the arms `Err` and `Ok`, or remove `Async*`.
 - `` `Async*` does not fit `Cell<Async<Result<Number>>>`. `` is the error of `=> Async* { lastWeight }` and of `=> Async* Cell* { lastWeight }`. The `Async` is inside a `Cell`, so write `Cell* Async*`.
-- `` `*catch` does not fit `Cell<Async<Result<Number>>>`. `` is the error of `=> Cell* Async(*await) Result(*catch) { *catch lastWeight }`. The name next to the field is for the `Async`. Write `*catch *await lastWeight`, or `*catch *_ lastWeight` to keep the `Async`.
+- `` `*catch` does not fit `Cell<Async<Result<Number>>>`. `` is the error of `=> Cell* Result(*catch) Async(*await) { *catch lastWeight }`. The name next to the field is for the `Async`. Write `*catch *await lastWeight`, or `*catch *_ lastWeight` to keep the `Async`.
 - ``The name `*await` is not in scope.`` means that no unwrap around the field has this name. An unwrap outside of a nested `fn` does not count.
 - ``Expected `Cell` or an enum with `@unwrappable`, found `Stay`.`` is the error of `=> Stay* { ... }`. Use `match` for an enum such as `Stay`.
 - `Expected a selection set, like '{ name }' or '{}'` appears if something other than `{` follows an unwrap, such as a line break or the name of a field.
@@ -509,7 +509,7 @@ If one field is `Access.Denied`, the value is this `Access.Denied` with its text
 
 ## What does not work yet
 
-- The braces after a field of the type `Cell<Async<Result<Array<Pet>>>>` cannot select from the items. With `=> Cell* Async* Result* { petsAfter(0, 20) { name } }`, the error is ``Field `Array<Pet>.name` is not defined.`` Without braces, each item is a whole `Pet`.
+- The braces after a field of the type `Cell<Async<Result<Array<Pet>>>>` cannot select from the items. With `=> Cell* Result* Async* { petsAfter(0, 20) { name } }`, the error is ``Field `Array<Pet>.name` is not defined.`` Without braces, each item is a whole `Pet`.
 - An unwrap does not unwrap the fields of the items of a list. In `litter { pets { lastWeight } }`, where `pets` is a member with an `Array<Pet>`, each `lastWeight` stays a `Cell<Async<Result<Number>>>`. Select a component on each pet, and put the unwraps into the component.
 - Braces cannot select from a `Cell` in a member of a struct or from a `Cell` in an enum, such as `Option<Cell<Pet>>`. The error is ``Field `Cell<Pet>.name` is not defined.``, also with `Cell*`.
 - The types of `pet` and `pets` in [Fetching data](./external-data-sources.md#a-field-that-leads-to-a-record) do not state that the value is a `PromiseWrapper`. Do not use an unwrap on them or in their braces. The value is then wrong, and the compiler reports no error.

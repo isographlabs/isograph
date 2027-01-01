@@ -2,8 +2,8 @@ import type { ReadonlyCell } from '@isograph/runtime';
 import type { Term__Card__output_type } from '../../../../entities/Term/fields/Card/output_type';
 import type { Async, Option, Result } from '../../../../types';
 
-type Type0__Term = Async<
-  Result<
+type Type0__Term = Result<
+  Async<
     Option<{
       /** The demo ends with Nixon (37). Looking up 38 returns None. */
       readonly term: {

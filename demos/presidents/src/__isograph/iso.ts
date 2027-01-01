@@ -47,8 +47,8 @@ import type { TermRef__fetch__param } from './entities/TermRef/fields/fetch/para
 import type { every_type__luckyNumber__param } from './every_type/fields/luckyNumber/param_type';
 import type loadable__08c2036814789e76 from './loadables/08c2036814789e76/loadable';
 import type loadable__108f2bd260eae3c5 from './loadables/108f2bd260eae3c5/loadable';
-import type loadable__2a507b3e32437ff5 from './loadables/2a507b3e32437ff5/loadable';
 import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
+import type loadable__3e6b97483d891e07 from './loadables/3e6b97483d891e07/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
 import type {
   Async,
@@ -251,7 +251,7 @@ export function iso<$T>(
     & MatchesExactString<
       `
   // The list waits for one request, and each Card then requests its president.
-  fn(ids: Array<PresidentId>) => Cell* Async* Result* {
+  fn(ids: Array<PresidentId>) => Cell* Result* Async* {
     presidents(ids) {
       presidents {
         terms {
@@ -263,7 +263,7 @@ export function iso<$T>(
 `,
       $T
     >,
-): typeof loadable__2a507b3e32437ff5;
+): typeof loadable__3e6b97483d891e07;
 export function iso<$T>(
   literal: $T & MatchesExactString<`fn() => MountRushmorePage`, $T>,
 ): typeof loadable__69e1e2a1a39aa6e7;

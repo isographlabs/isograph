@@ -8,7 +8,7 @@ import type { Component, SelectProps } from '../component';
 
 const loadFavorites = iso(`
   // The list waits for one request, and each Card then requests its president.
-  fn(ids: Array<PresidentId>) => Cell* Async* Result* {
+  fn(ids: Array<PresidentId>) => Cell* Result* Async* {
     presidents(ids) {
       presidents {
         terms {
@@ -28,11 +28,11 @@ export function loadFavoritesPage(
   function FavoritesPageComponent({ onSelect }: SelectProps) {
     const list = useCell(data);
     const favorites = () => {
-      if (list.kind === 'Async.Pending') {
-        return <p className="blank">Loading…</p>;
-      }
-      if (list.value.kind === 'Result.Err') {
+      if (list.kind === 'Result.Err') {
         return <p className="blank">The presidents did not load.</p>;
+      }
+      if (list.value.kind === 'Async.Pending') {
+        return <p className="blank">Loading…</p>;
       }
       const { presidents } = list.value.value.presidents;
       if (presidents.length === 0) {

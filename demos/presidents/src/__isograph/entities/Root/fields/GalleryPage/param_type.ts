@@ -9,8 +9,8 @@ import type { Term__Nameplate__output_type } from '../../../../entities/Term/fie
 import type { Async, Option, Result } from '../../../../types';
 import type { Root__GalleryPage__parameters } from './parameters_type';
 
-type Type0__Term = Async<
-  Result<
+type Type0__Term = Result<
+  Async<
     Option<{
       /** The demo returns None before Washington and after Nixon. */
       readonly neighbor: {
@@ -24,8 +24,8 @@ export type Root__GalleryPage__param = {
   readonly data: ReadonlyCell<{
     /** The left and right arrow keys do the same thing as Previous and Next. */
     readonly Stepper: Root__Stepper__output_type;
-    readonly hero: Async<
-      Result<
+    readonly hero: Result<
+      Async<
         Option<{
           /** The demo ends with Nixon (37). Looking up 38 returns None. */
           readonly term: {

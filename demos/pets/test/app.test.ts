@@ -60,8 +60,8 @@ test('a call of loadDetails requests the details of the pet', async ({
   const loadDetails = await vi.waitFor(() => {
     const pet = page.getUnsafe();
     if (
-      pet.kind === 'Async.Pending' ||
-      pet.value.kind === 'Result.Err' ||
+      pet.kind === 'Result.Err' ||
+      pet.value.kind === 'Async.Pending' ||
       pet.value.value.kind === 'Option.None'
     ) {
       throw new Error('The page does not have the pet.');

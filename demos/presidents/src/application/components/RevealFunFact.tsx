@@ -12,7 +12,7 @@ export const RevealFunFact = iso(`
   field President.RevealFunFact @description(
     "Both requests start at the click."
   ) => {
-    loadFacts: fn() => Cell* Async(*await) Result(*catch) {
+    loadFacts: fn() => Cell* Result(*catch) Async(*await) {
       name
       *catch *await funFact
       *catch *await birthplace
@@ -49,8 +49,8 @@ function Facts({
   onTryAgain,
 }: {
   readonly facts: ReadonlyCell<
-    Async<
-      Result<{
+    Result<
+      Async<{
         readonly name: Name;
         readonly funFact: string;
         readonly birthplace: string;
@@ -60,10 +60,7 @@ function Facts({
   readonly onTryAgain: () => void;
 }) {
   const value = useCell(facts);
-  if (value.kind === 'Async.Pending') {
-    return <p className="fun-fact-pending">Loading…</p>;
-  }
-  if (value.value.kind === 'Result.Err') {
+  if (value.kind === 'Result.Err') {
     return (
       <>
         <p>The facts did not load.</p>
@@ -72,6 +69,9 @@ function Facts({
         </button>
       </>
     );
+  }
+  if (value.value.kind === 'Async.Pending') {
+    return <p className="fun-fact-pending">Loading…</p>;
   }
   const { name, funFact, birthplace } = value.value.value;
   return (

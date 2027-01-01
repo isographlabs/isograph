@@ -8,12 +8,12 @@ export const Stepper = iso(`
   field Root.Stepper(termId: TermId) @description(
     "The left and right arrow keys do the same thing as Previous and Next."
   ) => Cell* {
-    previous: Async* Result* Option* {
+    previous: Result* Async* Option* {
       neighbor(termId, Neighbor.Predecessor) {
         id
       }
     }
-    next: Async* Result* Option* {
+    next: Result* Async* Option* {
       neighbor(termId, Neighbor.Successor) {
         id
       }
@@ -25,8 +25,8 @@ export const Stepper = iso(`
     const { previous, next } = useCell(data);
     const stepTo = (neighbor: typeof previous) => {
       if (
-        neighbor.kind === 'Async.Pending' ||
-        neighbor.value.kind === 'Result.Err' ||
+        neighbor.kind === 'Result.Err' ||
+        neighbor.value.kind === 'Async.Pending' ||
         neighbor.value.value.kind === 'Option.None'
       ) {
         return null;

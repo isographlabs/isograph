@@ -8,8 +8,8 @@ export type Term__Lineage__param = {
     /** Selecting the portrait opens that president’s gallery. */
     readonly Card: Term__Card__output_type;
     readonly earlier: ReadonlyCell<
-      Async<
-        Result<
+      Result<
+        Async<
           Option<{
             /** Washington has no predecessor, so the lookup returns None. */
             readonly predecessor: {

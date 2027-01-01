@@ -13,8 +13,8 @@ import type {
 
 export type Term__Card__param = {
   readonly data: ReadonlyCell<
-    Async<
-      Result<{
+    Result<
+      Async<{
         /** Washington is 1. The two Cleveland presidencies are 22 and 24. */
         readonly id: TermId;
         /** Picked once for each record, so it stays the same while the page is open. */

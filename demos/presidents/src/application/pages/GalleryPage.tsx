@@ -9,7 +9,7 @@ export const GalleryPage = iso(`
   field Root.GalleryPage(termId: TermId) @description(
     "The previous and next presidents flank the selected portrait."
   ) => Cell* {
-    hero: Async* Result* Option* {
+    hero: Result* Async* Option* {
       term(termId) {
         president {
           fetch {
@@ -22,12 +22,12 @@ export const GalleryPage = iso(`
         Nameplate
       }
     }
-    predecessor: Async* Result* Option* {
+    predecessor: Result* Async* Option* {
       neighbor(termId, Neighbor.Predecessor) {
         Card
       }
     }
-    successor: Async* Result* Option* {
+    successor: Result* Async* Option* {
       neighbor(termId, Neighbor.Successor) {
         Card
       }
@@ -39,17 +39,17 @@ export const GalleryPage = iso(`
   return function GalleryPageComponent({ onSelect }: SelectProps) {
     const { hero, predecessor, successor, Stepper } = useCell(data);
     const neighborCard = (neighbor: typeof predecessor, noneNote: string) => {
-      if (neighbor.kind === 'Async.Pending') {
-        return (
-          <CardPlaceholder>
-            <PendingFrame>Loading…</PendingFrame>
-          </CardPlaceholder>
-        );
-      }
-      if (neighbor.value.kind === 'Result.Err') {
+      if (neighbor.kind === 'Result.Err') {
         return (
           <CardPlaceholder>
             <EmptyFrame>The term did not load.</EmptyFrame>
+          </CardPlaceholder>
+        );
+      }
+      if (neighbor.value.kind === 'Async.Pending') {
+        return (
+          <CardPlaceholder>
+            <PendingFrame>Loading…</PendingFrame>
           </CardPlaceholder>
         );
       }
@@ -64,17 +64,17 @@ export const GalleryPage = iso(`
       return <Card onSelect={onSelect} />;
     };
     const heroContent = () => {
-      if (hero.kind === 'Async.Pending') {
-        return (
-          <HeroPlaceholder>
-            <PendingFrame>Loading…</PendingFrame>
-          </HeroPlaceholder>
-        );
-      }
-      if (hero.value.kind === 'Result.Err') {
+      if (hero.kind === 'Result.Err') {
         return (
           <HeroPlaceholder>
             <EmptyFrame>The president did not load.</EmptyFrame>
+          </HeroPlaceholder>
+        );
+      }
+      if (hero.value.kind === 'Async.Pending') {
+        return (
+          <HeroPlaceholder>
+            <PendingFrame>Loading…</PendingFrame>
           </HeroPlaceholder>
         );
       }

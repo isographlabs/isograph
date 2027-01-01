@@ -3,8 +3,8 @@ import type { Async, Result } from '../../../../types';
 
 export type Pet__PetCard__param = {
   readonly data: ReadonlyCell<
-    Async<
-      Result<{
+    Result<
+      Async<{
         /** It's just a number. */
         readonly age: number;
         readonly id: string;

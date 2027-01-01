@@ -6,8 +6,8 @@ import type { Term__yearsInOffice__read } from '../../../../entities/Term/fields
 import type { Async, Name, Result, TermId } from '../../../../types';
 
 type Type0__TermId = ReadonlyCell<
-  Async<
-    Result<{
+  Result<
+    Async<{
       /** Washington is 1. The two Cleveland presidencies are 22 and 24. */
       readonly id: TermId;
       /** Cleveland held office as the 22nd and 24th president. */

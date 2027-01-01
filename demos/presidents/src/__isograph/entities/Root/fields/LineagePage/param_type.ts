@@ -6,8 +6,8 @@ import type { Root__LineagePage__parameters } from './parameters_type';
 
 export type Root__LineagePage__param = {
   readonly data: ReadonlyCell<
-    Async<
-      Result<
+    Result<
+      Async<
         Option<{
           /** The demo ends with Nixon (37). Looking up 38 returns None. */
           readonly term: {

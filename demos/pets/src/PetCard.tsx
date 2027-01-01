@@ -2,7 +2,7 @@ import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
-  field Pet.PetCard => Cell* Async* Result* {
+  field Pet.PetCard => Cell* Result* Async* {
     id
     name
     age
@@ -11,11 +11,11 @@ export const PetCard = iso(`
 `)(({ data }) => {
   return function PetCardComponent() {
     const card = useCell(data);
-    if (card.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (card.value.kind === 'Result.Err') {
+    if (card.kind === 'Result.Err') {
       return <p>The request failed.</p>;
+    }
+    if (card.value.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
     }
     const { id, name, age, tagline } = card.value.value;
     return (

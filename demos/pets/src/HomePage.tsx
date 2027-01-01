@@ -4,32 +4,32 @@ import { iso } from './__isograph/iso';
 
 export const HomePage = iso(`
   field Root.HomePage => Cell* {
-    makayla: Async* Result* Option* {
+    makayla: Result* Async* Option* {
       pet("pet-1") {
         PetCard
       }
     }
-    mimi: Async* Result* Option* {
+    mimi: Result* Async* Option* {
       pet("pet-2") {
         PetCard
       }
     }
-    henry: Async* Result* Option* {
+    henry: Result* Async* Option* {
       pet("pet-3") {
         PetCard
       }
     }
-    tiberius: Async* Result* Option* {
+    tiberius: Result* Async* Option* {
       pet("pet-4") {
         PetCard
       }
     }
-    kiki: Async* Result* Option* {
+    kiki: Result* Async* Option* {
       pet("pet-5") {
         PetCard
       }
     }
-    rezor: Async* Result* Option* {
+    rezor: Result* Async* Option* {
       pet("pet-6") {
         PetCard
       }
@@ -57,11 +57,11 @@ export const HomePage = iso(`
 type Pets = ReturnType<Root__HomePage__param['data']['getUnsafe']>;
 
 function Card({ pet }: { readonly pet: Pets[keyof Pets] }) {
-  if (pet.kind === 'Async.Pending') {
-    return <p>Loading…</p>;
-  }
-  if (pet.value.kind === 'Result.Err') {
+  if (pet.kind === 'Result.Err') {
     return <p>The request failed. Does the server run at port 4100?</p>;
+  }
+  if (pet.value.kind === 'Async.Pending') {
+    return <p>Loading…</p>;
   }
   if (pet.value.value.kind === 'Option.None') {
     return <p>There is no pet with this ID.</p>;

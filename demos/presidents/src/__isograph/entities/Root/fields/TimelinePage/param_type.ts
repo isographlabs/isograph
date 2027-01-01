@@ -23,8 +23,8 @@ type Type1__Term = {
   };
 };
 type Type2__Cursor = ReadonlyCell<
-  Async<
-    Result<{
+  Result<
+    Async<{
       readonly loadMoreTerms: (
         after: Option<Cursor>,
       ) => ItemCleanupPair<

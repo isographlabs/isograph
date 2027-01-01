@@ -7,8 +7,8 @@ import type { Root__PetPage__parameters } from './parameters_type';
 
 export type Root__PetPage__param = {
   readonly data: ReadonlyCell<
-    Async<
-      Result<
+    Result<
+      Async<
         Option<{
           /** Fetch a pet by its ID */
           readonly pet: {

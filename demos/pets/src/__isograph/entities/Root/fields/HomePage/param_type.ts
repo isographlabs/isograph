@@ -2,8 +2,8 @@ import type { ReadonlyCell } from '@isograph/runtime';
 import type { Pet__PetCard__output_type } from '../../../../entities/Pet/fields/PetCard/output_type';
 import type { Async, Option, Result } from '../../../../types';
 
-type Type0__Pet = Async<
-  Result<
+type Type0__Pet = Result<
+  Async<
     Option<{
       /** Fetch a pet by its ID */
       readonly pet: {

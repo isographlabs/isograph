@@ -2,8 +2,8 @@ import type { ReadonlyCell } from '@isograph/runtime';
 import type { Async, Option, Result, TermId } from '../../../../types';
 import type { Root__Stepper__parameters } from './parameters_type';
 
-type Type0__TermId = Async<
-  Result<
+type Type0__TermId = Result<
+  Async<
     Option<{
       /** The demo returns None before Washington and after Nixon. */
       readonly neighbor: {

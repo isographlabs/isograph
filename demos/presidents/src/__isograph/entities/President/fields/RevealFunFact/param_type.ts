@@ -6,8 +6,8 @@ export type President__RevealFunFact__param = {
   readonly data: {
     readonly loadFacts: () => ItemCleanupPair<
       ReadonlyCell<
-        Async<
-          Result<{
+        Result<
+          Async<{
             /** Each construction sends its own request, unless the fetch cache is on. */
             readonly birthplace: string;
             /** Each construction sends its own request, unless the fetch cache is on. */

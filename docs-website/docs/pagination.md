@@ -116,7 +116,7 @@ import { iso } from '../__isograph/iso';
 import type { Cursor, Option } from '../__isograph/types';
 
 export const PetFeed = iso(`
-  field Root.PetFeed => Cell* Async* Result* {
+  field Root.PetFeed => Cell* Result* Async* {
     petsConnection(10, Option.None) {
       edges {
         node {
@@ -180,11 +180,11 @@ export const PetFeed = iso(`
 
   return function PetFeedComponent() {
     const page = useCell(data);
-    if (page.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (page.value.kind === 'Result.Err') {
+    if (page.kind === 'Result.Err') {
       return <p>The pets did not load.</p>;
+    }
+    if (page.value.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
     }
     return <Pets page={page.value.value} />;
   };
@@ -194,9 +194,9 @@ type PetsProps = {
   readonly page: Extract<
     Extract<
       ReturnType<Root__PetFeed__param['data']['getUnsafe']>,
-      { readonly kind: 'Async.Ready' }
+      { readonly kind: 'Result.Ok' }
     >['value'],
-    { readonly kind: 'Result.Ok' }
+    { readonly kind: 'Async.Ready' }
   >['value'];
 };
 
@@ -226,7 +226,7 @@ function NextPage({
 
 The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. It returns a cell of an `Async<Result<…>>` value, and the hook renders the component again when this value changes. `loadMore` returns a cell of an object with the field `petsConnection`, so `loadPage` uses `mapCell` to make a cell of the value of `petsConnection`. `PetFeedComponent` renders `Pets` only after the first page has loaded, because the hook needs its value.
 
-The [unwraps](./unwrapping.md) `Async*` and `Result*` of `PetFeed` remove the `Async` and the `Result` of the first page, so its selection has no `match`. The hook handles these two layers of each later page, so the selection in `loadMore` keeps them and has a `match`. Both select the same fields, so the items of all pages have the same type.
+The [unwraps](./unwrapping.md) `Result*` and `Async*` of `PetFeed` remove the `Result` and the `Async` of the first page, so its selection has no `match`. The hook handles these two layers of each later page, so the selection in `loadMore` keeps them and has a `match`. Both select the same fields, so the items of all pages have the same type.
 
 ### What the hook returns
 

@@ -14,7 +14,7 @@ import type { SelectProps } from '../component';
 export const TimelinePage = iso(`
   field Root.TimelinePage(pageSize: Number) @description(
     "Cleveland appears twice, as the 22nd and the 24th president."
-  ) => Cell* Async* Result* {
+  ) => Cell* Result* Async* {
     presidentsConnection(pageSize, Option.None) {
       edges {
         node {
@@ -53,11 +53,11 @@ export const TimelinePage = iso(`
 
   function FirstPage({ onSelect }: SelectProps) {
     const page = useCell(data);
-    if (page.kind === 'Async.Pending') {
-      return <p className="next-page">Loading…</p>;
-    }
-    if (page.value.kind === 'Result.Err') {
+    if (page.kind === 'Result.Err') {
       return <p className="next-page">The page did not load.</p>;
+    }
+    if (page.value.kind === 'Async.Pending') {
+      return <p className="next-page">Loading…</p>;
     }
     return <TermList page={page.value.value} onSelect={onSelect} />;
   }
@@ -108,9 +108,9 @@ export const TimelinePage = iso(`
 type LoadedPage = Extract<
   Extract<
     ReturnType<Root__TimelinePage__param['data']['getUnsafe']>,
-    { readonly kind: 'Async.Ready' }
+    { readonly kind: 'Result.Ok' }
   >['value'],
-  { readonly kind: 'Result.Ok' }
+  { readonly kind: 'Async.Ready' }
 >['value'];
 
 type TermListProps = SelectProps & { readonly page: LoadedPage };

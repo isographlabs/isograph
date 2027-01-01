@@ -7,22 +7,22 @@ export const MountRushmorePage = iso(`
   field Root.MountRushmorePage @description(
     "Each of the four portraits appears as soon as its request finishes."
   ) => Cell* {
-    washington: Async* Result* Option* {
+    washington: Result* Async* Option* {
       term(TermId(1)) {
         Card
       }
     }
-    jefferson: Async* Result* Option* {
+    jefferson: Result* Async* Option* {
       term(TermId(3)) {
         Card
       }
     }
-    roosevelt: Async* Result* Option* {
+    roosevelt: Result* Async* Option* {
       term(TermId(26)) {
         Card
       }
     }
-    lincoln: Async* Result* Option* {
+    lincoln: Result* Async* Option* {
       term(TermId(16)) {
         Card
       }
@@ -34,11 +34,11 @@ export const MountRushmorePage = iso(`
     const { washington, jefferson, roosevelt, lincoln } = useCell(data);
     const faces = [washington, jefferson, roosevelt, lincoln];
     const face = (term: (typeof faces)[number]) => {
-      if (term.kind === 'Async.Pending') {
-        return <span className="face-pending">Loading…</span>;
-      }
-      if (term.value.kind === 'Result.Err') {
+      if (term.kind === 'Result.Err') {
         return <span className="face-pending">The term did not load.</span>;
+      }
+      if (term.value.kind === 'Async.Pending') {
+        return <span className="face-pending">Loading…</span>;
       }
       if (term.value.value.kind === 'Option.None') {
         return <span className="face-pending">No such president.</span>;

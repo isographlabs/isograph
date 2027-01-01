@@ -7,8 +7,8 @@ export type Term__TimelineRow__param = {
     /** Selecting the portrait opens that president’s gallery. */
     readonly Card: Term__Card__output_type;
     readonly facts: ReadonlyCell<
-      Async<
-        Result<{
+      Result<
+        Async<{
           /** Cleveland held office as the 22nd and 24th president. */
           readonly president: {
             /** Only an ID sends a request. A record is there at once. */

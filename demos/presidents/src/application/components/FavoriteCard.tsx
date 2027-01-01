@@ -6,7 +6,7 @@ import { EmptyFrame, PendingFrame } from './Frame';
 export const FavoriteCard = iso(`
   field TermRef.FavoriteCard @description(
     "The card appears as soon as its term is there."
-  ) => Cell* Async* Result* {
+  ) => Cell* Result* Async* {
     fetch {
       Card
     }
@@ -14,11 +14,11 @@ export const FavoriteCard = iso(`
 `)(({ data }) => {
   return function FavoriteCardComponent({ onSelect }: SelectProps) {
     const term = useCell(data);
-    if (term.kind === 'Async.Pending') {
-      return <PendingFrame>Loading…</PendingFrame>;
-    }
-    if (term.value.kind === 'Result.Err') {
+    if (term.kind === 'Result.Err') {
       return <EmptyFrame>The term did not load.</EmptyFrame>;
+    }
+    if (term.value.kind === 'Async.Pending') {
+      return <PendingFrame>Loading…</PendingFrame>;
     }
     const { Card } = term.value.value.fetch;
     return <Card onSelect={onSelect} />;

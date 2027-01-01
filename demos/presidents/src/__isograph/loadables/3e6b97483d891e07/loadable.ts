@@ -88,8 +88,8 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               selectionSetLayers: {
                 unwraps: [
                   'Cell',
-                  'Async.Ready',
                   'Result.Ok',
+                  'Async.Ready',
                 ],
                 selections: [
                   {
@@ -101,11 +101,11 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 1,
+                        index: 2,
                         payload: {
                           kind: 'Removed',
                           selectionSet: 0,
-                          index: 2,
+                          index: 1,
                           payload: null,
                         },
                       },
@@ -263,8 +263,8 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
       field: removeLayers({
         unwraps: [
           'Cell',
-          'Async.Ready',
           'Result.Ok',
+          'Async.Ready',
         ],
         selections: [
           {
@@ -276,11 +276,11 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
               payload: {
                 kind: 'Removed',
                 selectionSet: 0,
-                index: 1,
+                index: 2,
                 payload: {
                   kind: 'Removed',
                   selectionSet: 0,
-                  index: 2,
+                  index: 1,
                   payload: null,
                 },
               },
@@ -466,8 +466,8 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
       field: removeLayers({
         unwraps: [
           'Cell',
-          'Async.Ready',
           'Result.Ok',
+          'Async.Ready',
         ],
         selections: [
           {
@@ -492,11 +492,11 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
                     payload: {
                       kind: 'Removed',
                       selectionSet: 0,
-                      index: 1,
+                      index: 2,
                       payload: {
                         kind: 'Removed',
                         selectionSet: 0,
-                        index: 2,
+                        index: 1,
                         payload: null,
                       },
                     },
@@ -772,8 +772,8 @@ export default (globals: {
 }, ...parameters: readonly [ids: ReadonlyArray<PresidentId>]) =>
   execute(getRecordPlan0(), parameters, globals, null) as ItemCleanupPair<
     ReadonlyCell<
-      Async<
-        Result<{
+      Result<
+        Async<{
           /** The endpoint returns everyone, and only the presidents with these IDs stay. */
           readonly presidents: {
             /** Cleveland appears once, although he served two terms. */

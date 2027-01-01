@@ -55,7 +55,7 @@ import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
-  field Pet.PetCard => Cell* Async* Result* {
+  field Pet.PetCard => Cell* Result* Async* {
     id
     name
     age
@@ -64,11 +64,11 @@ export const PetCard = iso(`
 `)(({ data }) => {
   return function PetCardComponent() {
     const card = useCell(data);
-    if (card.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (card.value.kind === 'Result.Err') {
+    if (card.kind === 'Result.Err') {
       return <p>The request failed.</p>;
+    }
+    if (card.value.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
     }
     const { id, name, age, tagline } = card.value.value;
     return (
@@ -82,19 +82,19 @@ export const PetCard = iso(`
 });
 ```
 
-The name comes from a request, so it might not be there when the card first renders, and the request can fail. `useCell(data)` is therefore an enum inside an enum, `Async<Result<{ id; name; age; tagline }>>`. Its `kind` is `Async.Pending` until the response arrives, and then `Async.Ready`. In that case, `card.value` is either `Result.Err` or `Result.Ok`, and `Result.Ok` holds the fields. TypeScript only lets you use the name after you've checked both, and then it knows that `name` is a `string`. The card renders again when the response arrives, and when a later response has a different name for this pet.
+The name comes from a request, so it might not be there when the card first renders, and the request can fail. `useCell(data)` is therefore an enum inside an enum, `Result<Async<{ id; name; age; tagline }>>`. Its `kind` is `Result.Err` if the request failed, and otherwise `Result.Ok`. In that case, `card.value` is `Async.Pending` until the response arrives, and then `Async.Ready`, which holds the fields. TypeScript only lets you use the name after you've checked both, and then it knows that `name` is a `string`. The card renders again when the response arrives, and when a later response has a different name for this pet.
 
 The literal also adds a field called `PetCard` to the type `Pet`. It exists only in your app, and its value is the component. The home page can therefore select `PetCard` on each pet that it shows. This is its literal, shortened to two of the six pets:
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
   field Root.HomePage => Cell* {
-    makayla: Async* Result* Option* {
+    makayla: Result* Async* Option* {
       pet("pet-1") {
         PetCard
       }
     }
-    mimi: Async* Result* Option* {
+    mimi: Result* Async* Option* {
       pet("pet-2") {
         PetCard
       }
@@ -103,7 +103,7 @@ export const HomePage = iso(`
 `)(({ data }) => {
 ```
 
-The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. The unwraps `Async* Result* Option*` of `makayla` remove these three enums from `pet`, and put them around the braces, which select `PetCard` on the pet. The component of `HomePage` reads one cell with `useCell(data)` and gets the six pets. `Card` checks `Async.Pending`, `Result.Err` and `Option.None` on the value of each pet.
+The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. The unwraps `Result* Async* Option*` of `makayla` remove these three enums from `pet`, and put them around the braces, which select `PetCard` on the pet. The component of `HomePage` reads one cell with `useCell(data)` and gets the six pets. `Card` checks `Result.Err`, `Async.Pending` and `Option.None` on the value of each pet.
 
 `HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `pet`.
 
@@ -142,7 +142,7 @@ The page for a single pet uses the field `pet(id: ID!): Pet` of the schema:
 
 ```tsx title="demos/pets/src/PetPage.tsx"
 export const PetPage = iso(`
-  field Root.PetPage(id: String) => Cell* Async* Result* Option* {
+  field Root.PetPage(id: String) => Cell* Result* Async* Option* {
     pet(id) {
       PetCard
       loadDetails: fn() => PetDetails
@@ -151,11 +151,11 @@ export const PetPage = iso(`
 `)(({ data }) => {
   return function PetPageComponent() {
     const page = useCell(data);
-    if (page.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
-    }
-    if (page.value.kind === 'Result.Err') {
+    if (page.kind === 'Result.Err') {
       return <p>The request failed. Does the server run at port 4100?</p>;
+    }
+    if (page.value.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
     }
     if (page.value.value.kind === 'Option.None') {
       return <p>There is no pet with this ID.</p>;
@@ -185,7 +185,7 @@ The button on this page loads the pet's nicknames and favorite phrase. They're i
 
 ```tsx title="demos/pets/src/PetDetails.tsx"
 export const PetDetails = iso(`
-  field Pet.PetDetails => Cell* Async(*await) Result* {
+  field Pet.PetDetails => Cell* Result* Async(*await) {
     *await nicknames
     *_ favoritePhrase
   }
@@ -230,7 +230,7 @@ For this to work, your schema needs a field such as `node(id: ID!): Node`, and t
 
 ## Loading and errors
 
-Each component decides what people see while a request is running and after it failed. `PetPage` shows `Loading…` for `Async.Pending` and a message for `Result.Err`. No component throws, so the page needs no `Suspense` and no error boundary.
+Each component decides what people see while a request is running and after it failed. `PetPage` shows a message for `Result.Err` and `Loading…` for `Async.Pending`. No component throws, so the page needs no `Suspense` and no error boundary.
 
 `Result.Err` has no information about what went wrong. If you want to log the error, do it in your `graphqlFetch`.
 
