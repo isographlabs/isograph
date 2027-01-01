@@ -5,9 +5,9 @@ Arguments: []
 ## The first call
 
 Request 1:
-query ($v0: ID!) {
+{
   count
-  pet__v0: pet(id: $v0) {
+  pet____id___s_1: pet(id: "1") {
     id
     name
   }
@@ -16,11 +16,11 @@ query ($v0: ID!) {
     name
   }
 }
-Variables: { v0: '1' }
+Variables: {}
 Response: {
   data: {
     count: 2,
-    pet__v0: { id: '1', name: 'Makayla' },
+    pet____id___s_1: { id: '1', name: 'Makayla' },
     pets: [ { id: '1', name: 'Makayla' }, { id: '2', name: 'Mimi' } ]
   }
 }

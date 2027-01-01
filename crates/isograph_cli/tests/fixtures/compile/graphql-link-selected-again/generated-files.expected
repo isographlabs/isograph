@@ -23,8 +23,8 @@ __isograph/plugins/graphql/outputOption.ts
 __isograph/plugins/graphql/outputRecord.ts
 __isograph/plugins/graphql/readField.ts
 __isograph/plugins/graphql/readLinks.ts
-__isograph/plugins/graphql/requests/Query_ad959d65e9182dc7.ts
-__isograph/plugins/graphql/requests/Query_d7bac737640421a5.ts
+__isograph/plugins/graphql/requests/Query_14e8edaf6a28ce7d.ts
+__isograph/plugins/graphql/requests/Query_1a3efa9547d927bc.ts
 __isograph/plugins/graphql/resolveGraphQLSelections.ts
 __isograph/plugins/graphql/retainGraphQLRequest.ts
 __isograph/plugins/graphql/store.ts

@@ -31,8 +31,9 @@ import { Root$lists as Root__lists__resolver } from '../../plugins/graphql/entit
 import { Root$nested as Root__nested__resolver } from '../../plugins/graphql/entities/Root/fields/nested';
 import { Root$string as Root__string__resolver } from '../../plugins/graphql/entities/Root/fields/string';
 import { Root$stringOrNull as Root__stringOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/stringOrNull';
+import { Root$string____value___s_pet_2d1 as Root__string____value___s_pet_2d1__resolver } from '../../plugins/graphql/entities/Root/fields/string____value___s_pet_2d1';
 import { Root$strings as Root__strings__resolver } from '../../plugins/graphql/entities/Root/fields/strings';
-import { request } from '../../plugins/graphql/requests/Query_b57f6fa3d6251d9d';
+import { request } from '../../plugins/graphql/requests/Query_0d5d16c08857c233';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -47,526 +48,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
           name: 'variables' as ArgumentName,
           value: {
             kind: 'List',
-            value: [
-              {
-                kind: 'Literal',
-                value: '1',
-              },
-              {
-                kind: 'Literal',
-                value: false,
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.Some',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: false,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'List',
-                value: [
-                  {
-                    kind: 'Literal',
-                    value: true,
-                  },
-                  {
-                    kind: 'Literal',
-                    value: false,
-                  },
-                ],
-              },
-              {
-                kind: 'Literal',
-                value: '',
-              },
-              {
-                kind: 'Literal',
-                value: '"Kiki"',
-              },
-              {
-                kind: 'Literal',
-                value: 4.5,
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.Some',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 4.5,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'List',
-                value: [
-                  {
-                    kind: 'Literal',
-                    value: 0.5,
-                  },
-                  {
-                    kind: 'Literal',
-                    value: 1,
-                  },
-                ],
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.Some',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: '1',
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'List',
-                value: [
-                  {
-                    kind: 'Literal',
-                    value: '1',
-                  },
-                  {
-                    kind: 'Literal',
-                    value: '2',
-                  },
-                ],
-              },
-              {
-                kind: 'Literal',
-                value: -2,
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.Some',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 0,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'List',
-                value: [
-                  {
-                    kind: 'Object',
-                    value: [
-                      {
-                        name: 'kind' as ArgumentName,
-                        value: {
-                          kind: 'Literal',
-                          value: 'Option.Some',
-                        },
-                      },
-                      {
-                        name: 'value' as ArgumentName,
-                        value: {
-                          kind: 'Literal',
-                          value: 1,
-                        },
-                      },
-                    ],
-                  },
-                  {
-                    kind: 'Object',
-                    value: [
-                      {
-                        name: 'kind' as ArgumentName,
-                        value: {
-                          kind: 'Literal',
-                          value: 'Option.None',
-                        },
-                      },
-                      {
-                        name: 'value' as ArgumentName,
-                        value: {
-                          kind: 'Literal',
-                          value: null,
-                        },
-                      },
-                    ],
-                  },
-                ],
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.Some',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'List',
-                      value: [
-                        {
-                          kind: 'Object',
-                          value: [
-                            {
-                              name: 'kind' as ArgumentName,
-                              value: {
-                                kind: 'Literal',
-                                value: 'Option.Some',
-                              },
-                            },
-                            {
-                              name: 'value' as ArgumentName,
-                              value: {
-                                kind: 'Literal',
-                                value: 1,
-                              },
-                            },
-                          ],
-                        },
-                        {
-                          kind: 'Object',
-                          value: [
-                            {
-                              name: 'kind' as ArgumentName,
-                              value: {
-                                kind: 'Literal',
-                                value: 'Option.None',
-                              },
-                            },
-                            {
-                              name: 'value' as ArgumentName,
-                              value: {
-                                kind: 'Literal',
-                                value: null,
-                              },
-                            },
-                          ],
-                        },
-                      ],
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.Some',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'List',
-                      value: [
-                        {
-                          kind: 'Literal',
-                          value: 'Makayla',
-                        },
-                      ],
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'List',
-                value: [
-                  {
-                    kind: 'List',
-                    value: [
-                      {
-                        kind: 'Literal',
-                        value: 1,
-                      },
-                      {
-                        kind: 'Literal',
-                        value: 2,
-                      },
-                    ],
-                  },
-                  {
-                    kind: 'List',
-                    value: [],
-                  },
-                ],
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.Some',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'List',
-                      value: [
-                        {
-                          kind: 'Object',
-                          value: [
-                            {
-                              name: 'kind' as ArgumentName,
-                              value: {
-                                kind: 'Literal',
-                                value: 'Option.None',
-                              },
-                            },
-                            {
-                              name: 'value' as ArgumentName,
-                              value: {
-                                kind: 'Literal',
-                                value: null,
-                              },
-                            },
-                          ],
-                        },
-                        {
-                          kind: 'Object',
-                          value: [
-                            {
-                              name: 'kind' as ArgumentName,
-                              value: {
-                                kind: 'Literal',
-                                value: 'Option.Some',
-                              },
-                            },
-                            {
-                              name: 'value' as ArgumentName,
-                              value: {
-                                kind: 'List',
-                                value: [
-                                  {
-                                    kind: 'Object',
-                                    value: [
-                                      {
-                                        name: 'kind' as ArgumentName,
-                                        value: {
-                                          kind: 'Literal',
-                                          value: 'Option.None',
-                                        },
-                                      },
-                                      {
-                                        name: 'value' as ArgumentName,
-                                        value: {
-                                          kind: 'Literal',
-                                          value: null,
-                                        },
-                                      },
-                                    ],
-                                  },
-                                ],
-                              },
-                            },
-                          ],
-                        },
-                      ],
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.None',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: null,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.None',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: null,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.None',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: null,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.None',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: null,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.None',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: null,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.None',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: null,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'List',
-                value: [],
-              },
-              {
-                kind: 'Literal',
-                value: 'Makayla',
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.Some',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Makayla',
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'List',
-                value: [
-                  {
-                    kind: 'Literal',
-                    value: 'Makayla',
-                  },
-                  {
-                    kind: 'Literal',
-                    value: 'Mimi',
-                  },
-                ],
-              },
-            ],
+            value: [],
           },
         },
         {
@@ -585,6 +67,22 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue(Root__string____value___s_pet_2d1__resolver),
+      selfKey: null,
+      args: [
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -704,6 +202,80 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
+      field: constructOnCellValue(Root__strings__resolver),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Literal',
+                value: 'Makayla,Mimi',
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue(Root__string__resolver),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Literal',
+            value: 'pet-1',
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue(Root__string__resolver),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Literal',
+            value: 'pet____value___s_1',
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
       field: constructOnCellValue(Root__string__resolver),
       selfKey: null,
       args: [
@@ -712,6 +284,29 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
           value: {
             kind: 'Literal',
             value: '',
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue(Root__string__resolver),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Literal',
+            value: 'pet_2d1',
           },
         },
         {
@@ -1643,116 +1238,136 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       args: [],
       data: [
         {
-          alias: 'anId' as SelectionName,
+          alias: 'aliasCollision' as SelectionName,
           valueIndex: 1 as ValueIndex,
         },
         {
-          alias: 'boolean' as SelectionName,
+          alias: 'anId' as SelectionName,
           valueIndex: 2 as ValueIndex,
         },
         {
-          alias: 'booleanOrNull' as SelectionName,
+          alias: 'boolean' as SelectionName,
           valueIndex: 3 as ValueIndex,
         },
         {
-          alias: 'booleans' as SelectionName,
+          alias: 'booleanOrNull' as SelectionName,
           valueIndex: 4 as ValueIndex,
         },
         {
-          alias: 'empty' as SelectionName,
+          alias: 'booleans' as SelectionName,
           valueIndex: 5 as ValueIndex,
         },
         {
-          alias: 'escaped' as SelectionName,
+          alias: 'commaInString' as SelectionName,
           valueIndex: 6 as ValueIndex,
         },
         {
-          alias: 'float' as SelectionName,
+          alias: 'dash' as SelectionName,
           valueIndex: 7 as ValueIndex,
         },
         {
-          alias: 'floatOrNull' as SelectionName,
+          alias: 'delimiter' as SelectionName,
           valueIndex: 8 as ValueIndex,
         },
         {
-          alias: 'floats' as SelectionName,
+          alias: 'empty' as SelectionName,
           valueIndex: 9 as ValueIndex,
         },
         {
-          alias: 'idOrNull' as SelectionName,
+          alias: 'escapeSequence' as SelectionName,
           valueIndex: 10 as ValueIndex,
         },
         {
-          alias: 'ids' as SelectionName,
+          alias: 'escaped' as SelectionName,
           valueIndex: 11 as ValueIndex,
         },
         {
-          alias: 'int' as SelectionName,
+          alias: 'float' as SelectionName,
           valueIndex: 12 as ValueIndex,
         },
         {
-          alias: 'intOrNull' as SelectionName,
+          alias: 'floatOrNull' as SelectionName,
           valueIndex: 13 as ValueIndex,
         },
         {
-          alias: 'intsOrNull' as SelectionName,
+          alias: 'floats' as SelectionName,
           valueIndex: 14 as ValueIndex,
         },
         {
-          alias: 'listOfIntsOrNull' as SelectionName,
+          alias: 'idOrNull' as SelectionName,
           valueIndex: 15 as ValueIndex,
         },
         {
-          alias: 'listOrNull' as SelectionName,
+          alias: 'ids' as SelectionName,
           valueIndex: 16 as ValueIndex,
         },
         {
-          alias: 'lists' as SelectionName,
+          alias: 'int' as SelectionName,
           valueIndex: 17 as ValueIndex,
         },
         {
-          alias: 'nested' as SelectionName,
+          alias: 'intOrNull' as SelectionName,
           valueIndex: 18 as ValueIndex,
         },
         {
-          alias: 'noBoolean' as SelectionName,
+          alias: 'intsOrNull' as SelectionName,
           valueIndex: 19 as ValueIndex,
         },
         {
-          alias: 'noFloat' as SelectionName,
+          alias: 'listOfIntsOrNull' as SelectionName,
           valueIndex: 20 as ValueIndex,
         },
         {
-          alias: 'noId' as SelectionName,
+          alias: 'listOrNull' as SelectionName,
           valueIndex: 21 as ValueIndex,
         },
         {
-          alias: 'noInt' as SelectionName,
+          alias: 'lists' as SelectionName,
           valueIndex: 22 as ValueIndex,
         },
         {
-          alias: 'noList' as SelectionName,
+          alias: 'nested' as SelectionName,
           valueIndex: 23 as ValueIndex,
         },
         {
-          alias: 'noString' as SelectionName,
+          alias: 'noBoolean' as SelectionName,
           valueIndex: 24 as ValueIndex,
         },
         {
-          alias: 'noStrings' as SelectionName,
+          alias: 'noFloat' as SelectionName,
           valueIndex: 25 as ValueIndex,
         },
         {
-          alias: 'string' as SelectionName,
+          alias: 'noId' as SelectionName,
           valueIndex: 26 as ValueIndex,
         },
         {
-          alias: 'stringOrNull' as SelectionName,
+          alias: 'noInt' as SelectionName,
           valueIndex: 27 as ValueIndex,
         },
         {
-          alias: 'strings' as SelectionName,
+          alias: 'noList' as SelectionName,
           valueIndex: 28 as ValueIndex,
+        },
+        {
+          alias: 'noString' as SelectionName,
+          valueIndex: 29 as ValueIndex,
+        },
+        {
+          alias: 'noStrings' as SelectionName,
+          valueIndex: 30 as ValueIndex,
+        },
+        {
+          alias: 'string' as SelectionName,
+          valueIndex: 31 as ValueIndex,
+        },
+        {
+          alias: 'stringOrNull' as SelectionName,
+          valueIndex: 32 as ValueIndex,
+        },
+        {
+          alias: 'strings' as SelectionName,
+          valueIndex: 33 as ValueIndex,
         },
       ],
     },
@@ -1761,7 +1376,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 29 as ValueIndex,
+        valueIndex: 34 as ValueIndex,
       },
     ]),
   ],

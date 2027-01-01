@@ -60,7 +60,12 @@ test('a null node is cached while its missing fields remain pending', async () =
       {
         field: nodeField,
         responseKey: 'node' as ResponseKey,
-        args: [{ name: idArgument, value: 'Id' }],
+        args: [
+          {
+            name: idArgument,
+            value: { kind: 'GraphQLArgumentValue.Variable', value: 'Id' },
+          },
+        ],
         nullable: [true],
         link: {
           type: petName.type,

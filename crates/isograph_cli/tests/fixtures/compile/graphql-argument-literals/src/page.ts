@@ -5,6 +5,10 @@ export const Page = iso(`
     string("Makayla")
     empty: string("")
     escaped: string("\"Kiki\"")
+    dash: string("pet-1")
+    escapeSequence: string("pet_2d1")
+    delimiter: string("pet____value___s_1")
+    aliasCollision: string____value___s_pet_2d1
     anId("1")
     int(-2)
     float(4.5)
@@ -20,6 +24,7 @@ export const Page = iso(`
     booleanOrNull(Option.Some(false))
     noBoolean: booleanOrNull(Option.None)
     strings(["Makayla", "Mimi"])
+    commaInString: strings(["Makayla,Mimi"])
     noStrings: strings([])
     ids(["1", "2"])
     floats([0.5, 1])

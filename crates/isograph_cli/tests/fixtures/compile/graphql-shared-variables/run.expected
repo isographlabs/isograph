@@ -5,23 +5,23 @@ Arguments: [ 'Makayla', 1, 2 ]
 ## The first call
 
 Request 1:
-query ($v0: ID!, $v1: String!, $v2: Int!, $v3: Int!, $v4: Int!) {
+query ($v0: ID!, $v1: String!, $v2: Int!, $v3: Int!) {
   byId__v0: byId(id: $v0)
   byName__v1: byName(name: $v1)
   byOtherId__v0: byOtherId(otherId: $v0)
-  range__v2__v2: range(from: $v2, to: $v2)
-  range__v3__v4: range(from: $v3, to: $v4)
-  range__v4__v3: range(from: $v4, to: $v3)
+  range__v2__v3: range(from: $v2, to: $v3)
+  range__v3__v2: range(from: $v3, to: $v2)
+  range____from___l_1____to___l_1: range(from: 1, to: 1)
 }
-Variables: { v0: 'Makayla', v1: 'Makayla', v2: 1, v3: 1, v4: 2 }
+Variables: { v0: 'Makayla', v1: 'Makayla', v2: 1, v3: 2 }
 Response: {
   data: {
     byId__v0: 'the ID Makayla',
     byName__v1: 'the name Makayla',
     byOtherId__v0: 'the other ID Makayla',
-    range__v2__v2: [ 1, 1 ],
-    range__v3__v4: [ 1, 2 ],
-    range__v4__v3: [ 2, 1 ]
+    range__v2__v3: [ 1, 2 ],
+    range__v3__v2: [ 2, 1 ],
+    range____from___l_1____to___l_1: [ 1, 1 ]
   }
 }
 
@@ -37,9 +37,9 @@ Store: {
       'byId:id="Makayla"': 'the ID Makayla',
       'byName:name="Makayla"': 'the name Makayla',
       'byOtherId:otherId="Makayla"': 'the other ID Makayla',
-      'range:from=1:to=1': [ 1, 1 ],
       'range:from=1:to=2': [ 1, 2 ],
-      'range:from=2:to=1': [ 2, 1 ]
+      'range:from=2:to=1': [ 2, 1 ],
+      'range:from=1:to=1': [ 1, 1 ]
     }
   }
 }
@@ -93,9 +93,9 @@ Store: {
       'byId:id="Makayla"': 'the ID Makayla',
       'byName:name="Makayla"': 'the name Makayla',
       'byOtherId:otherId="Makayla"': 'the other ID Makayla',
-      'range:from=1:to=1': [ 1, 1 ],
       'range:from=1:to=2': [ 1, 2 ],
-      'range:from=2:to=1': [ 2, 1 ]
+      'range:from=2:to=1': [ 2, 1 ],
+      'range:from=1:to=1': [ 1, 1 ]
     }
   }
 }

@@ -54,17 +54,17 @@ export const HomePage = iso(`
 `)(({ data }) => {
 ```
 
-From these two literals, the plugin generates the query of the home page. It contains `name`, `age` and `tagline`, because `PetCard` selects them:
+From these two literals, the plugin generates the query of the home page. It writes the two pet IDs directly into the query and selects `name`, `age` and `tagline` for each `PetCard`.
 
 ```graphql
-query ($v0: ID!, $v1: ID!) {
-  pet__v0: pet(id: $v0) {
+query {
+  pet____id___s_pet_2d1: pet(id: "pet-1") {
     id
     age
     name
     tagline
   }
-  pet__v1: pet(id: $v1) {
+  pet____id___s_pet_2d2: pet(id: "pet-2") {
     id
     age
     name

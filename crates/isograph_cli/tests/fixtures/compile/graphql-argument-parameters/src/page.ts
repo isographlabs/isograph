@@ -24,6 +24,7 @@ export const Page = iso(`
     inAList: strings([string, "Mimi"])
     inAnOption: stringOrNull(Option.Some(string))
     inBoth: listOfIntsOrNull(Option.Some([someNumber, Option.Some(number)]))
+    pair(string, "Mimi")
   }
 `)(({ data }) => data);
 

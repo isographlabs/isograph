@@ -5,33 +5,33 @@ Arguments: []
 ## The first call
 
 Request 1:
-query ($v0: Int, $v1: Int!, $v2: Boolean!, $v3: Boolean!, $v4: Int, $v5: Int!) {
+{
   pet {
     id
-    checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) {
+    checkIns____limit___l_1____skip___l_0: checkIns(limit: 1, skip: 0) {
       id
       day
       location
     }
-    checkIns__v4__v5: checkIns(limit: $v4, skip: $v5) {
+    checkIns____skip___l_1: checkIns(skip: 1) {
       id
       location
     }
     name
-    nickname__v2: nickname(short: $v2)
-    nickname__v3: nickname(short: $v3)
+    nickname____short___l_false: nickname(short: false)
+    nickname____short___l_true: nickname(short: true)
   }
 }
-Variables: { v0: 1, v1: 0, v2: true, v3: false, v5: 1 }
+Variables: {}
 Response: {
   data: {
     pet: {
       id: '1',
-      checkIns__v0__v1: [ { id: '1', day: 3, location: 'Couch' } ],
-      checkIns__v4__v5: [ { id: '2', location: 'Dreamland' } ],
+      checkIns____limit___l_1____skip___l_0: [ { id: '1', day: 3, location: 'Couch' } ],
+      checkIns____skip___l_1: [ { id: '2', location: 'Dreamland' } ],
       name: 'Makayla',
-      nickname__v2: 'Kay',
-      nickname__v3: 'Princess'
+      nickname____short___l_false: 'Princess',
+      nickname____short___l_true: 'Kay'
     }
   }
 }
@@ -50,8 +50,8 @@ Store: {
       'checkIns:limit=1:skip=0': [ { __typename: 'CheckIn', __link: '1' } ],
       'checkIns:skip=1': [ { __typename: 'CheckIn', __link: '2' } ],
       name: 'Makayla',
-      'nickname:short=true': 'Kay',
-      'nickname:short=false': 'Princess'
+      'nickname:short=false': 'Princess',
+      'nickname:short=true': 'Kay'
     }
   },
   CheckIn: {
@@ -157,8 +157,8 @@ Store: {
       'checkIns:limit=1:skip=0': [ { __typename: 'CheckIn', __link: '1' } ],
       'checkIns:skip=1': [ { __typename: 'CheckIn', __link: '2' } ],
       name: 'Makayla',
-      'nickname:short=true': 'Kay',
-      'nickname:short=false': 'Princess'
+      'nickname:short=false': 'Princess',
+      'nickname:short=true': 'Kay'
     }
   },
   CheckIn: {

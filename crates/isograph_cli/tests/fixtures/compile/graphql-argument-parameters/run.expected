@@ -19,36 +19,35 @@ Arguments: [
 ## The first call
 
 Request 1:
-query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: [String!]!, $v5: String, $v6: [Int], $v7: Int!, $v8: Int, $v9: [Int], $v10: [[Int]], $v11: Int, $v12: String!, $v13: [String!]!) {
+query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: String!, $v5: Int, $v6: Int!, $v7: [Int], $v8: Int, $v9: [String!]!) {
   anId__v0: anId(value: $v0)
   boolean__v1: boolean(value: $v1)
   float__v2: float(value: $v2)
   floatOrNull__v3: floatOrNull(value: $v3)
-  int__v7: int(value: $v7)
+  int__v6: int(value: $v6)
+  intOrNull__v5: intOrNull(value: $v5)
   intOrNull__v8: intOrNull(value: $v8)
-  intOrNull__v11: intOrNull(value: $v11)
-  listOfIntsOrNull__v6: listOfIntsOrNull(value: $v6)
-  listOfIntsOrNull__v9: listOfIntsOrNull(value: $v9)
-  nested__v10: nested(value: $v10)
-  string__v12: string(value: $v12)
-  stringOrNull__v5: stringOrNull(value: $v5)
-  strings__v4: strings(value: $v4)
-  strings__v13: strings(value: $v13)
+  listOfIntsOrNull__v7: listOfIntsOrNull(value: $v7)
+  listOfIntsOrNull____value___a__5b_24v5_2c_20_24v6_5d: listOfIntsOrNull(
+    value: [$v5, $v6]
+  )
+  nested____value___a__5bnull_2c_20_5b_24v8_5d_5d: nested(value: [null, [$v8]])
+  pair____first___v_v4____second___s_Mimi: pair(first: $v4, second: "Mimi")
+  string__v4: string(value: $v4)
+  stringOrNull__v4: stringOrNull(value: $v4)
+  strings__v9: strings(value: $v9)
+  strings____value___a__5b_24v4_2c_20_22Mimi_22_5d: strings(value: [$v4, "Mimi"])
 }
 Variables: {
   v0: 'Makayla',
   v1: true,
   v2: 2,
   v3: 3,
-  v4: [ 'Makayla', 'Mimi' ],
-  v5: 'Makayla',
-  v6: [ 3, 2 ],
-  v7: 2,
-  v8: 3,
-  v9: [ null, 4 ],
-  v10: [ null, [ null ] ],
-  v12: 'Makayla',
-  v13: [ 'Henry' ]
+  v4: 'Makayla',
+  v5: 3,
+  v6: 2,
+  v7: [ null, 4 ],
+  v9: [ 'Henry' ]
 }
 Response: {
   data: {
@@ -56,16 +55,17 @@ Response: {
     boolean__v1: 'true',
     float__v2: '2',
     floatOrNull__v3: '3',
-    int__v7: '2',
-    intOrNull__v8: '3',
-    intOrNull__v11: '10',
-    listOfIntsOrNull__v6: '[3,2]',
-    listOfIntsOrNull__v9: '[null,4]',
-    nested__v10: '[null,[null]]',
-    string__v12: '"Makayla"',
-    stringOrNull__v5: '"Makayla"',
-    strings__v4: '["Makayla","Mimi"]',
-    strings__v13: '["Henry"]'
+    int__v6: '2',
+    intOrNull__v5: '3',
+    intOrNull__v8: '10',
+    listOfIntsOrNull__v7: '[null,4]',
+    listOfIntsOrNull____value___a__5b_24v5_2c_20_24v6_5d: '[3,2]',
+    nested____value___a__5bnull_2c_20_5b_24v8_5d_5d: '[null,[null]]',
+    pair____first___v_v4____second___s_Mimi: '["Makayla","Mimi"]',
+    string__v4: '"Makayla"',
+    stringOrNull__v4: '"Makayla"',
+    strings__v9: '["Henry"]',
+    strings____value___a__5b_24v4_2c_20_22Mimi_22_5d: '["Makayla","Mimi"]'
   }
 }
 
@@ -85,13 +85,14 @@ Store: {
       'int:value=2': '2',
       'intOrNull:value=3': '3',
       intOrNull: '10',
-      'listOfIntsOrNull:value=[3,2]': '[3,2]',
       'listOfIntsOrNull:value=[null,4]': '[null,4]',
+      'listOfIntsOrNull:value=[3,2]': '[3,2]',
       'nested:value=[null,[null]]': '[null,[null]]',
+      'pair:first="Makayla":second="Mimi"': '["Makayla","Mimi"]',
       'string:value="Makayla"': '"Makayla"',
       'stringOrNull:value="Makayla"': '"Makayla"',
-      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]',
-      'strings:value=["Henry"]': '["Henry"]'
+      'strings:value=["Henry"]': '["Henry"]',
+      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]'
     }
   }
 }
@@ -124,6 +125,10 @@ Page: {
     value: { kind: 'Result.Ok', value: '[null,[null]]' }
   },
   noInt: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '10' } },
+  pair: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '["Makayla","Mimi"]' }
+  },
   string: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '"Makayla"' }
@@ -160,13 +165,14 @@ Store: {
       'int:value=2': '2',
       'intOrNull:value=3': '3',
       intOrNull: '10',
-      'listOfIntsOrNull:value=[3,2]': '[3,2]',
       'listOfIntsOrNull:value=[null,4]': '[null,4]',
+      'listOfIntsOrNull:value=[3,2]': '[3,2]',
       'nested:value=[null,[null]]': '[null,[null]]',
+      'pair:first="Makayla":second="Mimi"': '["Makayla","Mimi"]',
       'string:value="Makayla"': '"Makayla"',
       'stringOrNull:value="Makayla"': '"Makayla"',
-      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]',
-      'strings:value=["Henry"]': '["Henry"]'
+      'strings:value=["Henry"]': '["Henry"]',
+      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]'
     }
   }
 }

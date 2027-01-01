@@ -5,90 +5,85 @@ Arguments: []
 ## The first call
 
 Request 1:
-query ($v0: ID!, $v1: Boolean!, $v2: Boolean, $v3: [Boolean!]!, $v4: String!, $v5: String!, $v6: Float!, $v7: Float, $v8: [Float!]!, $v9: ID, $v10: [ID!]!, $v11: Int!, $v12: Int, $v13: [Int]!, $v14: [Int], $v15: [String!], $v16: [[Int!]!]!, $v17: [[Int]], $v18: Boolean, $v19: Float, $v20: ID, $v21: Int, $v22: [String!], $v23: String, $v24: [String!]!, $v25: String!, $v26: String, $v27: [String!]!) {
-  anId__v0: anId(value: $v0)
-  boolean__v1: boolean(value: $v1)
-  booleanOrNull__v2: booleanOrNull(value: $v2)
-  booleanOrNull__v18: booleanOrNull(value: $v18)
-  booleans__v3: booleans(value: $v3)
-  float__v6: float(value: $v6)
-  floatOrNull__v7: floatOrNull(value: $v7)
-  floatOrNull__v19: floatOrNull(value: $v19)
-  floats__v8: floats(value: $v8)
-  idOrNull__v9: idOrNull(value: $v9)
-  idOrNull__v20: idOrNull(value: $v20)
-  ids__v10: ids(value: $v10)
-  int__v11: int(value: $v11)
-  intOrNull__v12: intOrNull(value: $v12)
-  intOrNull__v21: intOrNull(value: $v21)
-  intsOrNull__v13: intsOrNull(value: $v13)
-  listOfIntsOrNull__v14: listOfIntsOrNull(value: $v14)
-  listOrNull__v15: listOrNull(value: $v15)
-  listOrNull__v22: listOrNull(value: $v22)
-  lists__v16: lists(value: $v16)
-  nested__v17: nested(value: $v17)
-  string__v4: string(value: $v4)
-  string__v5: string(value: $v5)
-  string__v25: string(value: $v25)
-  stringOrNull__v23: stringOrNull(value: $v23)
-  stringOrNull__v26: stringOrNull(value: $v26)
-  strings__v24: strings(value: $v24)
-  strings__v27: strings(value: $v27)
+{
+  anId____value___s_1: anId(value: "1")
+  boolean____value___l_false: boolean(value: false)
+  booleanOrNull
+  booleanOrNull____value___l_false: booleanOrNull(value: false)
+  booleans____value___a__5btrue_2c_20false_5d: booleans(value: [true, false])
+  float____value___l_4_2e5: float(value: 4.5)
+  floatOrNull
+  floatOrNull____value___l_4_2e5: floatOrNull(value: 4.5)
+  floats____value___a__5b0_2e5_2c_201_5d: floats(value: [0.5, 1])
+  idOrNull
+  idOrNull____value___s_1: idOrNull(value: "1")
+  ids____value___a__5b_221_22_2c_20_222_22_5d: ids(value: ["1", "2"])
+  int____value___l__2d2: int(value: -2)
+  intOrNull
+  intOrNull____value___l_0: intOrNull(value: 0)
+  intsOrNull____value___a__5b1_2c_20null_5d: intsOrNull(value: [1, null])
+  listOfIntsOrNull____value___a__5b1_2c_20null_5d: listOfIntsOrNull(
+    value: [1, null]
+  )
+  listOrNull
+  listOrNull____value___a__5b_22Makayla_22_5d: listOrNull(value: ["Makayla"])
+  lists____value___a__5b_5b1_2c_202_5d_2c_20_5b_5d_5d: lists(value: [[1, 2], []])
+  nested____value___a__5bnull_2c_20_5bnull_5d_5d: nested(value: [null, [null]])
+  string____value___s_: string(value: "")
+  string____value___s__22Kiki_22: string(value: "\"Kiki\"")
+  string____value___s_Makayla: string(value: "Makayla")
+  string____value___s_pet_2d1_: string(value: "pet-1")
+  string____value___s_pet_5f2d1: string(value: "pet_2d1")
+  string____value___s_pet_5f_5f_5f_5fvalue_5f_5f_5fs_5f1: string(
+    value: "pet____value___s_1"
+  )
+  stringOrNull
+  stringOrNull____value___s_Makayla: stringOrNull(value: "Makayla")
+  string____value___s_pet_2d1
+  strings____value___a__5b_5d: strings(value: [])
+  strings____value___a__5b_22Makayla_22_2c_20_22Mimi_22_5d: strings(
+    value: ["Makayla", "Mimi"]
+  )
+  strings____value___a__5b_22Makayla_2cMimi_22_5d: strings(
+    value: ["Makayla,Mimi"]
+  )
 }
-Variables: {
-  v0: '1',
-  v1: false,
-  v2: false,
-  v3: [ true, false ],
-  v4: '',
-  v5: '"Kiki"',
-  v6: 4.5,
-  v7: 4.5,
-  v8: [ 0.5, 1 ],
-  v9: '1',
-  v10: [ '1', '2' ],
-  v11: -2,
-  v12: 0,
-  v13: [ 1, null ],
-  v14: [ 1, null ],
-  v15: [ 'Makayla' ],
-  v16: [ [ 1, 2 ], [] ],
-  v17: [ null, [ null ] ],
-  v24: [],
-  v25: 'Makayla',
-  v26: 'Makayla',
-  v27: [ 'Makayla', 'Mimi' ]
-}
+Variables: {}
 Response: {
   data: {
-    anId__v0: '"1"',
-    boolean__v1: 'false',
-    booleanOrNull__v2: 'false',
-    booleanOrNull__v18: 'omitted',
-    booleans__v3: '[true,false]',
-    float__v6: '4.5',
-    floatOrNull__v7: '4.5',
-    floatOrNull__v19: 'omitted',
-    floats__v8: '[0.5,1]',
-    idOrNull__v9: '"1"',
-    idOrNull__v20: 'omitted',
-    ids__v10: '["1","2"]',
-    int__v11: '-2',
-    intOrNull__v12: '0',
-    intOrNull__v21: '10',
-    intsOrNull__v13: '[1,null]',
-    listOfIntsOrNull__v14: '[1,null]',
-    listOrNull__v15: '["Makayla"]',
-    listOrNull__v22: 'omitted',
-    lists__v16: '[[1,2],[]]',
-    nested__v17: '[null,[null]]',
-    string__v4: '""',
-    string__v5: '"\\"Kiki\\""',
-    string__v25: '"Makayla"',
-    stringOrNull__v23: 'omitted',
-    stringOrNull__v26: '"Makayla"',
-    strings__v24: '[]',
-    strings__v27: '["Makayla","Mimi"]'
+    anId____value___s_1: '"1"',
+    boolean____value___l_false: 'false',
+    booleanOrNull: 'omitted',
+    booleanOrNull____value___l_false: 'false',
+    booleans____value___a__5btrue_2c_20false_5d: '[true,false]',
+    float____value___l_4_2e5: '4.5',
+    floatOrNull: 'omitted',
+    floatOrNull____value___l_4_2e5: '4.5',
+    floats____value___a__5b0_2e5_2c_201_5d: '[0.5,1]',
+    idOrNull: 'omitted',
+    idOrNull____value___s_1: '"1"',
+    ids____value___a__5b_221_22_2c_20_222_22_5d: '["1","2"]',
+    int____value___l__2d2: '-2',
+    intOrNull: '10',
+    intOrNull____value___l_0: '0',
+    intsOrNull____value___a__5b1_2c_20null_5d: '[1,null]',
+    listOfIntsOrNull____value___a__5b1_2c_20null_5d: '[1,null]',
+    listOrNull: 'omitted',
+    listOrNull____value___a__5b_22Makayla_22_5d: '["Makayla"]',
+    lists____value___a__5b_5b1_2c_202_5d_2c_20_5b_5d_5d: '[[1,2],[]]',
+    nested____value___a__5bnull_2c_20_5bnull_5d_5d: '[null,[null]]',
+    string____value___s_: '""',
+    string____value___s__22Kiki_22: '"\\"Kiki\\""',
+    string____value___s_Makayla: '"Makayla"',
+    string____value___s_pet_2d1_: '"pet-1"',
+    string____value___s_pet_5f2d1: '"pet_2d1"',
+    string____value___s_pet_5f_5f_5f_5fvalue_5f_5f_5fs_5f1: '"pet____value___s_1"',
+    stringOrNull: 'omitted',
+    stringOrNull____value___s_Makayla: '"Makayla"',
+    string____value___s_pet_2d1: 'schema field',
+    strings____value___a__5b_5d: '[]',
+    strings____value___a__5b_22Makayla_22_2c_20_22Mimi_22_5d: '["Makayla","Mimi"]',
+    strings____value___a__5b_22Makayla_2cMimi_22_5d: '["Makayla,Mimi"]'
   }
 }
 
@@ -103,37 +98,46 @@ Store: {
     __ROOT: {
       'anId:value="1"': '"1"',
       'boolean:value=false': 'false',
-      'booleanOrNull:value=false': 'false',
       booleanOrNull: 'omitted',
+      'booleanOrNull:value=false': 'false',
       'booleans:value=[true,false]': '[true,false]',
       'float:value=4.5': '4.5',
-      'floatOrNull:value=4.5': '4.5',
       floatOrNull: 'omitted',
+      'floatOrNull:value=4.5': '4.5',
       'floats:value=[0.5,1]': '[0.5,1]',
-      'idOrNull:value="1"': '"1"',
       idOrNull: 'omitted',
+      'idOrNull:value="1"': '"1"',
       'ids:value=["1","2"]': '["1","2"]',
       'int:value=-2': '-2',
-      'intOrNull:value=0': '0',
       intOrNull: '10',
+      'intOrNull:value=0': '0',
       'intsOrNull:value=[1,null]': '[1,null]',
       'listOfIntsOrNull:value=[1,null]': '[1,null]',
-      'listOrNull:value=["Makayla"]': '["Makayla"]',
       listOrNull: 'omitted',
+      'listOrNull:value=["Makayla"]': '["Makayla"]',
       'lists:value=[[1,2],[]]': '[[1,2],[]]',
       'nested:value=[null,[null]]': '[null,[null]]',
       'string:value=""': '""',
       'string:value="\\"Kiki\\""': '"\\"Kiki\\""',
       'string:value="Makayla"': '"Makayla"',
+      'string:value="pet-1"': '"pet-1"',
+      'string:value="pet_2d1"': '"pet_2d1"',
+      'string:value="pet____value___s_1"': '"pet____value___s_1"',
       stringOrNull: 'omitted',
       'stringOrNull:value="Makayla"': '"Makayla"',
+      string____value___s_pet_2d1: 'schema field',
       'strings:value=[]': '[]',
-      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]'
+      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]',
+      'strings:value=["Makayla,Mimi"]': '["Makayla,Mimi"]'
     }
   }
 }
 
 Page: {
+  aliasCollision: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'schema field' }
+  },
   anId: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"1"' } },
   boolean: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'false' } },
   booleanOrNull: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'false' } },
@@ -141,7 +145,23 @@ Page: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '[true,false]' }
   },
+  commaInString: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '["Makayla,Mimi"]' }
+  },
+  dash: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '"pet-1"' }
+  },
+  delimiter: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '"pet____value___s_1"' }
+  },
   empty: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '""' } },
+  escapeSequence: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '"pet_2d1"' }
+  },
   escaped: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '"\\"Kiki\\""' }
@@ -236,32 +256,37 @@ Store: {
     __ROOT: {
       'anId:value="1"': '"1"',
       'boolean:value=false': 'false',
-      'booleanOrNull:value=false': 'false',
       booleanOrNull: 'omitted',
+      'booleanOrNull:value=false': 'false',
       'booleans:value=[true,false]': '[true,false]',
       'float:value=4.5': '4.5',
-      'floatOrNull:value=4.5': '4.5',
       floatOrNull: 'omitted',
+      'floatOrNull:value=4.5': '4.5',
       'floats:value=[0.5,1]': '[0.5,1]',
-      'idOrNull:value="1"': '"1"',
       idOrNull: 'omitted',
+      'idOrNull:value="1"': '"1"',
       'ids:value=["1","2"]': '["1","2"]',
       'int:value=-2': '-2',
-      'intOrNull:value=0': '0',
       intOrNull: '10',
+      'intOrNull:value=0': '0',
       'intsOrNull:value=[1,null]': '[1,null]',
       'listOfIntsOrNull:value=[1,null]': '[1,null]',
-      'listOrNull:value=["Makayla"]': '["Makayla"]',
       listOrNull: 'omitted',
+      'listOrNull:value=["Makayla"]': '["Makayla"]',
       'lists:value=[[1,2],[]]': '[[1,2],[]]',
       'nested:value=[null,[null]]': '[null,[null]]',
       'string:value=""': '""',
       'string:value="\\"Kiki\\""': '"\\"Kiki\\""',
       'string:value="Makayla"': '"Makayla"',
+      'string:value="pet-1"': '"pet-1"',
+      'string:value="pet_2d1"': '"pet_2d1"',
+      'string:value="pet____value___s_1"': '"pet____value___s_1"',
       stringOrNull: 'omitted',
       'stringOrNull:value="Makayla"': '"Makayla"',
+      string____value___s_pet_2d1: 'schema field',
       'strings:value=[]': '[]',
-      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]'
+      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]',
+      'strings:value=["Makayla,Mimi"]': '["Makayla,Mimi"]'
     }
   }
 }

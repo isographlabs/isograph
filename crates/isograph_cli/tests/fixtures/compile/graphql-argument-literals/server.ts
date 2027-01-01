@@ -3,6 +3,7 @@ const echo = ({ value }: { readonly value?: unknown }) =>
 
 export const rootValue = {
   string: echo,
+  string____value___s_pet_2d1: 'schema field',
   anId: echo,
   int: echo,
   float: echo,

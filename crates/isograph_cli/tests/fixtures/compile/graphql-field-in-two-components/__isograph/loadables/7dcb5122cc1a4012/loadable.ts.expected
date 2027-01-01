@@ -27,7 +27,7 @@ import { Pet$checkIns as Pet__checkIns__resolver } from '../../plugins/graphql/e
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Pet$nickname as Pet__nickname__resolver } from '../../plugins/graphql/entities/Pet/fields/nickname';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request } from '../../plugins/graphql/requests/Query_87bad78d6e21ddde';
+import { request } from '../../plugins/graphql/requests/Query_1bd81b9b0e269873';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -42,62 +42,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
           name: 'variables' as ArgumentName,
           value: {
             kind: 'List',
-            value: [
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.Some',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 1,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'Literal',
-                value: 0,
-              },
-              {
-                kind: 'Literal',
-                value: true,
-              },
-              {
-                kind: 'Literal',
-                value: false,
-              },
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.None',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: null,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'Literal',
-                value: 1,
-              },
-            ],
+            value: [],
           },
         },
         {
