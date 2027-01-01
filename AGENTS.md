@@ -74,8 +74,11 @@ The pets in the demo, its tests and the docs are Makayla, Mimi, Henry, Tiberius,
 ## The computer
 
 - As many subagents at once as the work has parts that do not depend on each other. There is no upper limit. Two builds at a time on mains power, one on battery. Build with the `cargo` of `~/code/pico/plan-iso/scripts/limited_cargo.py`.
-- Never commit, edit or build in `~/code/i2`. The owner works there. Use a worktree in `~/code/i2-worktrees`, and remove it afterwards.
-- After every push to `i2`, bring the checkout of the owner up to date: `git -C ~/code/i2 pull --ff-only origin i2`. If it has local changes that stop this, leave them alone and tell the owner.
+- Never change or commit code in `~/code/i2`. The owner works there. Use a worktree in `~/code/i2-worktrees`, and remove it afterwards.
+- Keep `~/code/i2` up to date and working. To install packages and to build there is allowed. After every push to `i2`:
+  - Run `git -C ~/code/i2 pull --ff-only origin i2`. If it has local changes that stop this, leave them alone and tell the owner.
+  - If `libs` or a `package.json` changed, run `pnpm --dir ~/code/i2 install --frozen-lockfile` and `pnpm --dir ~/code/i2 compile-libs`.
+  - Look at the tmux pane `i2:watch`, where `pnpm watch` runs. If it shows an error, repair it. Do not ask the owner to run a command.
 - A shell call is one plain command, or a few joined by `&&` or `;`, with absolute paths. No variables, `$(...)`, loops, heredocs, `sed -i` or `xargs`. Anything else is a throwaway script in the git-ignored `target` folder of a worktree. Tell every subagent.
 - Do not commit a file in a language that this repository does not use yet, such as Python.
 - No benchmarks unless the owner asks.
