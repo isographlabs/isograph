@@ -100,7 +100,7 @@ const path = JSON.stringify({ type, field, args, indexes }) +
 
 ## Decisions before implementation
 
-- [The model](../graphql-plugin.md#structs-and-fields) gives the author an empty struct. [The proposed opaque type](../graphql-plugin-status.md#object-types-without-an-id-2469) carries the key that a field needs as `self`. An empty struct has no such key. The owner needs to settle the author-visible representation.
+- [The proposed opaque type](../graphql-plugin-status.md#object-types-without-an-id-2469) carries the key that a field needs as `self`. An empty struct has no such key. The owner needs to settle the author-visible representation.
 - The proposal preserves the real ID and existing `node` requests of [a query type with an ID](../../../crates/isograph_cli/tests/fixtures/compile/graphql-query-type-with-node/run.expected). Making every query object a singleton would also change the [nested query fixture](../../../crates/isograph_cli/tests/fixtures/compile/graphql-query-type-with-id/run.expected). The owner needs to decide whether to change those existing cases.
 - [A schema query type called `Root`](../../../crates/isograph_cli/tests/fixtures/compile/graphql-query-type-named-root/schema.graphql) currently works. Publishing that entity would conflict with the built-in `Root`. The owner needs to resolve the conflict before the plugin publishes that name.
 - [has_id](../../../crates/graphql_plugin/src/graphql_schema.rs) checks the return type alone. A field `id(locale: String!): ID!` requires an argument and cannot be selected as a bare ID. The owner needs to decide whether an ID with only optional arguments supplies identity or stays an ordinary field too.
