@@ -85,11 +85,16 @@ pub(crate) enum ProxyError {
 pub(crate) struct ProxyState {
     handshake: Handshake,
     documents: BTreeMap<lsp_types::Uri, lsp_types::TextDocumentItem>,
-    pending: BTreeSet<RequestId>,
-    diagnosed: BTreeSet<lsp_types::Uri>,
+    server: ServerConnection,
     connection: Connection,
     recent_crashes: Vec<Instant>,
     shutdown: Option<RequestId>,
+}
+
+#[derive(Default)]
+struct ServerConnection {
+    pending: BTreeSet<RequestId>,
+    diagnosed: BTreeSet<lsp_types::Uri>,
 }
 
 #[derive(Default)]
@@ -158,7 +163,7 @@ fn without_daemon_after_shutdown(state: &mut ProxyState) -> Vec<ProxyEffect> {
             .iter()
             .for_each(|frame| record(state, frame.message.reference())),
     }
-    discard_session(state)
+    state.server.discard_session(state.shutdown.as_ref())
 }
 
 enum NextStep {
@@ -211,7 +216,7 @@ fn report_and_reconnect(state: &mut ProxyState, error: ProxyError) -> Vec<ProxyE
 
 fn give_up(state: &mut ProxyState, reason: NoDaemon) -> Vec<ProxyEffect> {
     // VS Code keeps the diagnostics when it starts the proxy again.
-    let mut effects = clear_diagnostics(state).collect::<Vec<_>>();
+    let mut effects = state.server.clear_diagnostics().collect::<Vec<_>>();
     match state.handshake {
         Handshake::NotStarted => state.connection = Connection::Lost(reason),
         Handshake::Requested(_) | Handshake::Answered(_) | Handshake::Initialized(_) => {
@@ -273,7 +278,7 @@ fn record(state: &mut ProxyState, message: &Message) {
             });
         }
         Message::Request(request) => {
-            state.pending.insert(request.id.clone());
+            state.server.pending.insert(request.id.clone());
         }
         Message::Notification(notification) => record_notification(state, notification),
         Message::Response(_) => {}
@@ -343,7 +348,7 @@ fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
                 }
                 handshake => handshake,
             };
-            state.pending.remove(response.id.reference());
+            state.server.pending.remove(response.id.reference());
             ProxyEffect::WriteEditor(Outgoing::Forwarded(frame.bytes)).wrap_vec()
         }
         Message::Notification(notification)
@@ -353,9 +358,9 @@ fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
                 lsp_types::PublishDiagnosticsParams::deserialize(notification.params.reference())
             {
                 if params.diagnostics.is_empty() {
-                    state.diagnosed.remove(params.uri.reference());
+                    state.server.diagnosed.remove(params.uri.reference());
                 } else {
-                    state.diagnosed.insert(params.uri);
+                    state.server.diagnosed.insert(params.uri);
                 }
             }
             ProxyEffect::WriteEditor(Outgoing::Forwarded(frame.bytes)).wrap_vec()
@@ -366,33 +371,47 @@ fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
     }
 }
 
-fn discard_session(state: &mut ProxyState) -> Vec<ProxyEffect> {
-    let mut effects = mem::take(&mut state.pending)
-        .into_iter()
-        .map(|id| {
-            let response = if state.shutdown.as_ref() == id.reference().wrap_some() {
-                Response::new_ok(id, ())
-            } else {
-                Response {
-                    id,
-                    result: None,
-                    error: ResponseError {
-                        code: ErrorCode::ContentModified as i32,
-                        message: "the isograph daemon restarted before it answered".to_owned(),
-                        data: None,
+impl ServerConnection {
+    fn discard_session(&mut self, shutdown: Option<&RequestId>) -> Vec<ProxyEffect> {
+        let mut effects = mem::take(&mut self.pending)
+            .into_iter()
+            .map(|id| {
+                let response = if shutdown == id.reference().wrap_some() {
+                    Response::new_ok(id, ())
+                } else {
+                    Response {
+                        id,
+                        result: None,
+                        error: ResponseError {
+                            code: ErrorCode::ContentModified as i32,
+                            message: "the isograph daemon restarted before it answered".to_owned(),
+                            data: None,
+                        }
+                        .wrap_some(),
                     }
-                    .wrap_some(),
+                };
+                ProxyEffect::WriteEditor(Outgoing::Composed(response.to()))
+            })
+            .collect::<Vec<_>>();
+        effects.extend(self.clear_diagnostics());
+        effects
+    }
+
+    fn clear_diagnostics(&mut self) -> impl Iterator<Item = ProxyEffect> {
+        mem::take(&mut self.diagnosed).into_iter().map(|uri| {
+            ProxyEffect::WriteEditor(Outgoing::Composed(
+                Notification {
+                    method: PublishDiagnostics::METHOD.to_owned(),
+                    params: serde_json::json!({ "uri": uri, "diagnostics": [] }),
                 }
-            };
-            ProxyEffect::WriteEditor(Outgoing::Composed(response.to()))
+                .to(),
+            ))
         })
-        .collect::<Vec<_>>();
-    effects.extend(clear_diagnostics(state));
-    effects
+    }
 }
 
 fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
-    let mut effects = discard_session(state);
+    let mut effects = state.server.discard_session(state.shutdown.as_ref());
     effects.push(ProxyEffect::Reconnect);
     let queue = match mem::take(&mut state.connection) {
         Connection::Open | Connection::Lost(_) => Vec::new(),
@@ -425,18 +444,6 @@ fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
     }
     effects.extend(queue.into_iter().map(|frame| to_daemon(state, frame)));
     effects
-}
-
-fn clear_diagnostics(state: &mut ProxyState) -> impl Iterator<Item = ProxyEffect> {
-    mem::take(&mut state.diagnosed).into_iter().map(|uri| {
-        ProxyEffect::WriteEditor(Outgoing::Composed(
-            Notification {
-                method: PublishDiagnostics::METHOD.to_owned(),
-                params: serde_json::json!({ "uri": uri, "diagnostics": [] }),
-            }
-            .to(),
-        ))
-    })
 }
 
 fn finish_replay(state: &mut ProxyState) -> Vec<ProxyEffect> {
