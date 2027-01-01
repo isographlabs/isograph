@@ -338,19 +338,19 @@ describe('Babel plugin Isograph', () => {
   });
 
   test.each([
-    [
-      'isograph.config.js',
-      'module.exports = { source_files: [], output_directory: "gen" };',
-    ],
-    [
-      'isograph.config.js',
-      'export default { source_files: [], output_directory: "gen" };',
-    ],
-    [
-      'isograph.config.ts',
-      'const output_directory: string = "gen"; export default { source_files: [], output_directory };',
-    ],
-  ])('reads %s with the text %s', (name, text) => {
+    {
+      name: 'isograph.config.js',
+      text: 'module.exports = { source_files: [], output_directory: "gen" };',
+    },
+    {
+      name: 'isograph.config.js',
+      text: 'export default { source_files: [], output_directory: "gen" };',
+    },
+    {
+      name: 'isograph.config.ts',
+      text: 'const output_directory: string = "gen"; export default { source_files: [], output_directory };',
+    },
+  ])('reads $name with the text $text', ({ name, text }) => {
     const directory = projectWithConfigFiles({ [name]: text });
 
     expect(transformIn('iso(`fn() => HomeRoute`);', directory)).toContain(
@@ -372,29 +372,32 @@ describe('Babel plugin Isograph', () => {
   });
 
   test.each([
-    ['isograph.config.json', ['json', 'js', 'ts']],
-    ['isograph.config.js', ['js', 'ts']],
-  ])('%s wins among the extensions %s', (winner, extensions) => {
-    const directory = projectWithConfigFiles(
-      Object.fromEntries(
-        extensions.map((extension) => {
-          const name = `isograph.config.${extension}`;
-          const config = JSON.stringify({
-            source_files: [],
-            output_directory: name,
-          });
-          return [
-            name,
-            extension === 'json' ? config : `export default ${config};`,
-          ];
-        }),
-      ),
-    );
+    { winner: 'isograph.config.json', extensions: ['json', 'js', 'ts'] },
+    { winner: 'isograph.config.js', extensions: ['js', 'ts'] },
+  ])(
+    '$winner wins among the extensions $extensions',
+    ({ winner, extensions }) => {
+      const directory = projectWithConfigFiles(
+        Object.fromEntries(
+          extensions.map((extension) => {
+            const name = `isograph.config.${extension}`;
+            const config = JSON.stringify({
+              source_files: [],
+              output_directory: name,
+            });
+            return [
+              name,
+              extension === 'json' ? config : `export default ${config};`,
+            ];
+          }),
+        ),
+      );
 
-    expect(transformIn('iso(`fn() => HomeRoute`);', directory)).toContain(
-      `/${winner}/__isograph/`,
-    );
-  });
+      expect(transformIn('iso(`fn() => HomeRoute`);', directory)).toContain(
+        `/${winner}/__isograph/`,
+      );
+    },
+  );
 
   test('a config that throws is an error with its message', () => {
     const directory = projectWithConfigFiles({
@@ -457,10 +460,10 @@ describe('Babel plugin Isograph', () => {
   });
 
   test.each([
-    ['a character outside the BMP', "const s = '😀é';"],
-    ['a byte order mark and CRLF', '\ufeffconst s = 1;\r\n'],
-    ['a shebang', '#!/usr/bin/env node\n'],
-  ])('a call after %s is replaced', (_, before) => {
+    { content: 'a character outside the BMP', before: "const s = '😀é';" },
+    { content: 'a byte order mark and CRLF', before: '\ufeffconst s = 1;\r\n' },
+    { content: 'a shebang', before: '#!/usr/bin/env node\n' },
+  ])('a call after $content is replaced', ({ before }) => {
     expect(
       transformIn(`${before} const x = iso(\`field Root.x\`)(f);`, project),
     ).toContain('const x = f;');

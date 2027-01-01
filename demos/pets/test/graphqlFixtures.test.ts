@@ -38,6 +38,8 @@ test.each(cases)('%s', async (fixture) => {
 const text = (value: unknown) =>
   inspect(value, { depth: Infinity, breakLength: 80 });
 
+type PageFn = { readonly key: string; readonly fn: Function };
+
 async function run(fixture: string, { rootValue, args }: Server, fn: string) {
   const call = await loadFn(fixture, fn);
   const fetch = createServer(fixture, rootValue);
@@ -71,18 +73,18 @@ async function run(fixture: string, { rootValue, args }: Server, fn: string) {
     await allResponses();
 
     const calls = new Map<Function, { readonly value: unknown }>();
-    let next: readonly [string, Function] | null = null;
+    let next: PageFn | null = null;
     const showFn = (key: string, fn: Function) => {
       const call = calls.get(fn);
       if (call == null) {
-        next ??= [key, fn];
+        next ??= { key, fn };
         return fn;
       }
       return { ...call, value: show(call.value, showFn) };
     };
     let after = show(page, showFn);
     while (next != null) {
-      const [key, fn]: readonly [string, Function] = next;
+      const { key, fn }: PageFn = next;
       const sent = requests.length;
       const [value] = fn(...(args[key] ?? [])) as ItemCleanupPair<unknown>;
       const call = {

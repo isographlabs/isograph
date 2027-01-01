@@ -1,3 +1,4 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { ReadonlyCell } from '@isograph/runtime';
 import { describe, expect, test, vi } from 'vitest';
 import type { GraphQLFetch } from '../src/__isograph/plugins/graphql/fetch';
@@ -86,7 +87,7 @@ function loadAgeOf(page: unknown) {
   const { pet } = show(page) as {
     readonly pet: {
       readonly Some: {
-        readonly loadAge: () => readonly [unknown, () => void];
+        readonly loadAge: () => ItemCleanupPair<unknown>;
       };
     };
   };
@@ -135,15 +136,18 @@ describe('the store before the page opens', () => {
   });
 
   test.each([
-    ['longer', [makayla, mimi, henry]],
-    ['shorter', [makayla]],
-    ['empty', []],
-    ['in another order', [mimi, makayla]],
-    ['with another object', [makayla, henry]],
-    ['with another name', [makayla, { ...mimi, name: 'Kiki' }]],
+    { change: 'longer', pets: [makayla, mimi, henry] },
+    { change: 'shorter', pets: [makayla] },
+    { change: 'empty', pets: [] },
+    { change: 'in another order', pets: [mimi, makayla] },
+    { change: 'with another object', pets: [makayla, henry] },
+    {
+      change: 'with another name',
+      pets: [makayla, { ...mimi, name: 'Kiki' }],
+    },
   ])(
-    'a list that is %s in the next response changes on both pages',
-    async (_, pets) => {
+    'a list that is $change in the next response changes on both pages',
+    async ({ pets }) => {
       const { open } = await createApp();
       const first = await open(HOME_PAGE);
       await first.request.answer({ pets: [makayla, mimi] });
@@ -166,12 +170,12 @@ describe('the store before the page opens', () => {
   });
 
   test.each([
-    ['another object', mimi, henry],
-    ['no object', mimi, undefined],
-    ['an object for the first time', undefined, mimi],
+    { change: 'another object', before: mimi, after: henry },
+    { change: 'no object', before: mimi, after: undefined },
+    { change: 'an object for the first time', before: undefined, after: mimi },
   ])(
-    'a link that has %s in the next response changes on both pages',
-    async (_, before, after) => {
+    'a link that has $change in the next response changes on both pages',
+    async ({ before, after }) => {
       const { open } = await createApp();
       const first = await open(PET_PAGE, '1');
       await first.request.answer({ pet: { ...makayla, friend: before } });
@@ -277,18 +281,22 @@ describe('changes of a page', () => {
 
 describe('the response', () => {
   test.each([
-    ['only errors', { errors: ['No.'] }, 'Error: The GraphQL request failed.'],
-    [
-      'errors and data that is null',
-      { data: null, errors: ['No.'] },
-      'Error: The GraphQL request failed.',
-    ],
-    [
-      'errors and data',
-      { data: { pets: [makayla] }, errors: ['No.'] },
-      'Error: The GraphQL request failed.',
-    ],
-  ])('a page throws if the body has %s', async (_, body, error) => {
+    {
+      content: 'only errors',
+      body: { errors: ['No.'] },
+      error: 'Error: The GraphQL request failed.',
+    },
+    {
+      content: 'errors and data that is null',
+      body: { data: null, errors: ['No.'] },
+      error: 'Error: The GraphQL request failed.',
+    },
+    {
+      content: 'errors and data',
+      body: { data: { pets: [makayla] }, errors: ['No.'] },
+      error: 'Error: The GraphQL request failed.',
+    },
+  ])('a page throws if the body has $content', async ({ body, error }) => {
     const { open } = await createApp();
     const { page, request } = await open(HOME_PAGE);
     await request.answerWith(body);
@@ -296,11 +304,11 @@ describe('the response', () => {
   });
 
   test.each([
-    ['is empty', {}],
-    ['has data that is null and no errors', { data: null }],
-    ['is null', null],
-    ['is not an object', 'Bad gateway'],
-  ])('a page throws if the body %s', async (_, body) => {
+    { problem: 'is empty', body: {} },
+    { problem: 'has data that is null and no errors', body: { data: null } },
+    { problem: 'is null', body: null },
+    { problem: 'is not an object', body: 'Bad gateway' },
+  ])('a page throws if the body $problem', async ({ body }) => {
     const { open } = await createApp();
     const { page, request } = await open(HOME_PAGE);
     await request.answerWith(body);

@@ -2658,14 +2658,17 @@ describe('execute', () => {
     });
 
     test.each([
-      ['without braces', wholeRecord],
-      [
-        'with and without braces',
-        () => ({ steps: [], selectionSets: [readRecord, readFields([])] }),
-      ],
+      { braces: 'without braces', nested: wholeRecord },
+      {
+        braces: 'with and without braces',
+        nested: () => ({
+          steps: [],
+          selectionSets: [readRecord, readFields([])],
+        }),
+      },
     ])(
-      'a field selected %s calls mergedSelectionSet once, and its cleanup runs once',
-      (_, nested) => {
+      'a field selected $braces calls mergedSelectionSet once, and its cleanup runs once',
+      ({ nested }) => {
         const plan: ExecutionPlan = [
           {
             kind: 'ConstructField',
