@@ -1,5 +1,5 @@
 import * as read from './read';
 import type { FieldName, TypeName } from './store';
 
-export const Walk$minutes = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Walk' as TypeName), 'minutes' as FieldName, [], read.value<number>);
-export const Walk$stops = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Walk' as TypeName), 'stops' as FieldName, [], read.dataId, /* @__PURE__ */ read.listOf(read.item));
+export const Walk$minutes = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ /* @__PURE__ */ read.object('Walk' as TypeName), 'minutes' as FieldName, [], read.value<number>);
+export const Walk$stops = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ /* @__PURE__ */ read.object('Walk' as TypeName), 'stops' as FieldName, [], read.dataId, /* @__PURE__ */ read.listOf(read.item));

@@ -1,0 +1,25 @@
+interface Node {
+  id: ID!
+}
+
+interface Actor {
+  login: String!
+  followers: [Actor!]!
+}
+
+type Query {
+  viewer: Actor
+  node(id: ID!): Node
+}
+
+type User implements Actor & Node {
+  id: ID!
+  login: String!
+  followers: [Actor!]!
+  name: String
+}
+
+type Mannequin implements Actor {
+  login: String!
+  followers: [Actor!]!
+}

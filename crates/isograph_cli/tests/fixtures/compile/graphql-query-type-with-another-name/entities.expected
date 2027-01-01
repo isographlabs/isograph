@@ -1,6 +1,7 @@
 Array __isograph/sources/built_ins.iso:5:8
 Boolean __isograph/sources/built_ins.iso:9:8
 Never __isograph/sources/built_ins.iso:11:6
+Node schema.graphql:5:11
 Number __isograph/sources/built_ins.iso:15:8
 Option __isograph/sources/built_ins.iso:19:6
 Pet schema.graphql:16:6

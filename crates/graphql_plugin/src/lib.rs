@@ -98,7 +98,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                     }))
                 }
                 Some(TypeKind::Object) => opaque(store_file(), DATA_ID),
-                Some(TypeKind::Union) => {
+                Some(TypeKind::Union | TypeKind::Interface) => {
                     let types = possible_types(db, client, config, name).iter().flatten();
                     let variants = types.map(|type_| {
                         let payload = entity_type(type_.dereference(), Vec::new());
@@ -117,8 +117,9 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                     let message = format!("The scalar `{name}` has the name of a built-in type.");
                     return Diagnostic::new(message, location).wrap_err();
                 }
-                Some(TypeKind::BuiltInScalar(_) | TypeKind::CustomScalar | TypeKind::Interface)
-                | None => return None.wrap_ok(),
+                Some(TypeKind::BuiltInScalar(_) | TypeKind::CustomScalar) | None => {
+                    return None.wrap_ok();
+                }
             }
         };
         entity.wrap_some().wrap_ok()
@@ -133,14 +134,16 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             .map(|(name, _, _)| name)
             .filter(
                 |name| match type_kind(db, client, config, name.dereference()) {
-                    Some(TypeKind::Enum | TypeKind::Object | TypeKind::Union) => true,
+                    Some(
+                        TypeKind::Enum | TypeKind::Object | TypeKind::Union | TypeKind::Interface,
+                    ) => true,
                     Some(TypeKind::CustomScalar) => {
                         is_built_in_entity(db, client, name.dereference()).dereference()
                     }
                     Some(TypeKind::InputObject) => {
                         input_object(db, client, config, name.dereference()).is_ok()
                     }
-                    Some(TypeKind::BuiltInScalar(_) | TypeKind::Interface) | None => false,
+                    Some(TypeKind::BuiltInScalar(_)) | None => false,
                 },
             )
             .chain([STORE, FETCH].map(|name| name.intern().to()))
@@ -385,8 +388,11 @@ fn fields_text<TProfile: CompilationProfile>(
         ("import * as input from './input';\n", "ArgumentName, ")
     };
     let constants = conversions_text(db, client, config, argument_types);
-    let to_link = if entity == *ROOT { "root" } else { "object" };
-    let to_link = format!("read.{to_link}({})", branded(object, "TypeName"));
+    let to_link = if *has_id(db, client, config, object) {
+        format!("read.object({})", branded(object, "TypeName"))
+    } else {
+        record_to_link(db, client, config, entity, object)
+    };
     let exports = fields
         .into_iter()
         .filter_map(|(name, field, target)| {
@@ -548,13 +554,40 @@ fn object_type<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> Option<EntityName> {
     match type_kind(db, client, config, name).dereference()? {
-        TypeKind::Object => name.wrap_some(),
+        TypeKind::Object | TypeKind::Interface => name.wrap_some(),
         TypeKind::BuiltInScalar(_)
         | TypeKind::CustomScalar
         | TypeKind::Enum
-        | TypeKind::Interface
         | TypeKind::Union
         | TypeKind::InputObject => None,
+    }
+}
+
+fn record_to_link<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    entity: EntityName,
+    object: EntityName,
+) -> String {
+    if let Some(types) = possible_types(db, client, config, object) {
+        let variants = types
+            .iter()
+            .map(|type_| {
+                let to_link = record_to_link(db, client, config, *type_, *type_);
+                format!("  ['{entity}.{type_}', {to_link}],\n")
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        return format!("read.oneOf([\n{variants}])");
+    }
+    let object = branded(object, "TypeName");
+    if entity == *ROOT {
+        format!("read.root({object})")
+    } else if *has_id(db, client, config, entity) {
+        format!("{PURE} read.idOf({PURE} read.object({object}))")
+    } else {
+        format!("{PURE} read.object({object})")
     }
 }
 
@@ -566,11 +599,10 @@ fn linked_object<TProfile: CompilationProfile>(
 ) -> Option<EntityName> {
     let name = type_.named_type();
     match type_kind(db, client, config, name).dereference()? {
-        TypeKind::Object | TypeKind::Union => name.wrap_some(),
+        TypeKind::Object | TypeKind::Union | TypeKind::Interface => name.wrap_some(),
         TypeKind::BuiltInScalar(_)
         | TypeKind::CustomScalar
         | TypeKind::Enum
-        | TypeKind::Interface
         | TypeKind::InputObject => None,
     }
 }
@@ -745,7 +777,7 @@ fn output_conversion<TProfile: CompilationProfile>(
             branded(name, "TypeName")
         ),
         TypeKind::Object => object_conversion(db, client, config, name),
-        TypeKind::Union => {
+        TypeKind::Union | TypeKind::Interface => {
             let variants = possible_types(db, client, config, name)
                 .iter()
                 .flatten()
@@ -761,7 +793,7 @@ fn output_conversion<TProfile: CompilationProfile>(
             format!("{PURE} read.variant<import('../../types').{name}>([\n{variants}])")
         }
         TypeKind::CustomScalar => format!("read.value<import('../../types').{name}>"),
-        TypeKind::Interface | TypeKind::InputObject => return None,
+        TypeKind::InputObject => return None,
     };
     conversion("read", type_, convert).wrap_some()
 }

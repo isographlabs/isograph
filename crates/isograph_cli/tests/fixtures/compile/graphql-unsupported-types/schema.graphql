@@ -1,19 +1,8 @@
 scalar Time
 
-interface Node {
-  id: ID!
-}
-
 type Query {
   time: Time!
   timeOrNull: Time
   times: [Time!]!
-  node: Node!
-  nodeOrNull: Node
-  nodes: [Node!]!
   unknown: Unknown!
-}
-
-type Pet {
-  id: ID!
 }

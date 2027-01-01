@@ -1,4 +1,4 @@
 import * as read from './read';
 import type { FieldName, TypeName } from './store';
 
-export const Query$text = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Query' as TypeName), 'text' as FieldName, [], read.value<string>);
+export const Query$text = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ /* @__PURE__ */ read.object('Query' as TypeName), 'text' as FieldName, [], read.value<string>);

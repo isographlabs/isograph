@@ -2,6 +2,10 @@ import * as input from './input';
 import * as read from './read';
 import type { ArgumentName, FieldName, TypeName } from './store';
 
+export const Pet$activities = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'activities' as FieldName, [], /* @__PURE__ */ read.variant<import('../../types').Activity>([
+  ['CheckIn' as TypeName, 'Activity.CheckIn', read.record<import('../../types').CheckIn>],
+  ['VetVisit' as TypeName, 'Activity.VetVisit', read.record<import('../../types').VetVisit>],
+]), /* @__PURE__ */ read.listOf(read.item));
 export const Pet$age = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'age' as FieldName, [], read.value<number>);
 export const Pet$allergies = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'allergies' as FieldName, [], /* @__PURE__ */ read.option(/* @__PURE__ */ read.list(read.value<string>)));
 export const Pet$bestFriendRelationship = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'bestFriendRelationship' as FieldName, [], /* @__PURE__ */ read.option(read.dataId), read.item);

@@ -1,0 +1,20 @@
+import { sendRequest } from '../fetch';
+import type { FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query { viewer { __typename followers { __typename login ... on User { User__id: id } } login ... on User { User__id: id User__name: name } } }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'viewer' as FieldName, arguments: [], listDepth: 0, concreteType: null, abstractType: { name: 'Actor' as TypeName, possibleTypes: ['Mannequin' as TypeName, 'User' as TypeName] }, selections: [
+    { kind: 'Scalar', fieldName: '__typename' as FieldName, arguments: [] },
+    { kind: 'Linked', fieldName: 'followers' as FieldName, arguments: [], listDepth: 1, concreteType: null, abstractType: { name: 'Actor' as TypeName, possibleTypes: ['Mannequin' as TypeName, 'User' as TypeName] }, selections: [
+      { kind: 'Scalar', fieldName: '__typename' as FieldName, arguments: [] },
+      { kind: 'Scalar', fieldName: 'login' as FieldName, arguments: [] },
+      { kind: 'InlineFragment', type: 'User' as TypeName, selections: [
+        { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+      ] },
+    ] },
+    { kind: 'Scalar', fieldName: 'login' as FieldName, arguments: [] },
+    { kind: 'InlineFragment', type: 'User' as TypeName, selections: [
+      { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+      { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+    ] },
+  ] },
+], conversions: [] }, 'Query' as TypeName, null);

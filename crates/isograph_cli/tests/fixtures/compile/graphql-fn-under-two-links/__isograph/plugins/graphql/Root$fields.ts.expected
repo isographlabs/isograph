@@ -1,4 +1,8 @@
+import * as input from './input';
 import * as read from './read';
-import type { FieldName, TypeName } from './store';
+import type { ArgumentName, FieldName, TypeName } from './store';
 
+export const Root$node = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'node' as FieldName, [['id' as ArgumentName, input.value]], /* @__PURE__ */ read.option(/* @__PURE__ */ read.variant<import('../../types').Node>([
+  ['Pet' as TypeName, 'Node.Pet', read.record<import('../../types').Pet>],
+])), read.item);
 export const Root$pet = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'pet' as FieldName, [], read.record<import('../../types').Pet>, read.item);

@@ -8,7 +8,7 @@ import {
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/Pet$fields';
 import { Root$pets as Root__pets__resolver } from '../../plugins/graphql/Root$fields';
-import { request as $request } from '../../plugins/graphql/requests/Pet_d60620af13db435b';
+import { request as $request } from '../../plugins/graphql/requests/Pet_694b022dae35ef6b';
 import { request } from '../../plugins/graphql/requests/Query_8dd22543ecb9e05d';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

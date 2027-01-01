@@ -20,6 +20,9 @@ export const PetDetails = iso(`
       time
       location
     }
+    activities {
+      ActivityEntry
+    }
     potentialBestFriends {
       id
       PetCard
@@ -33,6 +36,7 @@ export const PetDetails = iso(`
     const { Some: stats } = readPromise(pet.stats);
     const { value: visits } = readPromise(pet.vetVisits);
     const checkIns = readPromise(pet.checkIns);
+    const activities = readPromise(pet.activities);
     const friends = readPromise(pet.potentialBestFriends);
     return (
       <>
@@ -58,6 +62,12 @@ export const PetDetails = iso(`
             <li key={id}>
               {readPromise(time).split('T')[0]}: {readPromise(location)}
             </li>
+          ))}
+        </ul>
+        <h2>Activities</h2>
+        <ul>
+          {activities.map(({ ActivityEntry }, index) => (
+            <ActivityEntry key={index} />
           ))}
         </ul>
         <h2>Potential best friends</h2>

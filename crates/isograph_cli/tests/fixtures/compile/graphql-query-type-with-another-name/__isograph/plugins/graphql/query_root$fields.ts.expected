@@ -1,6 +1,10 @@
+import * as input from './input';
 import * as read from './read';
-import type { FieldName, TypeName } from './store';
+import type { ArgumentName, FieldName, TypeName } from './store';
 
-export const query_root$pet = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('query_root' as TypeName), 'pet' as FieldName, [], read.record<import('../../types').Pet>, read.item);
-export const query_root$queries = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('query_root' as TypeName), 'queries' as FieldName, [], read.dataId, /* @__PURE__ */ read.listOf(read.item));
-export const query_root$root = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('query_root' as TypeName), 'root' as FieldName, [], read.dataId, read.item);
+export const query_root$node = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ /* @__PURE__ */ read.object('query_root' as TypeName), 'node' as FieldName, [['id' as ArgumentName, input.value]], /* @__PURE__ */ read.option(/* @__PURE__ */ read.variant<import('../../types').Node>([
+  ['Pet' as TypeName, 'Node.Pet', read.record<import('../../types').Pet>],
+])), read.item);
+export const query_root$pet = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ /* @__PURE__ */ read.object('query_root' as TypeName), 'pet' as FieldName, [], read.record<import('../../types').Pet>, read.item);
+export const query_root$queries = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ /* @__PURE__ */ read.object('query_root' as TypeName), 'queries' as FieldName, [], read.dataId, /* @__PURE__ */ read.listOf(read.item));
+export const query_root$root = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ /* @__PURE__ */ read.object('query_root' as TypeName), 'root' as FieldName, [], read.dataId, read.item);

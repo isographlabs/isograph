@@ -1,0 +1,6 @@
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
+
+export const Node$id = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.oneOf([
+  ['Node.User', /* @__PURE__ */ read.idOf(/* @__PURE__ */ read.object('User' as TypeName))],
+]), 'id' as FieldName, [], read.value<string>);

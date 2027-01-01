@@ -19,6 +19,13 @@ import type {
   DataId as SetTaglinePayload__entity,
 } from './plugins/graphql/store';
 
+export type Activity = {
+  readonly kind: 'Activity.CheckIn';
+  readonly value: CheckIn;
+} | {
+  readonly kind: 'Activity.VetVisit';
+  readonly value: VetVisit;
+};
 export type Address = Address__entity;
 export type Advertisement = {
   readonly id: string;
@@ -73,6 +80,31 @@ export type NewsfeedItem = {
 } | {
   readonly kind: 'NewsfeedItem.CheckIn';
   readonly value: CheckIn;
+};
+export type Node = {
+  readonly kind: 'Node.Advertisement';
+  readonly value: Advertisement;
+} | {
+  readonly kind: 'Node.BlogPost';
+  readonly value: BlogPost;
+} | {
+  readonly kind: 'Node.CheckIn';
+  readonly value: CheckIn;
+} | {
+  readonly kind: 'Node.Clinic';
+  readonly value: Clinic;
+} | {
+  readonly kind: 'Node.Comment';
+  readonly value: Comment;
+} | {
+  readonly kind: 'Node.Person';
+  readonly value: Person;
+} | {
+  readonly kind: 'Node.Pet';
+  readonly value: Pet;
+} | {
+  readonly kind: 'Node.VetVisit';
+  readonly value: VetVisit;
 };
 export type Option<T> =
   & ({

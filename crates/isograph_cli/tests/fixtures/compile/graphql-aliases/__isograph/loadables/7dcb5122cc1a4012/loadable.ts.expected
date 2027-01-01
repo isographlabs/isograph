@@ -22,7 +22,7 @@ import {
   Root$pet as Root__pet__resolver,
   Root$pets as Root__pets__resolver,
 } from '../../plugins/graphql/Root$fields';
-import { request as $request } from '../../plugins/graphql/requests/Pet_4e43265396317c4a';
+import { request as $request } from '../../plugins/graphql/requests/Pet_1081f14a2e0e6aa4';
 import { request } from '../../plugins/graphql/requests/Query_d40d43c13bbede6f';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
