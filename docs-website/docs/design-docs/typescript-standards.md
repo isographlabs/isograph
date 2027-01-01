@@ -4,7 +4,7 @@ These rules are for the runtime, the plugins, the extension and the demos, and n
 
 - No `any`. Use `unknown` and narrow it.
 - Properties are `readonly`. An array is a `ReadonlyArray<T>`.
-- No tuples. Values that belong together are an object with named keys, such as `{ readonly name: ArgumentName; readonly value: unknown }`, and not `readonly [name: ArgumentName, value: unknown]`. This also holds for the code that the compiler and the plugins generate. The exceptions are `ItemCleanupPair<T>` and the entries that `Object.fromEntries` and `new Map` take.
+- No tuples. Values that belong together are an object with named keys, such as `{ readonly name: ArgumentName; readonly value: unknown }`, and not `readonly [name: ArgumentName, value: unknown]`. This also holds for the code that the compiler and the plugins generate. The only exception is `ItemCleanupPair<T>`.
 - A list of objects in a signature has a named type, such as `args: ArgumentValues`, and not `args: ReadonlyArray<{ readonly name: ArgumentName; readonly value: unknown }>`.
 - A string or a number with a meaning of its own, such as the name of a type, an ID or a key, has a branded type: `type TypeName = string & { readonly [typeNameBrand]: true }`. A plain `string` is only for text. A value gets its brand once, where it comes into being.
 - A file has one subject. For example, the store, reading from it, normalizing a response and sending a request are four files.
