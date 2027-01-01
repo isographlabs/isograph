@@ -29,7 +29,7 @@ pub(crate) struct Request {
 
 /// The object whose fields a request has.
 #[derive(Clone, Copy, Debug, strum::Display)]
-pub(crate) enum RequestRoot {
+enum RequestRoot {
     Query,
     Node,
 }
@@ -187,28 +187,13 @@ impl SelectedField {
     }
 }
 
-pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+pub(crate) fn requests<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     root: &LoadablePlanKey,
-    request_root: RequestRoot,
-) -> DiagnosticResult<Option<Request>> {
+) -> DiagnosticResult<Vec<Request>> {
     let plans = reached_plans(db, client, root.clone()).clone_err()?;
-    let (entity, object, plan_count) = match request_root {
-        RequestRoot::Query => {
-            let query_type = query_type(db, client, config).dereference();
-            (*ROOT, query_type, plans.len())
-        }
-        RequestRoot::Node => {
-            let entity = record_entity(db, client, plans[0].reference())?
-                .filter(|entity| is_node(db, client, config, entity.dereference()).dereference());
-            let Some(entity) = entity else {
-                return None.wrap_ok();
-            };
-            (entity, entity, 1)
-        }
-    };
     let mut builder = RequestBuilder {
         db,
         client,
@@ -218,18 +203,10 @@ pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHost
         links: Vec::new(),
         variables: Vec::new(),
     };
-    let mut selections = Selections::default();
-    (0..plan_count)
-        .try_for_each(|index| builder.select(entity, PlanIndex(index), &mut selections))?;
-    (!selections.0.is_empty())
-        .to_option()
-        .map(|()| Request {
-            root: request_root,
-            object,
-            variables: builder.variables,
-            selections,
-        })
-        .wrap_ok()
+    [RequestRoot::Query, RequestRoot::Node]
+        .into_iter()
+        .filter_map(|root| request(&mut builder, root).transpose())
+        .collect()
 }
 
 /// Each field of a record is on its entity or on every type.
@@ -257,6 +234,45 @@ struct RequestBuilder<'a, TProfile: CompilationProfile> {
     path: Vec<&'a LoadablePlanKey>,
     links: Vec<&'a LoadablePlanKey>,
     variables: Vec<RequestVariable>,
+}
+
+fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+    mutable_builder: &mut RequestBuilder<'_, TProfile>,
+    request_root: RequestRoot,
+) -> DiagnosticResult<Option<Request>> {
+    let RequestBuilder {
+        db,
+        client,
+        config,
+        plans,
+        ..
+    } = *mutable_builder;
+    let (entity, object, plan_count) = match request_root {
+        RequestRoot::Query => {
+            let query_type = query_type(db, client, config).dereference();
+            (*ROOT, query_type, plans.len())
+        }
+        RequestRoot::Node => {
+            let entity = record_entity(db, client, plans[0].reference())?
+                .filter(|entity| is_node(db, client, config, entity.dereference()).dereference());
+            let Some(entity) = entity else {
+                return None.wrap_ok();
+            };
+            (entity, entity, 1)
+        }
+    };
+    let mut selections = Selections::default();
+    (0..plan_count)
+        .try_for_each(|index| mutable_builder.select(entity, PlanIndex(index), &mut selections))?;
+    (!selections.0.is_empty())
+        .to_option()
+        .map(|()| Request {
+            root: request_root,
+            object,
+            variables: std::mem::take(&mut mutable_builder.variables),
+            selections,
+        })
+        .wrap_ok()
 }
 
 impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
