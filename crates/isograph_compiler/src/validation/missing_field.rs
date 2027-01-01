@@ -99,6 +99,7 @@ pub(crate) fn field_to_create<TProfile: CompilationProfile>(
     selection: &Selection,
 ) -> Option<EntityNameAndSelectableName> {
     let Selection {
+        entries: _,
         name,
         type_arguments: None,
         arguments: None,

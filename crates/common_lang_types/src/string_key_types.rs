@@ -27,5 +27,7 @@ string_key_newtype!(ArgumentName);
 
 string_key_newtype!(SelectionName);
 
+string_key_newtype!(LayerName);
+
 // The text of a top-level `fn` literal, with LF line ends.
 string_key_newtype!(LoadableText);

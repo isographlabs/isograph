@@ -229,11 +229,7 @@ impl<'a> ItemCursor<'a> {
         .wrap_some()
     }
 
-    pub(crate) fn consume_keyword(
-        &mut self,
-        word: &'static str,
-        token: IsographSemanticToken,
-    ) -> Option<Span> {
+    pub(crate) fn peek_keyword(&mut self, word: &'static str) -> Option<CursorPeek<'_, 'a>> {
         let text = self.text;
         let peek = self.peek()?;
         let item = peek.view();
@@ -244,7 +240,15 @@ impl<'a> ItemCursor<'a> {
         {
             return None;
         }
-        peek.commit(token).location.wrap_some()
+        peek.wrap_some()
+    }
+
+    pub(crate) fn consume_keyword(
+        &mut self,
+        word: &'static str,
+        token: IsographSemanticToken,
+    ) -> Option<Span> {
+        self.peek_keyword(word)?.commit(token).location.wrap_some()
     }
 
     pub(crate) fn consume_token_if(

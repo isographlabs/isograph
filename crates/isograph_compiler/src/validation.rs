@@ -836,7 +836,7 @@ fn repeated_name_errors(
         let example = match selection.item.item.item.reference() {
             SelectionItem::Field(field) => field.name.item.0.to_string(),
             SelectionItem::Variant(variant) => format!("when {} {{ … }}", variant.name.item.0),
-            SelectionItem::SelectionSet(_) => "{ … }".to_owned(),
+            SelectionItem::SelectionSet(_) | SelectionItem::Block(_) => "{ … }".to_owned(),
             SelectionItem::Loadable(_) => "fn(…) => …".to_owned(),
         };
         report(Diagnostic {
@@ -895,6 +895,11 @@ fn check_names_in_item<TProfile: CompilationProfile>(
     match item {
         SelectionItem::Field(_) => {}
         SelectionItem::SelectionSet(set) => check_names_in_set(db, literal, set, report),
+        SelectionItem::Block(block) => {
+            if let Ok(set) = block.selection_set.as_ref() {
+                check_names_in_set(db, literal, set.item.reference(), report);
+            }
+        }
         SelectionItem::Variant(variant) => {
             if let Ok(set) = variant.selection_set.as_ref() {
                 check_names_in_set(db, literal, set.item.reference(), report);
@@ -935,6 +940,13 @@ fn check_alias_and_directives<TProfile: CompilationProfile>(
 fn selected_set(item: &SelectionItem) -> Option<&SelectionSet> {
     match item {
         SelectionItem::SelectionSet(set) => set.wrap_some(),
+        SelectionItem::Block(block) => block
+            .selection_set
+            .as_ref()
+            .ok()?
+            .item
+            .reference()
+            .wrap_some(),
         SelectionItem::Loadable(loadable) => {
             selected_set(loadable.selection.as_ref().ok()?.item.reference())
         }
@@ -995,6 +1007,12 @@ fn validate_item<TProfile: CompilationProfile>(
         }
         SelectionItem::SelectionSet(set) => {
             validate_selection_set(db, literal, scope, parent, text, set, report);
+        }
+        SelectionItem::Block(block) => {
+            if let Ok(set) = block.selection_set.as_ref() {
+                let set = set.item.reference();
+                validate_selection_set(db, literal, scope, parent, text, set, report);
+            }
         }
         SelectionItem::Loadable(loadable) => {
             validate_loadable(db, literal, scope, parent, loadable, surroundings, report);

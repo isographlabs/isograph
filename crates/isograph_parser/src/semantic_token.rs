@@ -21,12 +21,14 @@ pub enum IsographSemanticToken {
     ObjectKey(DeclarationOrReference),
     DirectiveName,
     Variable(DeclarationOrReference),
+    LayerName(DeclarationOrReference),
     Number,
     String,
     Boolean,
     Period,
     Colon,
     Arrow,
+    Star,
     Parenthesis,
     Brace,
     Content,
@@ -49,7 +51,7 @@ impl RecordedToken {
         use IsographSemanticToken as Token;
         let layout = match item {
             Token::Keyword | Token::Arrow => Layout::Spaced,
-            Token::Colon => Layout::SpaceAfter,
+            Token::Colon | Token::LayerName(_) => Layout::SpaceAfter,
             Token::At | Token::Type(_) => Layout::SpaceBefore,
             Token::Comma => Layout::Separator,
             Token::Period => Layout::Tight,
@@ -65,6 +67,7 @@ impl RecordedToken {
             | Token::Content
             | Token::Error
             | Token::Comment
+            | Token::Star
             | Token::AngleBracket
             | Token::Parenthesis
             | Token::Brace
@@ -140,7 +143,8 @@ pub(crate) fn leftover_token(kind: SplitToken) -> Option<IsographSemanticToken> 
             | NonBracketTokenKind::Colon
             | NonBracketTokenKind::Identifier
             | NonBracketTokenKind::Period
-            | NonBracketTokenKind::Comma,
+            | NonBracketTokenKind::Comma
+            | NonBracketTokenKind::Star,
         ) => IsographSemanticToken::Content.wrap_some(),
         SplitToken::Bracket(_) => IsographSemanticToken::Bracket.wrap_some(),
     }

@@ -69,12 +69,14 @@ pub use parse_iso_literal::{
     UnparsedIsoLiteral, parse_iso_literal, resolve_offset,
 };
 pub use selections::{
-    AliasedSelection, AliasedSelectionPath, ArmPattern, MatchArm, MatchArmPath, MatchArmSlotPath,
-    MatchArms, MatchArmsPath, Selection, SelectionBody, SelectionBodyParent, SelectionItem,
-    SelectionItemParent, SelectionNameWrapper, SelectionNameWrapperParent,
-    SelectionNameWrapperPath, SelectionPath, SelectionSet, SelectionSetParent, SelectionSetPath,
-    SelectionSlotPath, VariantSelection, VariantSelectionPath, Wildcard, WildcardPath,
-    selected_field_path,
+    AliasedSelection, AliasedSelectionPath, ArmPattern, Block, BlockPath, IntroducedNameSlotPath,
+    IntroducedNames, IntroducedNamesPath, LayerEntry, LayerNameWrapper, LayerNameWrapperParent,
+    LayerNameWrapperPath, MatchArm, MatchArmPath, MatchArmSlotPath, MatchArms, MatchArmsPath,
+    Selection, SelectionBody, SelectionBodyParent, SelectionItem, SelectionItemParent,
+    SelectionNameWrapper, SelectionNameWrapperParent, SelectionNameWrapperPath, SelectionPath,
+    SelectionSet, SelectionSetParent, SelectionSetPath, SelectionSlotPath, Starred, StarredPath,
+    Stays, StaysPath, TypeInFront, TypeInFrontForm, TypeInFrontParent, TypeInFrontPath,
+    VariantSelection, VariantSelectionPath, Wildcard, WildcardPath, selected_field_path,
 };
 pub(crate) use semantic_token::leftover_token;
 pub use semantic_token::{
@@ -112,7 +114,8 @@ pub(crate) use matched_brackets::{
 pub(crate) use non_bracket_token::{BracketToken, SplitToken};
 pub(crate) use parse_error::{DECLARATION_KEYWORD, Expectation, ExpectedFound, Found};
 pub(crate) use selections::{
-    consume_selection_set, is_group, parse_selection_item, require_arrow, token_of_kind,
+    consume_selection_set, consume_types_in_front, is_group, parse_selection_item, require_arrow,
+    token_of_kind,
 };
 pub(crate) use standalone::{declaration_keyword, first_token};
 pub(crate) use token_kind::IsographLangTokenKind;

@@ -9,14 +9,15 @@ use crate::DeclarationKeyword;
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::layout::{Group, Layout};
 use crate::{
-    BracketError, BracketKind, ChunkedRoot, Comment, DECLARATION_KEYWORD, DeclarationOrReference,
-    Expectation, ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
-    IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordedToken, Selection,
-    SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing, TargetType, TargetTypePath,
-    TypeAnnotation, TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
-    UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList, VariantList,
-    VariantSelection, WrappedType, chunk, comments, consume_directives, consume_record_declaration,
-    consume_selection_set, consume_type_parameter_list, consume_variable_declaration_list,
+    Block, BracketError, BracketKind, ChunkedRoot, Comment, DECLARATION_KEYWORD,
+    DeclarationOrReference, Expectation, ExpectedFound, Found, IsographFieldDirectiveList,
+    IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind, RecordDeclaration,
+    RecordedToken, Selection, SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing,
+    TargetType, TargetTypePath, TypeAnnotation, TypeAnnotationPath, TypeInFront, TypeInFrontPath,
+    TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems, UnparsedChunkItemsParent,
+    VariableDeclaration, VariableDeclarationList, VariantList, VariantSelection, WrappedType,
+    chunk, comments, consume_directives, consume_record_declaration, consume_selection_set,
+    consume_type_parameter_list, consume_types_in_front, consume_variable_declaration_list,
     consume_variant_list, consume_wrapped_type, declaration_keyword, first_token, is_group,
     items_that_parsed, match_brackets, parse_selection_item, parse_stream, parse_target_type,
     parse_type_annotation, require_arrow, require_interned_identifier, token_of_kind, tokenize,
@@ -93,10 +94,15 @@ impl LoadableDeclaration {
                     selection_set: Ok(_),
                     ..
                 })
+                | SelectionItem::Block(Block {
+                    selection_set: Ok(_),
+                    ..
+                })
                 | SelectionItem::SelectionSet(_),
             ) => Group::Block,
             Ok(SelectionItem::Loadable(loadable)) => loadable.outer_group(),
-            Ok(SelectionItem::Field(_) | SelectionItem::Variant(_)) | Err(()) => Group::Compact,
+            Ok(SelectionItem::Field(_) | SelectionItem::Variant(_) | SelectionItem::Block(_))
+            | Err(()) => Group::Compact,
         }
     }
 }
@@ -130,6 +136,9 @@ pub struct SelectableDeclaration {
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     #[resolve_field]
     #[parent_variant(SelectableDeclaration)]
+    pub types_in_front: Vec<WithSpan<TypeInFront>>,
+    #[resolve_field]
+    #[parent_variant(SelectableDeclaration)]
     pub selection_set: Option<WithSpan<SelectionSet>>,
 }
 
@@ -152,6 +161,7 @@ pub enum EntityNameWrapperParent<'a> {
     EntityDeclaration(EntityDeclarationPath<'a>),
     TypeAnnotation(TypeAnnotationPath<'a>),
     TargetType(TargetTypePath<'a>),
+    TypeInFront(TypeInFrontPath<'a>),
 }
 
 pub type EntityDeclarationPath<'a> =
@@ -245,7 +255,8 @@ impl ParsedIsoLiteral {
             SelectionItem::Loadable(loadable) => loadable.variable_definitions.as_ref().ok(),
             SelectionItem::Field(_)
             | SelectionItem::Variant(_)
-            | SelectionItem::SelectionSet(_) => None,
+            | SelectionItem::SelectionSet(_)
+            | SelectionItem::Block(_) => None,
         }))
     }
 
@@ -583,7 +594,7 @@ fn parse_selectable_declaration(
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor);
     let directive_set = consume_directives_of_declaration(cursor);
-    let selection_set = consume_arrow_and_selection_set(cursor);
+    let (types_in_front, selection_set) = consume_arrow_and_selection_set(cursor);
     cursor.consume_line_breaks();
     SelectableDeclaration {
         parent_type_parameters,
@@ -593,22 +604,31 @@ fn parse_selectable_declaration(
         variable_definitions,
         target_type,
         directive_set,
+        types_in_front,
         selection_set,
     }
     .wrap_ok()
 }
 
 /// Without the `=>`, a selection set is read for the editor.
-fn consume_arrow_and_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
-    let next = cursor.peek()?.view().item.reference();
-    (token_of_kind(next, NonBracketTokenKind::Arrow).is_some()
-        || is_group(next, BracketKind::Brace))
-    .to_option()?;
+fn consume_arrow_and_selection_set(
+    cursor: &mut ItemCursor<'_>,
+) -> (Vec<WithSpan<TypeInFront>>, Option<WithSpan<SelectionSet>>) {
+    let has_selection_set = cursor.peek().is_some_and(|peek| {
+        let next = peek.view().item.reference();
+        token_of_kind(next, NonBracketTokenKind::Arrow).is_some()
+            || is_group(next, BracketKind::Brace)
+    });
+    if !has_selection_set {
+        return (Vec::new(), None);
+    }
     let _ = require_arrow(cursor);
-    consume_selection_set(cursor)
+    let types_in_front = consume_types_in_front(cursor);
+    let selection_set = consume_selection_set(cursor)
         .ok_or_else(|| cursor.expected(Expectation::SelectionSet))
         .map_err(|error| cursor.report_error(error))
-        .ok()
+        .ok();
+    (types_in_front, selection_set)
 }
 
 fn consume_field_type_parameter_list(
@@ -643,10 +663,11 @@ mod tests {
     use crate::{
         AliasedSelection, ChunkContentItemParent, DECLARATION_KEYWORD, Expectation, Found,
         IsographDirectiveNameWrapper, IsographFieldDirectiveListParent, IsographResolutionNode,
-        NonBracketTokenKind, OpenBracket, SelectionBody, SelectionNameWrapper,
-        SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot, TypeName,
-        UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
-        VariableNameWrapper, VariableNameWrapperParent,
+        LayerNameWrapperParent, NonBracketTokenKind, OpenBracket, SelectionBody,
+        SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot,
+        TypeInFrontParent, TypeName, UnparsedChunkItems, UnparsedChunkItemsParent,
+        VariableDeclaration, VariableDeclarationList, VariableNameWrapper,
+        VariableNameWrapperParent,
         assert_semantic_tokens::assert_semantic_tokens,
         chunk, match_brackets,
         parsed_items::{as_parsed, as_selection, error_texts, expected, span_of},
@@ -2768,7 +2789,8 @@ mod tests {
                     crate::TargetTypeParent::SelectableDeclaration(_)
                 )),
                 parent @ (EntityNameWrapperParent::EntityDeclaration(_)
-                | EntityNameWrapperParent::TypeAnnotation(_)) => {
+                | EntityNameWrapperParent::TypeAnnotation(_)
+                | EntityNameWrapperParent::TypeInFront(_)) => {
                     panic!("expected the field as type parent, got {parent:?}")
                 }
             },
@@ -3217,7 +3239,8 @@ mod tests {
                     assert_eq!(variable.inner.name.location, span_of(text, "pets"));
                 }
                 parent @ (EntityNameWrapperParent::EntityDeclaration(_)
-                | EntityNameWrapperParent::TargetType(_)) => {
+                | EntityNameWrapperParent::TargetType(_)
+                | EntityNameWrapperParent::TypeInFront(_)) => {
                     panic!("expected the declared variable, got {parent:?}")
                 }
             },
@@ -4640,6 +4663,28 @@ mod tests {
     }
 
     #[test]
+    fn an_introduced_name_resolves_to_its_type_in_front_of_the_selection_set() {
+        let text = "field Pet.Card => Async(*await) { name }";
+        let parsed = parse_iso_literal(text);
+        let IsographResolutionNode::LayerNameWrapper(name) =
+            resolved(parsed.reference(), span_of(text, "await"))
+        else {
+            panic!("expected the introduced name");
+        };
+        let LayerNameWrapperParent::IntroducedNameSlot(slot) = name.parent else {
+            panic!("expected the parentheses of a type in front");
+        };
+        let type_in_front = slot.parent.parent;
+        let TypeInFrontParent::SelectableDeclaration(field) = type_in_front.parent else {
+            panic!("expected the field declaration");
+        };
+        let [only] = field.inner.types_in_front.as_slice() else {
+            panic!("expected one type in front");
+        };
+        assert_eq!(only.item.reference(), type_in_front.inner);
+    }
+
+    #[test]
     fn a_position_on_an_entity_directive_name_resolves_to_the_directive_name() {
         let text = "entity Pet @bar";
         let (parse, _) = parsed(
@@ -4788,7 +4833,8 @@ mod tests {
                         assert_eq!(declaration.inner.name.location, span_of(text, "Pet"));
                     }
                     parent @ (EntityNameWrapperParent::TypeAnnotation(_)
-                    | EntityNameWrapperParent::TargetType(_)) => {
+                    | EntityNameWrapperParent::TargetType(_)
+                    | EntityNameWrapperParent::TypeInFront(_)) => {
                         panic!("expected an entity declaration parent, got {parent:?}")
                     }
                 }

@@ -76,7 +76,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 match selection.inner.item.item.reference() {
-                    SelectionItem::SelectionSet(_) => None,
+                    SelectionItem::SelectionSet(_) | SelectionItem::Block(_) => None,
                     SelectionItem::Field(_) | SelectionItem::Loadable(_) => {
                         let field = selected_field_path(selection)?;
                         selection_hover_markdown(db, client, field.reference())
@@ -237,6 +237,13 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::MatchArm(_)
         | IsographResolutionNode::MatchArmSlot(_)
         | IsographResolutionNode::VariantSelection(_)
+        | IsographResolutionNode::Block(_)
+        | IsographResolutionNode::TypeInFront(_)
+        | IsographResolutionNode::Starred(_)
+        | IsographResolutionNode::IntroducedNames(_)
+        | IsographResolutionNode::IntroducedNameSlot(_)
+        | IsographResolutionNode::LayerNameWrapper(_)
+        | IsographResolutionNode::Stays(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
         | IsographResolutionNode::IsographFieldDirective(_)
         | IsographResolutionNode::EntityValue(_)

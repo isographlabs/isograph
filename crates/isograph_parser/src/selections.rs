@@ -1,6 +1,8 @@
 use std::ops::Deref;
 
-use common_lang_types::{Diagnostic, LiteralSpan, SelectionName};
+use common_lang_types::{Diagnostic, LayerName, LiteralSpan, SelectionName};
+use intern::Lookup;
+use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath, ResolvePosition};
 use resolve_position_macros::ResolvePosition;
@@ -11,11 +13,11 @@ use crate::parse_iso_literal::parse_fn;
 use crate::types::consume_type_argument_list;
 use crate::{
     ArgumentList, BracketKind, ChunkContentItem, CloseBracket, DeclarationKeyword,
-    DeclarationOrReference, Expectation, IsographFieldDirectiveList, IsographResolutionNode,
-    IsographSemanticToken, LoadableDeclaration, LoadableDeclarationParent, LoadableDeclarationPath,
-    LoadableKeyword, NonBracketToken, NonBracketTokenKind, Slot, TypeArgumentList,
-    UnparsedChunkItems, VariantNameWrapper, consume_argument_list, consume_directives,
-    items_that_parsed, require_interned_identifier,
+    DeclarationOrReference, EntityNameWrapper, Expectation, IsographFieldDirectiveList,
+    IsographResolutionNode, IsographSemanticToken, LoadableDeclaration, LoadableDeclarationParent,
+    LoadableDeclarationPath, LoadableKeyword, NonBracketToken, NonBracketTokenKind, Slot,
+    TypeArgumentList, UnparsedChunkItems, VariantNameWrapper, consume_argument_list,
+    consume_directives, items_that_parsed, require_interned_identifier,
 };
 
 const MATCH: &str = "match";
@@ -38,6 +40,11 @@ impl SelectionSet {
         items_that_parsed(self.0.reference())
             .flat_map(|selection| match selection.item.item.item.reference() {
                 SelectionItem::SelectionSet(set) => set.fields_on_record(),
+                SelectionItem::Block(block) => block
+                    .selection_set
+                    .iter()
+                    .flat_map(|set| set.item.fields_on_record())
+                    .boxed(),
                 SelectionItem::Field(field) => std::iter::once(field).boxed(),
                 // The payload of a variant is another record. A `fn` runs
                 // later, when somebody calls the function.
@@ -79,6 +86,7 @@ pub enum SelectionItem {
     Variant(VariantSelection),
     /// Its selections read the record that the item reads.
     SelectionSet(#[parent_variant(Item)] SelectionSet),
+    Block(Block),
     Loadable(#[parent_variant(Selection)] LoadableDeclaration),
 }
 
@@ -97,6 +105,11 @@ impl SelectionItem {
                 .flat_map(|set| set.item.nested_items())
                 .boxed(),
             Self::SelectionSet(set) => set.nested_items().boxed(),
+            Self::Block(block) => block
+                .selection_set
+                .iter()
+                .flat_map(|set| set.item.nested_items())
+                .boxed(),
             Self::Loadable(loadable) => loadable.nested_items().boxed(),
         };
         std::iter::once(self).chain(nested).boxed()
@@ -110,7 +123,7 @@ impl SelectionItem {
                 .name
                 .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
                 .wrap_some(),
-            Self::SelectionSet(_) => None,
+            Self::SelectionSet(_) | Self::Block(_) => None,
         }
     }
 
@@ -119,7 +132,7 @@ impl SelectionItem {
             Self::Field(field) => field.directive_set.as_ref(),
             Self::Loadable(loadable) => loadable.selection.as_ref().ok()?.item.directive_set(),
             Self::Variant(variant) => variant.directive_set.as_ref(),
-            Self::SelectionSet(_) => None,
+            Self::SelectionSet(_) | Self::Block(_) => None,
         }
     }
 
@@ -127,7 +140,7 @@ impl SelectionItem {
         match self {
             Self::Field(field) => field.wrap_some(),
             Self::Loadable(loadable) => loadable.selection.as_ref().ok()?.item.selected_field(),
-            Self::Variant(_) | Self::SelectionSet(_) => None,
+            Self::Variant(_) | Self::SelectionSet(_) | Self::Block(_) => None,
         }
     }
 }
@@ -153,13 +166,18 @@ fn field_path<'a>(
             };
             field_path(selection, SelectionItemParent::Loadable(path.to()))
         }
-        SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) => None,
+        SelectionItem::Variant(_) | SelectionItem::SelectionSet(_) | SelectionItem::Block(_) => {
+            None
+        }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Selection {
+    /// In written order, so the last one is nearest to the field.
+    #[resolve_field]
+    pub entries: Vec<WithSpan<LayerEntry>>,
     #[resolve_field]
     #[parent_variant(Selection)]
     pub name: WithSpan<SelectionNameWrapper>,
@@ -263,12 +281,85 @@ pub struct VariantSelection {
 #[resolve_position(parent_type = SelectionNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct SelectionNameWrapper(pub SelectionName);
 
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct Block {
+    #[resolve_field]
+    #[parent_variant(Block)]
+    pub types_in_front: NonEmpty<WithSpan<TypeInFront>>,
+    #[resolve_field(ok)]
+    #[parent_variant(Block, recursive)]
+    pub selection_set: Result<WithSpan<SelectionSet>, ()>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = TypeInFrontParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct TypeInFront {
+    #[resolve_field]
+    #[parent_variant(TypeInFront)]
+    pub name: WithSpan<EntityNameWrapper>,
+    #[resolve_field]
+    pub form: WithSpan<TypeInFrontForm>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = TypeInFrontPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub enum TypeInFrontForm {
+    /// `Async*`
+    Starred(Starred),
+    /// `Async(*await)`
+    Names(IntroducedNames),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = TypeInFrontPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct Starred;
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = TypeInFrontPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct IntroducedNames(
+    #[resolve_field]
+    pub  Vec<WithSpan<Result<Slot<LayerNameWrapper, UnparsedChunkItems>, UnparsedChunkItems>>>,
+);
+
+/// Its span contains the `*`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = LayerNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct LayerNameWrapper(pub LayerName);
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = SelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub enum LayerEntry {
+    /// `*await`
+    Name(#[parent_variant(Selection)] LayerNameWrapper),
+    /// `*_`
+    Stays(Stays),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
+#[resolve_position(parent_type = SelectionPath<'a>, resolved_node = IsographResolutionNode<'a>)]
+pub struct Stays;
+
 #[derive(Debug)]
 pub enum SelectionSetParent<'a> {
     SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
     Selection(SelectionBodyParent<'a>),
     VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
     Item(SelectionItemParent<'a>),
+    Block(PathLink<'a, BlockPath<'a>>),
+}
+
+#[derive(Debug)]
+pub enum TypeInFrontParent<'a> {
+    Block(BlockPath<'a>),
+    SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
+}
+
+#[derive(Debug, derive_more::From)]
+pub enum LayerNameWrapperParent<'a> {
+    #[from]
+    IntroducedNameSlot(IntroducedNameSlotPath<'a>),
+    Selection(SelectionPath<'a>),
 }
 
 #[derive(Debug)]
@@ -311,6 +402,16 @@ pub type VariantSelectionPath<'a> =
 
 pub type SelectionNameWrapperPath<'a> =
     PositionResolutionPath<&'a SelectionNameWrapper, SelectionNameWrapperParent<'a>>;
+
+pub type BlockPath<'a> = PositionResolutionPath<&'a Block, SelectionItemParent<'a>>;
+pub type TypeInFrontPath<'a> = PositionResolutionPath<&'a TypeInFront, TypeInFrontParent<'a>>;
+pub type StarredPath<'a> = PositionResolutionPath<&'a Starred, TypeInFrontPath<'a>>;
+pub type IntroducedNamesPath<'a> = PositionResolutionPath<&'a IntroducedNames, TypeInFrontPath<'a>>;
+pub type IntroducedNameSlotPath<'a> =
+    PositionResolutionPath<&'a Slot<LayerNameWrapper, UnparsedChunkItems>, IntroducedNamesPath<'a>>;
+pub type LayerNameWrapperPath<'a> =
+    PositionResolutionPath<&'a LayerNameWrapper, LayerNameWrapperParent<'a>>;
+pub type StaysPath<'a> = PositionResolutionPath<&'a Stays, SelectionPath<'a>>;
 
 pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
     let closing = closing_of_next_group(cursor);
@@ -425,13 +526,23 @@ fn parse_selection(
 pub(crate) fn parse_selection_item(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<SelectionItem, Diagnostic<LiteralSpan>> {
+    if let Some(types_in_front) = NonEmpty::from_vec(consume_types_in_front(cursor)) {
+        let selection_set = consume_selection_set(cursor)
+            .ok_or_else(|| cursor.expected(Expectation::SelectionSet))
+            .map_err(|error| cursor.report_error(error));
+        return SelectionItem::Block(Block {
+            types_in_front,
+            selection_set,
+        })
+        .wrap_ok();
+    }
     if let Some(selection_set) = consume_selection_set(cursor) {
         return SelectionItem::SelectionSet(selection_set.item).wrap_ok();
     }
     if let Some(keyword) = consume_fn_keyword(cursor) {
         return SelectionItem::Loadable(parse_fn(cursor, keyword)).wrap_ok();
     }
-    if consume_keyword_before_name(cursor, "when").is_some() {
+    if consume_keyword_before(cursor, "when", NonBracketTokenKind::Identifier).is_some() {
         let name = require_interned_identifier(
             cursor,
             IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
@@ -450,6 +561,71 @@ pub(crate) fn parse_selection_item(
         .wrap_ok();
     }
     parse_field(cursor).map(SelectionItem::Field)
+}
+
+pub(crate) fn consume_types_in_front(cursor: &mut ItemCursor<'_>) -> Vec<WithSpan<TypeInFront>> {
+    std::iter::from_fn(|| consume_type_in_front(cursor)).collect()
+}
+
+fn consume_type_in_front(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<TypeInFront>> {
+    match cursor.peek_kind_after_next()? {
+        ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Star))
+            if cursor.peek_keyword(MATCH).is_none() => {}
+        item @ ChunkContentItem::Group(group) if is_group(item, BracketKind::Parenthesis) => {
+            token_of_kind(group.children.item.first_item()?, NonBracketTokenKind::Star)?;
+        }
+        _ => return None,
+    }
+    let name = cursor
+        .consume_token_if(
+            NonBracketTokenKind::Identifier,
+            IsographSemanticToken::Type(DeclarationOrReference::Reference),
+        )?
+        .interned()
+        .map(EntityNameWrapper);
+    let form = match cursor.consume_token_if(NonBracketTokenKind::Star, IsographSemanticToken::Star)
+    {
+        Some(star) => TypeInFrontForm::Starred(Starred).with_span(star.location),
+        None => cursor.consume_list_if(
+            GroupKind::Parenthesis,
+            |cursor| parse_layer_name(cursor, DeclarationOrReference::Declaration),
+            |names| TypeInFrontForm::Names(IntroducedNames(names)),
+        )?,
+    };
+    let span = Span::join(name.location, form.location);
+    TypeInFront { name, form }.with_span(span).wrap_some()
+}
+
+fn parse_layer_name(
+    cursor: &mut ItemCursor<'_>,
+    role: DeclarationOrReference,
+) -> Result<LayerNameWrapper, Diagnostic<LiteralSpan>> {
+    cursor
+        .require_token(NonBracketTokenKind::Star, IsographSemanticToken::Star)
+        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Star)))?;
+    require_interned_identifier(
+        cursor,
+        IsographSemanticToken::LayerName(role),
+        Expectation::Token(NonBracketTokenKind::Identifier),
+    )
+    .map(|name| LayerNameWrapper(name.item))
+}
+
+fn consume_layer_entries(
+    cursor: &mut ItemCursor<'_>,
+) -> Result<Vec<WithSpan<LayerEntry>>, Diagnostic<LiteralSpan>> {
+    let mut entries = Vec::new();
+    while cursor.peek().is_some_and(|peek| {
+        token_of_kind(peek.view().item.reference(), NonBracketTokenKind::Star).is_some()
+    }) {
+        let name = cursor
+            .spanning(|cursor| parse_layer_name(cursor, DeclarationOrReference::Reference))?;
+        entries.push(name.map(|name| match name.0.lookup() {
+            "_" => LayerEntry::Stays(Stays),
+            _ => LayerEntry::Name(name),
+        }));
+    }
+    entries.wrap_ok()
 }
 
 /// Consumes nothing when no `=>` follows, because `fn` is then the name of a
@@ -475,17 +651,20 @@ pub(crate) fn token_of_kind(item: &ChunkContentItem, kind: NonBracketTokenKind) 
     matches!(item, ChunkContentItem::NonBracket(token) if token.0 == kind).to_option()
 }
 
-/// `word` is the name of a field when no name follows it.
-fn consume_keyword_before_name(cursor: &mut ItemCursor<'_>, word: &'static str) -> Option<Span> {
-    token_of_kind(
-        cursor.peek_kind_after_next()?,
-        NonBracketTokenKind::Identifier,
-    )?;
+/// `word` is the name of a field when no `following` comes after it.
+fn consume_keyword_before(
+    cursor: &mut ItemCursor<'_>,
+    word: &'static str,
+    following: NonBracketTokenKind,
+) -> Option<Span> {
+    token_of_kind(cursor.peek_kind_after_next()?, following)?;
     cursor.consume_keyword(word, IsographSemanticToken::Keyword)
 }
 
 fn parse_field(cursor: &mut ItemCursor<'_>) -> Result<Selection, Diagnostic<LiteralSpan>> {
-    let match_keyword = consume_keyword_before_name(cursor, MATCH);
+    let match_keyword = consume_keyword_before(cursor, MATCH, NonBracketTokenKind::Identifier)
+        .or_else(|| consume_keyword_before(cursor, MATCH, NonBracketTokenKind::Star));
+    let entries = consume_layer_entries(cursor)?;
     let name = require_interned_identifier(
         cursor,
         IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -493,6 +672,7 @@ fn parse_field(cursor: &mut ItemCursor<'_>) -> Result<Selection, Diagnostic<Lite
     )?
     .map(SelectionNameWrapper);
     Selection {
+        entries,
         name,
         type_arguments: consume_type_argument_list(cursor),
         arguments: consume_argument_list(cursor),
@@ -561,6 +741,77 @@ mod tests {
             ],
         );
         assert!(errors.is_empty());
+    }
+
+    #[test]
+    fn a_block_has_its_types_in_front_and_a_field_has_its_entries() {
+        use DeclarationOrReference::{Declaration, Reference};
+        use IsographSemanticToken::{Brace, Colon, FieldName, LayerName, Parenthesis, Star, Type};
+        let (items, errors) = parsed_selections(
+            "later: Async(*await) Cell* { *await *_ name }",
+            &[
+                (FieldName(Declaration), "later"),
+                (Colon, ":"),
+                (Type(Reference), "Async"),
+                (Parenthesis, "("),
+                (Star, "*"),
+                (LayerName(Declaration), "await"),
+                (Parenthesis, ")"),
+                (Type(Reference), "Cell"),
+                (Star, "*"),
+                (Brace, "{"),
+                (Star, "*"),
+                (LayerName(Reference), "await"),
+                (Star, "*"),
+                (LayerName(Reference), "_"),
+                (FieldName(Reference), "name"),
+                (Brace, "}"),
+            ],
+        );
+        assert_eq!(errors, vec![]);
+        let await_ = LayerNameWrapper("await".intern().to());
+        let selection = as_parsed(items[0].item.reference()).item.item.reference();
+        let SelectionItem::Block(block) = selection.item.item.reference() else {
+            panic!("expected a block, got {selection:?}");
+        };
+        let named = block.types_in_front.first().item.reference();
+        assert_eq!(named.name.item, EntityNameWrapper("Async".intern().to()));
+        let TypeInFrontForm::Names(names) = named.form.item.reference() else {
+            panic!("expected an introduced name, got {named:?}");
+        };
+        assert_eq!(as_parsed(names.0[0].item.reference()).item.item, await_);
+        let starred = block.types_in_front.last().item.reference();
+        assert_eq!(starred.name.item, EntityNameWrapper("Cell".intern().to()));
+        assert_eq!(starred.form.item, TypeInFrontForm::Starred(Starred));
+        let set = block.selection_set.as_ref().expect("the block has a set");
+        let entries = as_selection(set.item.0[0].item.reference()).entries.iter();
+        assert_eq!(
+            entries.map(|entry| entry.item.clone()).collect::<Vec<_>>(),
+            [LayerEntry::Name(await_), LayerEntry::Stays(Stays)]
+        );
+    }
+
+    #[test]
+    fn match_is_a_keyword_before_an_entry() {
+        use DeclarationOrReference::Reference;
+        use IsographSemanticToken::{Arrow, Brace, FieldName, Keyword, LayerName, Star};
+        let (items, errors) = parsed_selections(
+            "match *await chart { _ => {} }",
+            &[
+                (Keyword, "match"),
+                (Star, "*"),
+                (LayerName(Reference), "await"),
+                (FieldName(Reference), "chart"),
+                (Brace, "{"),
+                (Keyword, "_"),
+                (Arrow, "=>"),
+                (Brace, "{"),
+                (Brace, "}"),
+                (Brace, "}"),
+            ],
+        );
+        assert_eq!(errors, vec![]);
+        assert_eq!(as_selection(items[0].item.reference()).entries.len(), 1);
     }
 
     fn first_item_and_error_count(set: &str) -> (SelectionItem, usize) {

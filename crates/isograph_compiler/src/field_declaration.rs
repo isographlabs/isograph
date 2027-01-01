@@ -527,6 +527,14 @@ fn reader_item<TProfile: CompilationProfile>(
         }
         SelectionItem::SelectionSet(set) => reader_selection_set(db, client, scope, parent, set)
             .map(ReaderSelectionItem::SelectionSet),
+        SelectionItem::Block(block) => {
+            let set = block
+                .selection_set
+                .as_ref()
+                .map_err(|()| unparsed_selection(scope.owner))?;
+            reader_selection_set(db, client, scope, parent, set.item.reference())
+                .map(ReaderSelectionItem::SelectionSet)
+        }
         SelectionItem::Loadable(loadable) => {
             reader_loadable(db, client, scope, parent, loadable).map(ReaderSelectionItem::Loadable)
         }
@@ -1047,6 +1055,20 @@ mod tests {
         assert_eq!(
             a,
             declaration_selection_set_of(db.reference(), key("Root", "B"))
+        );
+    }
+
+    #[test]
+    fn types_in_front_of_a_selection_set_and_entries_do_not_change_the_reader_selection_set() {
+        let db = db_with(&[(
+            "src/a.ts",
+            "iso(`entity Pet`) iso(`field Pet.name`) iso(`field Pet.age`) iso(`field Pet.Marked => Cell* Async(*await) { *await name, later: Foo* { *_ age } }`) iso(`field Pet.Plain => { name, later: { age } }`)",
+        )]);
+        let plain = declaration_selection_set_of(db.reference(), key("Pet", "Plain"));
+        assert_eq!(plain.as_ref().map(Option::is_some), true.wrap_ok());
+        assert_eq!(
+            declaration_selection_set_of(db.reference(), key("Pet", "Marked")),
+            plain
         );
     }
 

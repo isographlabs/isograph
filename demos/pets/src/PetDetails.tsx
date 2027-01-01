@@ -2,9 +2,9 @@ import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const PetDetails = iso(`
-  field Pet.PetDetails => {
-    nicknames
-    favoritePhrase
+  field Pet.PetDetails => Async(*await) Result(*catch) {
+    *catch *await nicknames
+    *catch *await favoritePhrase
   }
 `)(({ data }) => {
   return function PetDetailsComponent() {

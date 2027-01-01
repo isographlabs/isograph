@@ -138,3 +138,16 @@ export const keywords = iso(`
     field: fn
   }
 `)(read);
+export const blocks = iso(`
+  field Root.blocks => Async* Result(*catch) {
+    *catch friend
+    later: Async(*await, *now) {
+      match *await friend {
+        Some => {
+          *_ name
+        }
+        None => {}
+      }
+    }
+  }
+`)(read);

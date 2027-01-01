@@ -8,11 +8,12 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::{
     AliasedSelection, Argument, ArgumentListPath, ArgumentSlotPath, BracketItem, BracketToken,
-    Bracketed, CloseBracket, Expectation, IsoLiteralItem, IsoLiteralParsePath,
-    IsographResolutionNode, IsographSemanticToken, ListLiteralPath, ListLiteralValue,
-    ListLiteralValueSlotPath, MatchArm, MatchArmSlotPath, MatchArmsPath, MatchedBrackets,
-    NonBracketToken, NonBracketTokenKind, ObjectEntry, ObjectEntrySlotPath, ObjectLiteralPath,
-    OpenBracket, PayloadValue, PayloadValueSlotPath, RecordDeclarationPath, RecordKeyDeclaration,
+    Bracketed, CloseBracket, Expectation, IntroducedNameSlotPath, IntroducedNamesPath,
+    IsoLiteralItem, IsoLiteralParsePath, IsographResolutionNode, IsographSemanticToken,
+    LayerNameWrapper, ListLiteralPath, ListLiteralValue, ListLiteralValueSlotPath, MatchArm,
+    MatchArmSlotPath, MatchArmsPath, MatchedBrackets, NonBracketToken, NonBracketTokenKind,
+    ObjectEntry, ObjectEntrySlotPath, ObjectLiteralPath, OpenBracket, PayloadValue,
+    PayloadValueSlotPath, RecordDeclarationPath, RecordKeyDeclaration,
     RecordKeyDeclarationSlotPath, RecordedToken, SelectionSetPath, SelectionSlotPath, SplitToken,
     TargetType, TargetTypeArgumentListPath, TargetTypeArgumentSlotPath, TypeAnnotation,
     TypeArgumentListPath, TypeArgumentSlotPath, TypeParameterListPath, TypeParameterNameWrapper,
@@ -119,6 +120,11 @@ pub type CloseBracketPath<'a> = PositionResolutionPath<&'a CloseBracket, Chunked
 type LevelItems<'a> = SafePeekable<std::slice::Iter<'a, WithSpan<BracketItem>>>;
 
 impl ChunkedLevel {
+    pub(crate) fn first_item(&self) -> Option<&ChunkContentItem> {
+        let chunk = self.0.first()?;
+        chunk.item.contents.first().item.reference().wrap_some()
+    }
+
     pub(crate) fn parse_each_chunk<P>(
         &self,
         parent: &mut ItemCursor<'_>,
@@ -183,6 +189,8 @@ pub enum UnparsedChunkItemsParent<'a> {
     SelectionSlot(SelectionSlotPath<'a>),
     MatchArms(MatchArmsPath<'a>),
     MatchArmSlot(MatchArmSlotPath<'a>),
+    IntroducedNames(IntroducedNamesPath<'a>),
+    IntroducedNameSlot(IntroducedNameSlotPath<'a>),
     VariableDeclarationList(VariableDeclarationListPath<'a>),
     VariableDeclarationSlot(VariableDeclarationSlotPath<'a>),
     WrappedValue(WrappedValuePath<'a>),
@@ -216,6 +224,7 @@ pub type UnparsedChunkItemsPath<'a> =
         (<ObjectEntry, UnparsedChunkItems>, ObjectLiteralPath<'a>),
         (<AliasedSelection, UnparsedChunkItems>, SelectionSetPath<'a>),
         (<MatchArm, UnparsedChunkItems>, MatchArmsPath<'a>),
+        (<LayerNameWrapper, UnparsedChunkItems>, IntroducedNamesPath<'a>),
         (<VariableDeclaration, UnparsedChunkItems>, VariableDeclarationListPath<'a>),
         (<PayloadValue, UnparsedChunkItems>, WrappedValuePath<'a>),
         (<ListLiteralValue, UnparsedChunkItems>, ListLiteralPath<'a>),

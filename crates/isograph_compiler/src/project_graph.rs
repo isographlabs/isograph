@@ -193,6 +193,7 @@ fn entry_point<TProfile: CompilationProfile>(
         SelectionItem::Field(_)
         | SelectionItem::Variant(_)
         | SelectionItem::SelectionSet(_)
+        | SelectionItem::Block(_)
         | SelectionItem::Loadable(_) => EntryPointSelection::Selections(graph_selections(
             db,
             client,
@@ -264,16 +265,19 @@ fn graph_selections<TProfile: CompilationProfile>(
                     .ok()
                     .map(|_| GraphSelectionItem::Loadable(value_name(parent))),
             },
-            Node::SelectionSet(set) => match set.parent.reference() {
-                SelectionSetParent::Item(parent) => records
-                    .item_context(db, client, parent)
-                    .ok()
-                    .and_then(|_| value_name(parent))
-                    .map(GraphSelectionItem::SelectionSet),
-                SelectionSetParent::SelectableDeclaration(_)
-                | SelectionSetParent::Selection(_)
-                | SelectionSetParent::VariantSelection(_) => None,
-            },
+            Node::SelectionSet(set) => {
+                let parent = match set.parent.reference() {
+                    SelectionSetParent::Item(parent) => parent.wrap_some(),
+                    SelectionSetParent::Block(block) => block.parent.reference().wrap_some(),
+                    SelectionSetParent::SelectableDeclaration(_)
+                    | SelectionSetParent::Selection(_)
+                    | SelectionSetParent::VariantSelection(_) => None,
+                };
+                parent
+                    .filter(|parent| records.item_context(db, client, parent).is_ok())
+                    .and_then(value_name)
+                    .map(GraphSelectionItem::SelectionSet)
+            }
             Node::Selection(selection) => records
                 .selected_field(db, client, selection.reference())
                 .map(|selected| GraphSelectionItem::Field(selected.field)),

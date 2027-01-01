@@ -360,7 +360,8 @@ fn a_wrapped_type_name_resolves_through_the_payload_to_the_struct() {
     let annotation = match name.parent {
         EntityNameWrapperParent::TypeAnnotation(annotation) => annotation,
         parent @ (EntityNameWrapperParent::EntityDeclaration(_)
-        | EntityNameWrapperParent::TargetType(_)) => {
+        | EntityNameWrapperParent::TargetType(_)
+        | EntityNameWrapperParent::TypeInFront(_)) => {
             panic!("expected a type annotation parent, got {parent:?}")
         }
     };
@@ -1273,7 +1274,8 @@ fn a_type_argument_name_resolves_through_each_enclosing_type_to_the_key() {
     let number = match name.parent {
         EntityNameWrapperParent::TypeAnnotation(annotation) => annotation,
         parent @ (EntityNameWrapperParent::EntityDeclaration(_)
-        | EntityNameWrapperParent::TargetType(_)) => {
+        | EntityNameWrapperParent::TargetType(_)
+        | EntityNameWrapperParent::TypeInFront(_)) => {
             panic!("expected a type annotation parent, got {parent:?}")
         }
     };

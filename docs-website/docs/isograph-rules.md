@@ -145,6 +145,14 @@ export const Banner = iso(`
 
 [Enums and `match`](./match.md) has an example of each.
 
+### `*` in a selection set
+
+- `Async* { ... }` is a starred type in front of a selection set.
+- `Async(*await) { ... }` is a type in front of a selection set that introduces the name `await`.
+- `*await name` is the field `name` with an entry before it. An entry is an introduced name or `*_`. A field can have several entries, as in `*catch *await name`.
+- One or more types can stand after the `=>` of a field, after the `=>` of a `fn` and after an alias, as in `details: Async* Result(*catch) { *catch name }`. No line break can stand between the alias or the `=>` and the `{`, except inside the parentheses of a type.
+- The compiler accepts these forms, and they change nothing yet. A field has the same value and the same type with them as without them.
+
 ### `fn` in a selection set
 
 - `loadHistory: fn() => history` gives a function. The field is constructed when the component calls it.

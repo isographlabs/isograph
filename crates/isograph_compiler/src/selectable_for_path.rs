@@ -261,6 +261,9 @@ fn new_selection_set_record<TProfile: CompilationProfile>(
             require_payload(db, client, parent.reference(), name)?
         }
         SelectionSetParent::Item(parent) => return item_record(db, client, parent, records, visit),
+        SelectionSetParent::Block(block) => {
+            return item_record(db, client, block.parent.reference(), records, visit);
+        }
         SelectionSetParent::Selection(body) => {
             return body_record(db, client, body, records, visit);
         }

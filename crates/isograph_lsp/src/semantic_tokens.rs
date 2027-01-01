@@ -336,7 +336,7 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
         IsographSemanticToken::DirectiveName | IsographSemanticToken::At => {
             (LspTokenType::Decorator, &[])
         }
-        IsographSemanticToken::Variable(role) => {
+        IsographSemanticToken::Variable(role) | IsographSemanticToken::LayerName(role) => {
             (LspTokenType::Parameter, declaration_modifiers(role))
         }
         IsographSemanticToken::Boolean => (
@@ -352,6 +352,7 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
         IsographSemanticToken::Period
         | IsographSemanticToken::Colon
         | IsographSemanticToken::Arrow
+        | IsographSemanticToken::Star
         | IsographSemanticToken::Parenthesis
         | IsographSemanticToken::Brace
         | IsographSemanticToken::Content
@@ -1014,6 +1015,9 @@ mod tests {
             IsographSemanticToken::ObjectKey(DeclarationOrReference::Declaration),
             IsographSemanticToken::EnumMember(DeclarationOrReference::Reference),
             IsographSemanticToken::EnumMember(DeclarationOrReference::Declaration),
+            IsographSemanticToken::Star,
+            IsographSemanticToken::LayerName(DeclarationOrReference::Reference),
+            IsographSemanticToken::LayerName(DeclarationOrReference::Declaration),
         ];
         assert_eq!(
             tokens.map(lsp_type_and_modifiers),
@@ -1057,6 +1061,12 @@ mod tests {
                 (SemanticTokenType::ENUM_MEMBER, vec![]),
                 (
                     SemanticTokenType::ENUM_MEMBER,
+                    SemanticTokenModifier::DECLARATION.wrap_vec(),
+                ),
+                (SemanticTokenType::OPERATOR, vec![]),
+                (SemanticTokenType::PARAMETER, vec![]),
+                (
+                    SemanticTokenType::PARAMETER,
                     SemanticTokenModifier::DECLARATION.wrap_vec(),
                 ),
             ]

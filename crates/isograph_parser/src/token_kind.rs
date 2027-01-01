@@ -70,6 +70,8 @@ pub(crate) enum IsographLangTokenKind {
     Period,
     #[token(",")]
     Comma,
+    #[token("*")]
+    Star,
 
     #[token("\"", lex_string)]
     StringLiteral,

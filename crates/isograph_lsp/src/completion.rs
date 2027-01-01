@@ -183,6 +183,13 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::SelectionSet(_)
         | IsographResolutionNode::Selection(_)
         | IsographResolutionNode::VariantSelection(_)
+        | IsographResolutionNode::Block(_)
+        | IsographResolutionNode::TypeInFront(_)
+        | IsographResolutionNode::Starred(_)
+        | IsographResolutionNode::IntroducedNames(_)
+        | IsographResolutionNode::IntroducedNameSlot(_)
+        | IsographResolutionNode::LayerNameWrapper(_)
+        | IsographResolutionNode::Stays(_)
         | IsographResolutionNode::MatchArms(_) => None,
     }
 }

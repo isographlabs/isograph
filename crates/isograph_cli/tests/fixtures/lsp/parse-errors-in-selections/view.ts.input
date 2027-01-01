@@ -17,3 +17,14 @@ export const entryWithoutValue = iso(`field Root.entryWithoutValue => { range(Ra
 export const valueWithoutVariant = iso(`field Root.valueWithoutVariant => { size(Size.) }`)(f);
 export const numberWithoutDecimals = iso(`field Root.numberWithoutDecimals => { number(1.) }`)(f);
 export const unclosedString = iso(`field Root.unclosedString => { "open }`)(f);
+export const starWithoutSet = iso(`field Root.starWithoutSet => { later: Async* }`)(f);
+export const nameWithoutSet = iso(`field Root.nameWithoutSet => { later: Async(*await) }`)(f);
+export const fieldWithoutSet = iso(`field Root.fieldWithoutSet => Async*`)(f);
+export const setOnTheNextLine = iso(`field Root.setOnTheNextLine => Async*
+{ name }`)(f);
+export const introducedStarWithoutName = iso(`field Root.introducedStarWithoutName => { later: Async(*) { name } }`)(f);
+export const entryWithANumber = iso(`field Root.entryWithANumber => { *42 name }`)(f);
+export const introducedNamesWithoutComma = iso(`field Root.introducedNamesWithoutComma => { later: Async(*await now) { name } }`)(f);
+export const introducedNameWithoutStar = iso(`field Root.introducedNameWithoutStar => { later: Async(*await, now) { name } }`)(f);
+export const entryWithoutField = iso(`field Root.entryWithoutField => { *await }`)(f);
+export const starAsValue = iso(`field Root.starAsValue => { number(1, *) }`)(f);

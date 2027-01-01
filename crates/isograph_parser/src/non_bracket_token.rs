@@ -30,6 +30,8 @@ pub enum NonBracketTokenKind {
     Period,
     #[display("comma (',')")]
     Comma,
+    #[display("star ('*')")]
+    Star,
     #[display("string literal (e.g. '\"...\"')")]
     StringLiteral,
 }
@@ -131,6 +133,7 @@ impl From<IsographLangTokenKind> for SplitToken {
             }
             IsographLangTokenKind::Period => SplitToken::NonBracket(NonBracketTokenKind::Period),
             IsographLangTokenKind::Comma => SplitToken::NonBracket(NonBracketTokenKind::Comma),
+            IsographLangTokenKind::Star => SplitToken::NonBracket(NonBracketTokenKind::Star),
             IsographLangTokenKind::StringLiteral => {
                 SplitToken::NonBracket(NonBracketTokenKind::StringLiteral)
             }
