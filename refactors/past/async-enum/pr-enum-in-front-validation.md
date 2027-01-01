@@ -92,7 +92,7 @@ The memo `in_front_of_selection_set` returns the field for one entity. Its argum
 - `Async(*x, *x)` therefore gets only the message of rule 3.
 - `_` is a name like every other one in this PR. [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md) makes it an error of its own and takes it out of rule 4.
 
-- A selection set ends where it ends in the text, also if a nested `fn` is between. A name that a type outside a nested `fn` introduces therefore cannot be introduced again inside that `fn`, although no entry inside the `fn` can use the name from outside, which is rule 2 of [pr-entry-validation.md](./pr-entry-validation.md).
+- A selection set ends where it ends in the text, also if a nested `fn` is between. A name that a type outside a nested `fn` introduces therefore cannot be introduced again inside that `fn`, although no entry inside the `fn` can use the name from outside, which is rule 1 of [pr-entry-validation.md](./pr-entry-validation.md).
 
 The three questions of [pico.md](../../../docs-website/docs/design-docs/pico.md) for the call of the memo in `check_types_in_front`:
 

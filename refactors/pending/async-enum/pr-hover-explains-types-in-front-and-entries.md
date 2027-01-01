@@ -159,6 +159,6 @@ A subagent that did not write the PR reviews it, and the owner does not approve 
 - The hover of a type in front, of an introduced name, of an entry and of `*_` is one PR. Changes 2 and 3 without `entry_hover_markdown` need only [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), so they can be a PR of their own before the validation.
 - A layer is shown as the part of the type that starts at it. For the outermost layer, that is the whole type. The other option shows only the name of the entity of the layer.
 - The hover reads no fact about whether a type can stand in front of a selection set. A type with the error of rule 2 of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md), such as an enum `Stay` of the project, gets the same third paragraph.
-- An entry whose layer is of another type than the one that introduced its name shows that layer, and the error of rule 5 of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) says the rest.
+- An entry whose layer is of another type than the one that introduced its name shows that layer, and the error of rule 3 of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) says the rest.
 - The compiler exports `enclosing_types_of_item` and `entry_layers`, and the language server writes the text from them. `selection_hover` is the other way, in which a function of the compiler returns the facts of one hover.
 - The names of the functions and of the field and the texts are proposals.
