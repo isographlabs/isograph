@@ -2,7 +2,7 @@ not behavior-preserving
 
 ## What
 
-`isograph lsp` gives each request to the editor a fresh ID. After a daemon restarts, a late reply to the old daemon cannot answer a request of the new one. Requests from the editor keep their IDs.
+`isograph lsp` gives each request from a daemon to the editor a fresh ID. After a daemon restarts, a late reply to the old daemon cannot answer a request of the new one. Requests from the editor keep their IDs.
 
 ## Why
 
