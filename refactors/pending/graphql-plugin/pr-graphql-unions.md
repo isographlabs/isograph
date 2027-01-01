@@ -46,13 +46,24 @@ fn possible_types<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> Option<BTreeSet<EntityName>>;
 
-struct Selections {
-    fields: BTreeMap<SelectedField, Option<LinkedSelections>>,
-    fragments: Option<BTreeMap<EntityName, Selections>>,
+struct LinkedSelections {
+    object: EntityName,
+    list_depth: usize,
+    target: Target,
+}
+
+enum Target {
+    Concrete(Concrete),
+    Abstract(BTreeMap<EntityName, Concrete>),
+}
+
+struct Concrete {
+    identity: Identity,
+    selections: Selections,
 }
 ```
 
-[The schema reader](../../../crates/graphql_plugin/src/graphql_schema.rs) gathers the members of one union from its definition and extensions. `None` means the schema supplies no such union. Both the enum and the generated mapping need every member, including the ones with no selected fields. [The plugin](../../../crates/graphql_plugin/src/lib.rs) lists the union in `entity_names`, supplies its description and definition location and returns `EntityBody::Enum` with no type parameters, `EnumDirectiveSet::None` and a `Variant` with the corresponding object type as payload for each member. The variant and object use the same iso name. The query uses the schema name.
+[The schema reader](../../../crates/graphql_plugin/src/graphql_schema.rs) adds `TypeKind::Union` and gathers the members of one union from its definition and extensions. `None` means the schema supplies no such union. Both the enum and the generated mapping need every member, including the ones with no selected fields. [The plugin](../../../crates/graphql_plugin/src/lib.rs) lists the union in `entity_names`, supplies its description and definition location and returns `EntityBody::Enum` with no type parameters, `EnumDirectiveSet::None` and a `Variant` with the corresponding object type as payload for each member. The variant and object use the same iso name. The query uses the schema name. For a schema name that cannot be an iso variant, the [naming decision](./pr-graphql-enums.md) also applies here.
 
 [RequestBuilder::select](../../../crates/graphql_plugin/src/request.rs) follows a `VariantStep` into a fragment only when the step's entity is the union of the current link. It follows the variants of the surrounding `Async`, `Result` and `Option` on the same link. For example, `Result.Ok` cannot select a union member called `Ok`. Within each fragment the builder merges the fields of all readers by field and arguments, including nested selections. A nested `fn` still has its own plan.
 
@@ -85,6 +96,14 @@ type Link = { readonly listDepth: number } & (
   | { readonly kind: 'Concrete'; readonly object: Concrete }
   | { readonly kind: 'Abstract'; readonly fragments: ReadonlyArray<Concrete> }
 );
+
+function mapLinks(
+  value: unknown,
+  listDepth: number,
+  writeObject: (object: ResponseObject, indexes: ReadonlyArray<number>) => DataId | StoreLink,
+): unknown;
+
+function itemsOf(value: unknown, listDepth: number): Iterable<DataId | StoreLink>;
 ```
 
 The generated fragments include every possible type. [The request](../../../crates/graphql_plugin/src/fetch.ts) follows the generated list depth and looks up each non-null object's `__typename` in those fragments. The `Id` instruction reads the generated response key of the ID selection. `Path` uses the parent, field, arguments and every list index. `Query` uses the query object's fixed identity.
