@@ -22,8 +22,8 @@ pub(crate) struct ConfigPathsEvent {
 }
 
 enum Connection {
-    Connecting(Vec<Message>),
-    ConfigChangedWhileConnecting(Vec<Message>),
+    Connecting(Vec<Queued>),
+    ConfigChangedWhileConnecting(Vec<Queued>),
     Connected(ServerConnection),
     NotStarted,
 }

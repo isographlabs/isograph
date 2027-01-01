@@ -181,9 +181,14 @@ impl ProxyState {
 }
 
 enum Connection {
-    Connecting(Vec<Message>),
+    Connecting(Vec<Queued>),
     Connected(ServerConnection),
     NotStarted,
+}
+
+enum Queued {
+    Editor(Frame),
+    Composed(Message),
 }
 
 #[derive(Default)]
@@ -203,6 +208,7 @@ fn open_document(
     state: &mut ProxyState,
     item: TextDocumentItem,
     config: Result<Option<ConfigPath>, DiscoverError>,
+    open: Queued,
 ) -> Vec<ProxyEffect>;
 fn close_document(state: &mut ProxyState, uri: &Uri) -> Vec<ProxyEffect>;
 fn from_daemon(state: &mut ProxyState, event: DaemonMessageEvent) -> Vec<ProxyEffect>;
@@ -210,6 +216,8 @@ fn daemon_closed(state: &mut ProxyState, event: DaemonClosedEvent) -> Vec<ProxyE
 fn disconnect(state: &mut ProxyState, config: &ConfigPath) -> Vec<ProxyEffect>;
 fn next_step(daemon: &mut Daemon, at: Instant) -> NextStep;
 ```
+
+The proxy queues each received request and notification as `Queued::Editor`. It inspects [`Frame.message`](../../../crates/isograph_cli/src/lsp_frame.rs#L25-L28) to route a request, match a cancellation or remove messages on close. Replay forwards `Frame.bytes` unchanged, so waiting for initialization preserves extension fields and the exact JSON representation of large numbers. The proxy uses `Queued::Composed` for messages it creates, including a new `didOpen` with the latest text after a restart or project change. [Replies to daemon requests](./pr-proxy-refresh.md) bypass the queue.
 
 The CLI sends `isograph/compile`, `isograph/errors`, `isograph/graph` and `isograph/watchErrors` [directly to the daemon](../../../crates/isograph_cli/src/state.rs#L191-L234). The proxy answers these four methods on editor stdio with the [usual MethodNotFound response](../../../crates/isograph_cli/src/state.rs#L285-L294) and the request's ID. The [server in the proxy](../../../crates/isograph_cli/src/daemon.rs#L186-L220) has no disk reader to complete a project read.
 
