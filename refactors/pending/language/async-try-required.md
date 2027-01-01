@@ -655,6 +655,79 @@ data: ReadonlyCell<
 >;
 ```
 
+## Which block removes a layer
+
+Several blocks can be around one selection, and more than one of them can have a keyword of the same kind. Every layer is removed at most once, and it goes to exactly one block. Three rules decide which block that is.
+
+1. A name acts first. It removes its one layer, and the layer goes to the keyword that introduced the name, also when a nearer block has a keyword of the same kind.
+2. For every other layer, only the nearest block around the selection that has a keyword of that kind counts. If that keyword is starred, it removes the layer. If that keyword introduces a name, the layer stays at its field, and a starred keyword of a block further out does not remove it.
+3. Keywords of different kinds never compete, because each removes only the layers of its own enum.
+
+In this field, both the field and `contact` have `required`:
+
+```ts
+export const PetContact = iso(`
+  field Pet.PetContact async* try* required* {
+    tagline
+    contact: required(*nonNull) => {
+      tagline
+      *nonNull owner {
+        phone
+      }
+    }
+  }
+`)(({ data }) => …);
+```
+
+```ts
+data: ReadonlyCell<
+  Async<
+    Result<
+      Option<{
+        tagline: string;
+        contact: Option<{
+          tagline: Option<string>;
+          owner: { phone: string };
+        }>;
+      }>
+    >
+  >
+>;
+```
+
+- The first `tagline` is outside `contact`. The nearest block with `required` is the field, and its keyword is starred, so the `Option` goes to the field.
+- `owner` has the name `*nonNull`, so its `Option` goes to `contact`.
+- The second `tagline` is inside `contact` and has no name. The nearest block with `required` is `contact`, and its keyword introduces a name, so the `Option` stays. The `required*` of the field does not remove it.
+- `contact` has neither `async` nor `try`, so the keywords of the field remove every `Async` and every `Result` inside it.
+
+In this field, a name moves a layer past a nearer block:
+
+```ts
+export const PetProfile = iso(`
+  field Pet.PetProfile async(*await) => try* {
+    *await name
+    later: async* {
+      tagline
+      *await age
+    }
+  }
+`)(({ data }) => …);
+```
+
+```ts
+data: ReadonlyCell<
+  Async<
+    Result<{
+      name: string;
+      later: Async<{ tagline: Option<string>; age: number }>;
+    }>
+  >
+>;
+```
+
+- `age` is inside `later`, and it has the name of the field's `async`. Its `Async` goes to the field, so the field waits for `age`, and `later` does not.
+- `tagline` has no name. The nearest block with `async` is `later`, and its keyword is starred, so the `Async` of `tagline` goes to `later`.
+
 ## The value of a block
 
 Each keyword of a block is one layer of the block. The value of that layer follows from the layers that the keyword removed.
