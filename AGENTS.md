@@ -107,6 +107,7 @@ The fields that a project declares itself have two kinds:
 - Nothing in a design doc is built before the owner approves it. If the code does not fit the doc, stop and ask.
 - Before you give the owner a doc to read, check that it is not built and not being built: no commit on `i2`, no open PR and no worktree of another session has it. Never offer a doc of built work for review.
 - A PR file describes one change, the smallest that can land on its own, and only what a builder of that change needs. A rule, an ability, a rename or a demo change that can land separately is a PR file of its own.
+- A rule for authors gets its error from the general mechanism, with a message that the compiler already has. No check and no message is written for one construct or one type, such as braces inside a `Cell`.
 - The first sentence of a page says what its subject is, and what it does follows at once. No introduction about the reader's problems.
 - Guides for people and references for agents are separate pages. A guide is short and shows how to do something. A reference is complete: each type, function, contract and error. Both follow the section "Don't sound like an LLM" of `~/code/dotfiles/agents/AGENTS.md`.
 - A PR that changes the API for plugins also updates `docs-website/docs/plugins/writing-a-plugin.md` and `docs-website/docs/plugins/plugin-api.md`. The trait `Plugin`, each of its functions and each type of the API have a `///` comment that a plugin author understands without other knowledge, and `plugin-api.md` shows the trait with these comments.
