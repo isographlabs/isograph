@@ -147,3 +147,8 @@ struct PresidentList @description(
     "Cleveland appears once, although he served two terms."
   )
 }
+
+struct Facts @description("One response has both facts about a president.") {
+  birthplace: String
+  funFact: String
+}

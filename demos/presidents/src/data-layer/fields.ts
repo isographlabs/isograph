@@ -8,6 +8,7 @@ import {
 import { iso } from '../__isograph/iso';
 import type {
   Connection,
+  Facts,
   Option,
   President,
   PresidentList,
@@ -18,7 +19,6 @@ import { favorite } from '../favorites';
 import { createCell } from './createCell';
 import { latestRecord, loaded } from './latestRecord';
 import { promisedRecord } from './promisedRecord';
-import { sendRequest } from './request';
 
 export const isFavorite = iso(`
   field President.isFavorite @description(
@@ -57,37 +57,40 @@ export const yearsInOffice = iso(`
 export const funFact = iso(`
   field President.funFact(
     cache: ResponseCache @global
-  ) @disposable @description(
+  ) to Async<Result<String>> @disposable @description(
     "Each construction sends its own request, unless the fetch cache is on."
   )
 `)(({ parameters: { cache }, self }) =>
-  logLifetime(`President(${self}).funFact`, () =>
-    sendRequest<string>(cache, `/fun-fact?id=${self}`),
-  ),
+  logLifetime(`President(${self}).funFact`, () => {
+    const [wrapper, cancel] = cache.fetch<string>(`/fun-fact?id=${self}`);
+    return [latestRecord(loaded(wrapper)), cancel];
+  }),
 );
 
 export const birthplace = iso(`
   field President.birthplace(
     cache: ResponseCache @global
-  ) @disposable @description(
+  ) to Async<Result<String>> @disposable @description(
     "Each construction sends its own request, unless the fetch cache is on."
   )
 `)(({ parameters: { cache }, self }) =>
-  logLifetime(`President(${self}).birthplace`, () =>
-    sendRequest<string>(cache, `/birthplace?id=${self}`),
-  ),
+  logLifetime(`President(${self}).birthplace`, () => {
+    const [wrapper, cancel] = cache.fetch<string>(`/birthplace?id=${self}`);
+    return [latestRecord(loaded(wrapper)), cancel];
+  }),
 );
 
-type Facts = { readonly birthplace: string; readonly funFact: string };
-
 export const facts = iso(`
-  field President.facts(cache: ResponseCache @global) @disposable @description(
+  field President.facts(
+    cache: ResponseCache @global
+  ) to Async<Result<Facts>> @disposable @description(
     "One request returns the birthplace and the fun fact."
   )
 `)(({ parameters: { cache }, self }) =>
-  logLifetime(`President(${self}).facts`, () =>
-    sendRequest<Facts>(cache, `/facts?id=${self}`),
-  ),
+  logLifetime(`President(${self}).facts`, () => {
+    const [wrapper, cancel] = cache.fetch<Facts>(`/facts?id=${self}`);
+    return [latestRecord(loaded(wrapper)), cancel];
+  }),
 );
 
 export const asString = iso(`

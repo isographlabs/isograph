@@ -49,6 +49,7 @@ import type loadable__7567d5f805394b4c from './loadables/7567d5f805394b4c/loadab
 import type {
   Async,
   Connection,
+  Facts,
   Option,
   President,
   PresidentList,
@@ -56,11 +57,12 @@ import type {
   Term,
 } from './types';
 
-type Type0__President = ConstructedField<Async<Result<President>>>;
-type Type1__Term = ItemCleanupPair<
+type Type0__Result = ItemCleanupPair<ConstructedField<Async<Result<string>>>>;
+type Type1__President = ConstructedField<Async<Result<President>>>;
+type Type2__Term = ItemCleanupPair<
   ConstructedField<Async<Result<Option<Term>>>>
 >;
-type Type2__Term = ConstructedField<Async<Result<Term>>>;
+type Type3__Term = ConstructedField<Async<Result<Term>>>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'entity ResponseCache', $T>,
 ): Entity;
@@ -90,13 +92,21 @@ export function iso<$T>(
 ): IdentityWithInput<President__ZoomablePortrait__param>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.birthplace', $T>,
-): DisposableIdentityWithInput<President__birthplace__param>;
+): <F extends (input: President__birthplace__param) => Type0__Result>(
+  field: F,
+) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.facts', $T>,
-): DisposableIdentityWithInput<President__facts__param>;
+): <
+  F extends (
+    input: President__facts__param,
+  ) => ItemCleanupPair<ConstructedField<Async<Result<Facts>>>>,
+>(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.funFact', $T>,
-): DisposableIdentityWithInput<President__funFact__param>;
+): <F extends (input: President__funFact__param) => Type0__Result>(
+  field: F,
+) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.isFavorite', $T>,
 ): IdentityWithInput<President__isFavorite__param>;
@@ -111,11 +121,11 @@ export function iso<$T>(
 ): <
   F extends (
     input: PresidentId__fetch__param,
-  ) => ItemCleanupPair<Type0__President>,
+  ) => ItemCleanupPair<Type1__President>,
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field PresidentRef.fetch', $T>,
-): <F extends (input: PresidentRef__fetch__param) => Type0__President>(
+): <F extends (input: PresidentRef__fetch__param) => Type1__President>(
   field: F,
 ) => F;
 export function iso<$T>(
@@ -135,7 +145,7 @@ export function iso<$T>(
 ): IdentityWithInput<Root__TimelinePage__param>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.neighbor', $T>,
-): <F extends (input: Root__neighbor__param) => Type1__Term>(field: F) => F;
+): <F extends (input: Root__neighbor__param) => Type2__Term>(field: F) => F;
 export function iso<$T>(
   literal:
     & $T
@@ -154,7 +164,7 @@ export function iso<$T>(
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.term', $T>,
-): <F extends (input: Root__term__param) => Type1__Term>(field: F) => F;
+): <F extends (input: Root__term__param) => Type2__Term>(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field SillyPet.greeting', $T>,
 ): IdentityWithInput<SillyPet__greeting__param>;
@@ -177,7 +187,7 @@ export function iso<$T>(
 ): IdentityWithInput<Term__TimelineRow__param>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Term.predecessor', $T>,
-): <F extends (input: Term__predecessor__param) => Type1__Term>(field: F) => F;
+): <F extends (input: Term__predecessor__param) => Type2__Term>(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Term.yearsInOffice', $T>,
 ): <F extends (input: Term__yearsInOffice__param) => ConstructedField<string>>(
@@ -185,12 +195,12 @@ export function iso<$T>(
 ) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field TermId.fetch', $T>,
-): <F extends (input: TermId__fetch__param) => ItemCleanupPair<Type2__Term>>(
+): <F extends (input: TermId__fetch__param) => ItemCleanupPair<Type3__Term>>(
   field: F,
 ) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field TermRef.fetch', $T>,
-): <F extends (input: TermRef__fetch__param) => Type2__Term>(field: F) => F;
+): <F extends (input: TermRef__fetch__param) => Type3__Term>(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field<T> T.luckyNumber', $T>,
 ): <F extends <T>(input: every_type__luckyNumber__param<T>) => unknown>(

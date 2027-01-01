@@ -52,6 +52,12 @@ export type Edge<$2$T> = {
 } & {
   readonly [nominal]: readonly ['Edge', (value: $2$T) => $2$T];
 };
+export type Facts = {
+  readonly birthplace: string;
+  readonly funFact: string;
+} & {
+  readonly [nominal]: readonly ['Facts'];
+};
 export type Medical = {
   /** Harding’s cause of death appears as “Likely a heart attack”. */
   readonly reason: string;

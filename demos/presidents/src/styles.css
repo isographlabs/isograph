@@ -849,10 +849,6 @@ button {
   margin-top: 0.7rem;
 }
 
-.timeline-facts .step {
-  margin-top: 0.6rem;
-}
-
 .next-page {
   display: grid;
   place-content: center;

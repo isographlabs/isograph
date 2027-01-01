@@ -1,10 +1,8 @@
 import { useCell } from '@isograph/react';
-import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
-import { ReadRequest } from '../ReadRequest';
-import { ErrorBoundary } from './ErrorBoundary';
+import { ReadCell } from '../ReadCell';
 
 export const TimelineRow = iso(`
   field Term.TimelineRow @description(
@@ -17,7 +15,16 @@ export const TimelineRow = iso(`
         Ready => match {
           Err => {}
           Ok => {
-            facts
+            match facts {
+              Pending => {}
+              Ready => match {
+                Err => {}
+                Ok => {
+                  birthplace
+                  funFact
+                }
+              }
+            }
           }
         }
       }
@@ -39,36 +46,25 @@ export const TimelineRow = iso(`
       <div className="timeline-row">
         <Card onSelect={onSelect} />
         <div className="timeline-facts">
-          <ErrorBoundary
-            fallback={(reset) => (
-              <>
-                <p>The facts did not load.</p>
-                <button
-                  type="button"
-                  className="step"
-                  onClick={() => {
-                    facts.retry();
-                    reset();
-                  }}
-                >
-                  Try again
-                </button>
-              </>
-            )}
-          >
-            <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
-              <ReadRequest request={facts}>
-                {({ birthplace, funFact }) => (
-                  <dl>
-                    <dt>Born in</dt>
-                    <dd>{birthplace}</dd>
-                    <dt>Fun fact</dt>
-                    <dd>{funFact}</dd>
-                  </dl>
-                )}
-              </ReadRequest>
-            </Suspense>
-          </ErrorBoundary>
+          <ReadCell cell={facts}>
+            {(facts) => {
+              if (facts.kind === 'Async.Pending') {
+                return <p className="fun-fact-pending">Loading…</p>;
+              }
+              if (facts.value.kind === 'Result.Err') {
+                return <p>The facts did not load.</p>;
+              }
+              const { birthplace, funFact } = facts.value.value;
+              return (
+                <dl>
+                  <dt>Born in</dt>
+                  <dd>{birthplace}</dd>
+                  <dt>Fun fact</dt>
+                  <dd>{funFact}</dd>
+                </dl>
+              );
+            }}
+          </ReadCell>
         </div>
       </div>
     );

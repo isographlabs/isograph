@@ -3,11 +3,10 @@ import {
   UNASSIGNED_STATE,
   useUpdatableDisposableClearableState,
 } from '@isograph/react-disposable-state';
-import { Suspense } from 'react';
+import type { ReadonlyCell } from '@isograph/runtime';
 import { iso } from '../../__isograph/iso';
+import type { Async, Name, Result } from '../../__isograph/types';
 import { log } from '../../log';
-import { ReadRequest } from '../ReadRequest';
-import { ErrorBoundary } from './ErrorBoundary';
 
 export const RevealFunFact = iso(`
   field President.RevealFunFact @description(
@@ -25,66 +24,21 @@ export const RevealFunFact = iso(`
     const { loadFacts } = useCell(data);
     const { state, setState, clearState } =
       useUpdatableDisposableClearableState<ReturnType<typeof loadFacts>[0]>();
+    const load = () => setState(loadFacts());
     return (
       <div className="fun-fact">
         {state === UNASSIGNED_STATE ? (
-          <button
-            type="button"
-            className="step"
-            onClick={() => setState(loadFacts())}
-          >
+          <button type="button" className="step" onClick={load}>
             Reveal fun fact
           </button>
         ) : (
           <>
-            <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
-              <ErrorBoundary
-                fallback={(reset) => (
-                  <>
-                    <p>The fun fact did not load.</p>
-                    <button
-                      type="button"
-                      className="step"
-                      onClick={() => {
-                        state.funFact.retry();
-                        reset();
-                      }}
-                    >
-                      Try again
-                    </button>
-                  </>
-                )}
-              >
-                <ReadRequest request={state.funFact}>
-                  {(funFact) => <p>{funFact}</p>}
-                </ReadRequest>
-              </ErrorBoundary>
-              <ErrorBoundary
-                fallback={(reset) => (
-                  <>
-                    <p>The birthplace did not load.</p>
-                    <button
-                      type="button"
-                      className="step"
-                      onClick={() => {
-                        state.birthplace.retry();
-                        reset();
-                      }}
-                    >
-                      Try again
-                    </button>
-                  </>
-                )}
-              >
-                <ReadRequest request={state.birthplace}>
-                  {(birthplace) => (
-                    <p>
-                      {state.name} was born in {birthplace}.
-                    </p>
-                  )}
-                </ReadRequest>
-              </ErrorBoundary>
-            </Suspense>
+            <FunFact funFact={state.funFact} onTryAgain={load} />
+            <Birthplace
+              name={state.name}
+              birthplace={state.birthplace}
+              onTryAgain={load}
+            />
             <button type="button" className="step" onClick={clearState}>
               Hide fun fact
             </button>
@@ -94,3 +48,57 @@ export const RevealFunFact = iso(`
     );
   };
 });
+
+function FunFact({
+  funFact,
+  onTryAgain,
+}: {
+  readonly funFact: ReadonlyCell<Async<Result<string>>>;
+  readonly onTryAgain: () => void;
+}) {
+  const value = useCell(funFact);
+  if (value.kind === 'Async.Pending') {
+    return <p className="fun-fact-pending">Loading…</p>;
+  }
+  if (value.value.kind === 'Result.Err') {
+    return (
+      <>
+        <p>The fun fact did not load.</p>
+        <button type="button" className="step" onClick={onTryAgain}>
+          Try again
+        </button>
+      </>
+    );
+  }
+  return <p>{value.value.value}</p>;
+}
+
+function Birthplace({
+  name,
+  birthplace,
+  onTryAgain,
+}: {
+  readonly name: Name;
+  readonly birthplace: ReadonlyCell<Async<Result<string>>>;
+  readonly onTryAgain: () => void;
+}) {
+  const value = useCell(birthplace);
+  if (value.kind === 'Async.Pending') {
+    return <p className="fun-fact-pending">Loading…</p>;
+  }
+  if (value.value.kind === 'Result.Err') {
+    return (
+      <>
+        <p>The birthplace did not load.</p>
+        <button type="button" className="step" onClick={onTryAgain}>
+          Try again
+        </button>
+      </>
+    );
+  }
+  return (
+    <p>
+      {name} was born in {value.value.value}.
+    </p>
+  );
+}

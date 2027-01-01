@@ -40,8 +40,8 @@ digraph {
   subgraph "cluster President.RevealFunFact" {
     graph [label=<field <B>President.RevealFunFact</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "President.RevealFunFact$0" [label=<fn loadFacts> color="#c9b3ec" fillcolor="#f1eafc"]
-    "President.RevealFunFact$0$0" [label=<<B>President.birthplace</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "President.RevealFunFact$0$1" [label=<<B>President.funFact</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "President.RevealFunFact$0$0" [label=<<B>President.birthplace</B> to <B>Async&lt;Result&lt;String&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "President.RevealFunFact$0$1" [label=<<B>President.funFact</B> to <B>Async&lt;Result&lt;String&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "President.RevealFunFact$0$2" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "President.RevealFunFact$0"}
   }
@@ -284,7 +284,13 @@ digraph {
     "Term.TimelineRow$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
     "Term.TimelineRow$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
     "Term.TimelineRow$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.TimelineRow$1$0$1$1$0" [label=<<B>President.facts</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.TimelineRow$1$0$1$1$0" [label=<<B>President.facts</B> to <B>Async&lt;Result&lt;Facts&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.TimelineRow$1$0$1$1$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Term.TimelineRow$1$0$1$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Term.TimelineRow$1$0$1$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Term.TimelineRow$1$0$1$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Term.TimelineRow$1$0$1$1$0$1$1$0" [label=<<B>Facts.birthplace</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.TimelineRow$1$0$1$1$0$1$1$1" [label=<<B>Facts.funFact</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Term.TimelineRow$0"; "Term.TimelineRow$1"}
   }
   subgraph "cluster Term.yearsInOffice" {
@@ -472,6 +478,12 @@ digraph {
   "Term.TimelineRow$1$0$1" -> "Term.TimelineRow$1$0$1$0"
   "Term.TimelineRow$1$0$1" -> "Term.TimelineRow$1$0$1$1"
   "Term.TimelineRow$1$0$1$1" -> "Term.TimelineRow$1$0$1$1$0"
+  "Term.TimelineRow$1$0$1$1$0" -> "Term.TimelineRow$1$0$1$1$0$0"
+  "Term.TimelineRow$1$0$1$1$0" -> "Term.TimelineRow$1$0$1$1$0$1"
+  "Term.TimelineRow$1$0$1$1$0$1" -> "Term.TimelineRow$1$0$1$1$0$1$0"
+  "Term.TimelineRow$1$0$1$1$0$1" -> "Term.TimelineRow$1$0$1$1$0$1$1"
+  "Term.TimelineRow$1$0$1$1$0$1$1" -> "Term.TimelineRow$1$0$1$1$0$1$1$0"
+  "Term.TimelineRow$1$0$1$1$0$1$1" -> "Term.TimelineRow$1$0$1$1$0$1$1$1"
   "TermRef.fetch$0" -> "TermRef.fetch$0$0"
   "fn$0" -> "Root.MountRushmorePage$0" [lhead="cluster Root.MountRushmorePage" color="#4f6fc4" penwidth=1.8 minlen=3]
   "fn$2" -> "Root.TimelinePage$0" [lhead="cluster Root.TimelinePage" color="#4f6fc4" penwidth=1.8 minlen=3]

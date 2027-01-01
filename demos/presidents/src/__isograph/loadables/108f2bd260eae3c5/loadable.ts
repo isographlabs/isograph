@@ -1585,7 +1585,7 @@ const getRecordPlan27 = (): NestedPlan => (recordPlan27 ??= {
       data: null,
     },
     {
-      kind: 'ConstructDisposableOpaqueField',
+      kind: 'ConstructDisposableField',
       field: President__birthplace__resolver,
       selfKey: 'id',
       args: [
@@ -1598,9 +1598,10 @@ const getRecordPlan27 = (): NestedPlan => (recordPlan27 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructDisposableOpaqueField',
+      kind: 'ConstructDisposableField',
       field: President__funFact__resolver,
       selfKey: 'id',
       args: [
@@ -1613,6 +1614,7 @@ const getRecordPlan27 = (): NestedPlan => (recordPlan27 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',
