@@ -50,6 +50,7 @@ This is about the design. What gets built is still only what the owner asked for
 
 - Demos, tests, docs and this file can go directly to `i2` after a diff review and checks.
 - All other changes require a PR. Each PR contains one commit and is as small as possible. A subagent that did not write the PR reviews it.
+- Report each PR that needs the owner's review as soon as the owner can review it. Include the link and what changes. Leave out drafts, PRs awaiting independent review and PRs with unresolved findings.
 - The owner approves each PR before it lands. Only a strictly trivial and uncontroversial PR can land without owner approval.
 - The owner approves every code change to the core libraries that do not depend on Isograph, including trivial changes. These include `pico`, `pico_macros`, `pico-js`, the React hooks and disposable state, `reference-counted-pointer`, `prelude`, `resolve_position`, `scoped_stack` and similar libraries.
 - "LGTM" or a checked box is the approval. Land it without asking again. "I won't review it" means that the owner is away, and the PR waits.
