@@ -39,4 +39,4 @@ Each request records its own success or failure. A null at a non-null position f
 - A [linked client field](./graphql-plugin/pr-graphql-linked-requests.md) or [nested `fn` on a search result](./graphql-plugin/pr-graphql-abstract-requests.md) can fetch more fields by ID.
 - [Schema diagnostics and editor support](./graphql-plugin/graphql-schema-and-editor.md) report errors at the offending declaration and update hover from unsaved schema edits.
 
-Work on the [GitHub issue and PR browser](./github-demo.md) starts after the plugin supports these features.
+The [read-only GitHub browser](./github-demo.md) uses queries and the shared store. Pets exercises mutations.
