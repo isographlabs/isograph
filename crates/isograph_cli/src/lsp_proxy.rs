@@ -348,7 +348,15 @@ fn record_change(state: &mut ProxyState, params: lsp_types::DidChangeTextDocumen
 
 fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
     match frame.message.reference() {
-        Message::Response(response) if response.id == proxy_initialize_id() => finish_replay(state),
+        Message::Response(response)
+            if matches!(state.connection, Connection::Replaying(_))
+                && response.id == proxy_initialize_id() =>
+        {
+            match response.error.as_ref() {
+                Some(error) => give_up(state, NoDaemon::Initialize(error.message.clone())),
+                None => finish_replay(state),
+            }
+        }
         Message::Response(response) => {
             state.handshake = match mem::take(&mut state.handshake) {
                 Handshake::Requested(request) if request.id == response.id => {
@@ -492,9 +500,10 @@ fn proxy_initialize_id() -> RequestId {
 
 #[cfg(test)]
 mod tests {
+    use std::process::ExitCode;
     use std::time::{Duration, Instant};
 
-    use lsp_server::{Message, Notification, Request, RequestId, Response};
+    use lsp_server::{ErrorCode, Message, Notification, Request, RequestId, Response};
     use lsp_types::notification::{
         DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Initialized,
         Notification as _, PublishDiagnostics, ShowMessage,
@@ -661,6 +670,62 @@ mod tests {
                 ProxyEffect::Exit(_),
             ] if shown.method == ShowMessage::METHOD
         ));
+    }
+
+    #[test]
+    fn the_proxy_reports_a_failed_private_initialize_before_replaying_requests() {
+        let mut state = ProxyState::default();
+        handle(
+            &mut state,
+            from_editor(Request::new(
+                proxy_initialize_id(),
+                Initialize::METHOD.to_owned(),
+                serde_json::json!({ "capabilities": {} }),
+            )),
+        );
+        assert!(matches!(
+            handle(&mut state, initialized_by_daemon(proxy_initialize_id())).as_slice(),
+            [ProxyEffect::WriteEditor(Outgoing::Forwarded(_))]
+        ));
+        handle(
+            &mut state,
+            from_editor(Notification::new(
+                Initialized::METHOD.to_owned(),
+                serde_json::json!({}),
+            )),
+        );
+        crash(&mut state, Instant::now());
+        let hover = Request::new(
+            RequestId::from(2),
+            HoverRequest::METHOD.to_owned(),
+            serde_json::json!({}),
+        );
+        assert!(handle(&mut state, from_editor(hover)).is_empty());
+
+        let error = Response::new_err(
+            proxy_initialize_id(),
+            ErrorCode::InvalidParams as i32,
+            "Invalid parameters".to_owned(),
+        );
+        let effects = handle(
+            &mut state,
+            ProxyEvent::DaemonMessage(Frame {
+                bytes: Vec::new(),
+                message: error.to(),
+            }),
+        );
+        let [
+            ProxyEffect::WriteEditor(Outgoing::Composed(Message::Notification(shown))),
+            ProxyEffect::Report(report),
+            ProxyEffect::Exit(code),
+        ] = effects.as_slice()
+        else {
+            panic!("the proxy shows and reports the initialization error and exits");
+        };
+        assert_eq!(shown.method, ShowMessage::METHOD);
+        assert_eq!(shown.params["message"], "Invalid parameters");
+        assert_eq!(report.to_string(), "Invalid parameters");
+        assert_eq!(*code, ExitCode::FAILURE);
     }
 
     #[test]

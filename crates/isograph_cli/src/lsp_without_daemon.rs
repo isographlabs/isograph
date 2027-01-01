@@ -31,6 +31,8 @@ pub(crate) enum NoDaemon {
         executable_name()
     )]
     CrashedRepeatedly,
+    #[error("{0}")]
+    Initialize(String),
 }
 
 const RESTART: &str = "restart the language server (in VS Code, reload the window)";
@@ -57,7 +59,9 @@ impl NoDaemon {
     pub(crate) fn exit_code(&self) -> ExitCode {
         match self {
             NoDaemon::NotConnected(error) => error.exit_code(),
-            NoDaemon::NotRunning(_) | NoDaemon::CrashedRepeatedly => ExitCode::FAILURE,
+            NoDaemon::NotRunning(_) | NoDaemon::CrashedRepeatedly | NoDaemon::Initialize(_) => {
+                ExitCode::FAILURE
+            }
         }
     }
 
