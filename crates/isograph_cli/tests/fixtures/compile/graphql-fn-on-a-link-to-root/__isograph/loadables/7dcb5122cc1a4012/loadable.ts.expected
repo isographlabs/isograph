@@ -18,7 +18,7 @@ import {
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Root$count as Root__count__resolver } from '../../plugins/graphql/entities/Root/fields/count';
 import { Root$pets as Root__pets__resolver } from '../../plugins/graphql/entities/Root/fields/pets';
-import { request } from '../../plugins/graphql/requests/Query_1263ccdd2f5b3785';
+import { request } from '../../plugins/graphql/requests/Query_6ef7882cd10a580c';
 import { request as $request } from '../../plugins/graphql/requests/Query_b9716cd6f4708646';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

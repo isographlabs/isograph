@@ -33,9 +33,9 @@ __isograph/plugins/graphql/outputRecord.ts
 __isograph/plugins/graphql/readField.ts
 __isograph/plugins/graphql/readLinks.ts
 __isograph/plugins/graphql/requests/Pet_2068f85fcd072134.ts
-__isograph/plugins/graphql/requests/Query_0d3a6a89d603a2c9.ts
-__isograph/plugins/graphql/requests/Query_950ad0d3a9c5999c.ts
-__isograph/plugins/graphql/requests/Query_de18a94496216a7f.ts
+__isograph/plugins/graphql/requests/Query_103770aecd52d9af.ts
+__isograph/plugins/graphql/requests/Query_2c94c524e2777c55.ts
+__isograph/plugins/graphql/requests/Query_44088c5455189cdb.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso
 __isograph/tsconfig.json

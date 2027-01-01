@@ -1,0 +1,38 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { clinic { id name } pet { id name } }", 'Query', 'Query', [
+  {
+    "responseKey": "clinic",
+    "field": "clinic",
+    "args": [],
+    "link": {
+      "type": "Clinic",
+      "listDepth": 0,
+      "selections": [
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        }
+      ]
+    }
+  },
+  {
+    "responseKey": "pet",
+    "field": "pet",
+    "args": [],
+    "link": {
+      "type": "Pet",
+      "listDepth": 0,
+      "selections": [
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        }
+      ]
+    }
+  }
+], []);

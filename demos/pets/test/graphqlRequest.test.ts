@@ -20,6 +20,68 @@ const sendName = sendRequest(
   [],
 );
 
+test('a request preserves nested link lists and reaches their cached IDs on failure', async () => {
+  const graphqlStore = createGraphQLStore();
+  const pets = graphqlStore.cell('Query', null, 'pets', {});
+  const age = graphqlStore.cell('Pet', '1', 'age', {});
+  function nextValue(cell: typeof pets) {
+    return new Promise<unknown>((resolve) => {
+      const [, unsubscribe] = cell.subscribe((value) => {
+        unsubscribe();
+        resolve(value);
+      });
+    });
+  }
+  function request(field: string, body: unknown) {
+    const fetch = sendRequest(
+      `query { pets { id ${field} } }`,
+      'Query',
+      'Query',
+      [
+        {
+          field: 'pets',
+          responseKey: 'pets',
+          args: [],
+          link: {
+            type: 'Pet',
+            listDepth: 2,
+            selections: [{ ...selection, field, responseKey: field }],
+          },
+        },
+      ],
+      [],
+    );
+    const [, dispose] = fetch({
+      self: null,
+      parameters: {
+        graphqlStore,
+        graphqlFetch: async () => body,
+        variables: [],
+      },
+    });
+    onTestFinished(dispose);
+  }
+  const written = nextValue(pets);
+  request('name', {
+    data: {
+      pets: [
+        [{ id: '2', name: 'Mimi' }, null],
+        null,
+        [],
+        [{ id: '1', name: 'Makayla' }],
+      ],
+    },
+  });
+  expect(await written).toEqual({
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [['2', null], null, [], ['1']] },
+  });
+  const changed = nextValue(age);
+  request('age', { errors: ['No ages.'] });
+  expect(await changed).toEqual(failed);
+  expect(graphqlStore.cell('Pet', '2', 'age', {}).getUnsafe()).toEqual(failed);
+});
+
 test('a GraphQL request omits an absent variable and keeps the next index', () => {
   const graphqlFetch = vi.fn(async () => ({ data: {} }));
   const variables = [

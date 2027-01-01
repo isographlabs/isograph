@@ -1,0 +1,89 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { noPet { id name } noPets { id name } pet { id name } pets { id name } somePet { id name } }", 'Query', 'Query', [
+  {
+    "responseKey": "noPet",
+    "field": "noPet",
+    "args": [],
+    "link": {
+      "type": "Pet",
+      "listDepth": 0,
+      "selections": [
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        }
+      ]
+    }
+  },
+  {
+    "responseKey": "noPets",
+    "field": "noPets",
+    "args": [],
+    "link": {
+      "type": "Pet",
+      "listDepth": 1,
+      "selections": [
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        }
+      ]
+    }
+  },
+  {
+    "responseKey": "pet",
+    "field": "pet",
+    "args": [],
+    "link": {
+      "type": "Pet",
+      "listDepth": 0,
+      "selections": [
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        }
+      ]
+    }
+  },
+  {
+    "responseKey": "pets",
+    "field": "pets",
+    "args": [],
+    "link": {
+      "type": "Pet",
+      "listDepth": 1,
+      "selections": [
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        }
+      ]
+    }
+  },
+  {
+    "responseKey": "somePet",
+    "field": "somePet",
+    "args": [],
+    "link": {
+      "type": "Pet",
+      "listDepth": 0,
+      "selections": [
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        }
+      ]
+    }
+  }
+], []);
