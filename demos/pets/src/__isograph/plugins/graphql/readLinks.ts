@@ -3,12 +3,11 @@ import {
   type ItemCleanupPair,
   joinCleanupsOfArray,
 } from '@isograph/disposable-types';
-import type { ReadonlyCell } from '@isograph/runtime';
+import { mapCell, type ReadonlyCell } from '@isograph/runtime';
 import type { Async, Result } from '../../types';
 import { cellOf, type Input } from './cellOf';
 import { constructLatest } from './constructLatest';
 import { mapAsyncResult } from './mapAsyncResult';
-import { mapCell } from './mapCell';
 import { outputList } from './outputList';
 import type { Convert } from './store';
 

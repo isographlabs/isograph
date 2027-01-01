@@ -1,6 +1,5 @@
-import type { ReadonlyCell } from '@isograph/runtime';
+import { createCell, type ReadonlyCell } from '@isograph/runtime';
 import type { Async, Result } from '../../types';
-import { createWritableCell } from './createWritableCell';
 
 type StoreValue = Async<Result<unknown>>;
 
@@ -35,7 +34,7 @@ export type Convert<T> = (value: unknown) => T;
 
 function createStoreCell(): StoreCell {
   const pending = { kind: 'Async.Pending', value: null } as StoreValue;
-  const { getUnsafe, set, subscribe } = createWritableCell(pending);
+  const { getUnsafe, set, subscribe } = createCell(pending);
   return {
     getUnsafe,
     subscribe,

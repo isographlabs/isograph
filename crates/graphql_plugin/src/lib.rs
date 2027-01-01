@@ -35,13 +35,11 @@ const STORE: &str = "GraphQLStore";
 const FETCH: &str = "GraphQLFetch";
 
 /// The files of `GraphQLStore`. The first one exports this type.
-const STORE_FILES: [(&str, &str); 11] = [
+const STORE_FILES: [(&str, &str); 9] = [
     ("store", include_str!("store.ts")),
     ("cellOf", include_str!("cellOf.ts")),
     ("constructLatest", include_str!("constructLatest.ts")),
-    ("createWritableCell", include_str!("createWritableCell.ts")),
     ("mapAsyncResult", include_str!("mapAsyncResult.ts")),
-    ("mapCell", include_str!("mapCell.ts")),
     ("outputList", include_str!("outputList.ts")),
     ("outputOption", include_str!("outputOption.ts")),
     ("outputRecord", include_str!("outputRecord.ts")),

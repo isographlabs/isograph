@@ -1,6 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { ReadonlyCell } from '@isograph/runtime';
-import { createWritableCell } from './createWritableCell';
+import { createCell, type ReadonlyCell } from '@isograph/runtime';
 
 /**
  * The cell holds what `construct` returned for the latest value of `cell`. Each
@@ -17,7 +16,7 @@ export function constructLatest<T, C>(
     disposePrevious();
   });
   let [current, dispose] = construct(value);
-  const constructed = createWritableCell(current);
+  const constructed = createCell(current);
   return [
     constructed,
     () => {

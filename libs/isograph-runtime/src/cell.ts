@@ -17,3 +17,46 @@ export function createConstantCell<T>(value: T): ReadonlyCell<T> {
     getUnsafe: () => value,
   };
 }
+
+export function createCell<T>(initial: T): Cell<T> {
+  let current = initial;
+  const listeners = new Set<(value: T) => void>();
+  return {
+    getUnsafe: () => current,
+    set: (next) => {
+      current = next;
+      for (const onChange of [...listeners]) {
+        if (listeners.has(onChange)) {
+          onChange(next);
+        }
+      }
+    },
+    subscribe: (onChange) => {
+      listeners.add(onChange);
+      return [current, () => listeners.delete(onChange)];
+    },
+  };
+}
+
+/**
+ * `getUnsafe` returns the same result until `cell` changes, as React requires.
+ */
+export function mapCell<T, U>(
+  cell: ReadonlyCell<T>,
+  f: (value: T) => U,
+): ReadonlyCell<U> {
+  let last: { readonly value: T; readonly mapped: U } | null = null;
+  const map = (value: T) => {
+    if (last == null || last.value !== value) {
+      last = { value, mapped: f(value) };
+    }
+    return last.mapped;
+  };
+  return {
+    getUnsafe: () => map(cell.getUnsafe()),
+    subscribe: (onChange) => {
+      const [current, cleanup] = cell.subscribe((next) => onChange(map(next)));
+      return [map(current), cleanup];
+    },
+  };
+}
