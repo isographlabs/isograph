@@ -197,6 +197,6 @@ The owner decides:
 Built as written:
 
 - `valueOfBlock` keeps no result for a part of the value that did not change. The line for `known-bugs.md` in change 5 states the cost.
-- If two removed layers of one enum have different variants that do not hold the value that stays, the one that the walk records first counts, in the order of the aliases. `Async`, `Result` and `Option` have one such variant each. [enum-block-declaration.md](./enum-block-declaration.md#not-decided) decides it for an enum of a project.
+- If two removed layers of one enum have different variants that do not hold the value that stays, the one that the walk records first counts, in the order of the aliases. `Async`, `Result` and `Option` have one such variant each. [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md#decisions-needed-before-the-build) decides it for an enum of a project.
 - `flatMapCell` and `collectCells` are not exported from `@isograph/runtime`, because only `removeLayers` calls them.
 - The names `collectCells`, `valueOfBlock`, the entry `'Cell'` and the five types are proposals.

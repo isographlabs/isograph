@@ -770,7 +770,7 @@ An enum of a block removes nothing in three cases, and the quick fix deletes it.
 
 ## Not decided
 
-- It is not decided how an enum that a project or a plugin declares says that it can stand in front of a selection set. [enum-block-declaration.md](./enum-block-declaration.md#not-decided) has the options.
-- It is not decided whether a `*_` furthest from the field is an error. Item 1 of "Not decided" in [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md#not-decided) has the options.
+- It is not decided how an enum that a project or a plugin declares says that it can stand in front of a selection set. [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md#decisions-needed-before-the-build) has the options.
+- It is not decided whether a `*_` furthest from the field is an error. Item 1 of "Not decided" in [pr-stays-entry.md](./pr-stays-entry.md#decisions-needed-before-the-build) has the options.
 - It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. [pr-entry-validation.md](./pr-entry-validation.md#decisions-needed-before-the-build) says what is built.
 - The rule for a type with a `Cell` and an `Array` is not written. Item 1 of "Not decided" in [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#not-decided) has it, and the types of `PetsPage`, `PetNames`, `PetList` and `AdminPage` above are written without what it decides.

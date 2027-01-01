@@ -12,7 +12,7 @@ This PR adds three forms to the iso syntax. The compiler produces the same reade
 - A type that introduces a name stands in front of a selection set, as in `Cell(*live) { … }`.
 - An entry stands before a field. It is an introduced name, as in `*live name`, or `*_`.
 
-A block is a selection set with one or more enums in front of it. It stands in three places: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias in a selection set. The parser does not resolve the identifier of an enum, so `Foo* { name }` parses, and this file calls the identifier an enum whatever it is, as the types do. Every check that resolves a name or reads a type is in [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) or in [pr-entry-validation.md](./pr-entry-validation.md). [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) is the design, and [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) and [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) add to it. A literal without `*` parses, validates and compiles as before. A `*` is an unsupported character today, so a literal with one gets another error or becomes valid.
+A block is a selection set with one or more enums in front of it. It stands in three places: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias in a selection set. The parser does not resolve the identifier of an enum, so `Foo* { name }` parses, and this file calls the identifier an enum whatever it is, as the types do. Every check that resolves a name or reads a type is in [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) or in [pr-entry-validation.md](./pr-entry-validation.md). [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) is the design, and [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) and [pr-stays-entry.md](./pr-stays-entry.md) add to it. A literal without `*` parses, validates and compiles as before. A `*` is an unsupported character today, so a literal with one gets another error or becomes valid.
 
 ```text
 declaration = "field" … [ "=>" { enum } selection-set ]
@@ -258,7 +258,7 @@ No decision of the owner blocks this PR.
 - `match` before a `*` is the keyword `match`, so an enum with the name `match` cannot be starred in front of a selection set.
 - This PR adds the AST types whose first production readers are the two validation PRs. The other option adds them there, as "What" says.
 - `PetCard` gets the starred form, and `PetDetails` and `RevealFunFact` get names and entries, so that the demos have each of the three forms. An app would write the starred form in all three.
-- The declarations of the demos that handle each layer with a `match` stay as they are. The other option gives them enums that introduce names that no entry uses, and [unused-enum-name-warning.md](./unused-enum-name-warning.md) later warns about each.
+- The declarations of the demos that handle each layer with a `match` stay as they are. The other option gives them enums that introduce names that no entry uses, and [pr-unused-introduced-name-warning.md](./pr-unused-introduced-name-warning.md) later warns about each.
 - A line break between the enums of a field declaration is the error of today.
 - An introduced name and an entry have the LSP type `parameter`. A type of their own needs a new entry in `LspTokenType` and in `prismTypes`.
 - `isograph-rules.md` says that the three forms change nothing yet.

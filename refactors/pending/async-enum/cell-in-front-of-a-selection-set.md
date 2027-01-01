@@ -89,7 +89,7 @@ The error is at the entry that removes `X`, and it has this message: "`*await` c
 - "Where the removal ends" holds as it is. `Cell*` removes no layer from a nested `fn`, from a `_`, or from a block inside its block that has `Cell`. A cell that is part of a `_` is not written in the type, so the reader keeps it.
 - Several `Cell` layers of one field are all removed, and they give the block one layer. Under `Cell*`, a field of the type `Cell<Option<Cell<Number>>>` gives the reader an `Option<number>`. The second `Cell*` in `Cell* Cell* { … }` finds no layer, and its cell never changes.
 - "The value of a block" holds for the enums of a block with `Cell`. The layers of the enums before `Cell` are decided once, when the field is constructed, and the layers of the enums after `Cell` are decided again for each object that the cell holds.
-- `*_` can be for a `Cell` layer, as for a layer of any enum, and the cell stays at the field. Every entry further from the field is then for a layer inside that cell, so a name there is the error of the check. A `*_` for a `Cell` is valid and never needed. [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) says what `*_` means, and its PR comes after the minimum.
+- `*_` can be for a `Cell` layer, as for a layer of any enum, and the cell stays at the field. Every entry further from the field is then for a layer inside that cell, so a name there is the error of the check. A `*_` for a `Cell` is valid and never needed. [pr-stays-entry.md](./pr-stays-entry.md) says what `*_` means, and its PR comes after the minimum.
 
 ## Run time
 

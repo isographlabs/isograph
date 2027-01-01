@@ -196,13 +196,13 @@ An item of `enclosing` is for a layer if its `enum_name` is the entity of the la
 - A starred type removes no layer in a nested `fn`, whose items have `NestedFn`, and none inside a type at which the walk ends.
 - If the nearest selection set has the type only with a name, a layer without that name stays at its field, and a starred type of a selection set further out does not remove it.
 - The first starred item of a type in front of one selection set removes the layers. In `Option* Option* { … }`, the second one removes none.
-- `entry_errors` is its reader in this PR. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) stores its result, and the hover of [enum-block-hover.md](./enum-block-hover.md) prints from it.
+- `entry_errors` is its reader in this PR. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) stores its result, and the hover of [pr-hover-explains-types-in-front-and-entries.md](./pr-hover-explains-types-in-front-and-entries.md) prints from it.
 
 #### `entry_errors` reports the errors of one literal
 
 - It is part of `iso_literal_validation_errors`, which returns the errors of one literal. It asks `field_type` for the declared type of one field and `entity_keyword` for the keyword of one entity, and it uses all of each answer.
 - An error is at its entry. The error of rule 9 is at the name of the field.
-- Rule 3 is the error of an entry without a paired layer, also of a `*_`. A `*_` gets no other error. [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) has everything else about `*_`.
+- Rule 3 is the error of an entry without a paired layer, also of a `*_`. A `*_` gets no other error. [pr-stays-entry.md](./pr-stays-entry.md) has everything else about `*_`.
 - Rules 4, 5 and 7 are the error `OtherEnum` of a name whose paired layer has `removed_by: None`. `introducing` is the `enum_name` of the item to which the name refers, and `found` is the `entity` of the layer. If the paired layer is a `Cell`, the error is `LeavesCell` instead, which is the second literal of rule 8.
 - For rules 8 to 10, it looks at each layer `X` with a `removed_by`, and at each `Cell` layer `C` that is around `X` and inside the selection set of that `removed_by`. These are the `Cell` layers before `X` in the result of `entry_layers`, and the `Cell` layers of each field whose braces the selection is inside, up to that selection set. `X` has the error if `C` has `removed_by: None`, if a selection set with a smaller `block` removes `C`, or if the same selection set removes `C` and the `index` of `C` is greater than the one of `X`.
 - For a field around the selection, it calls `entry_layers` with the type, the enclosing types and the entries of that selection. A `block` counts from its own selection, so `entry_errors` adds the number of selection sets with types in front of them between the two selections before it compares.

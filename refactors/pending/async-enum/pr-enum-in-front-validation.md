@@ -60,7 +60,7 @@ The two functions that build an `EntityDefinition` set the field, and no other c
 
 - `definition_of_literal` sets `Allowed` if the name of the declaration is one of the four names of `ALLOWED_IN_FRONT_OF_SELECTION_SET`, and `NotAllowed` otherwise ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L102-L145)). `Async`, `Result`, `Option` and `Cell` are declarations of [built_ins.iso](../../../crates/isograph_compiler/src/built_ins.iso). The compiler reads that file as it reads a file of the project ([isograph_database.rs](../../../crates/isograph_compiler/src/isograph_database.rs#L95-L97)), so this function builds their definitions. The four names are written in the constant and in no other code.
 - `definition_of_plugin_entity` sets `NotAllowed` ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L147-L192)). `Entity` of the API for plugins has a description, type parameters and a body, and none of them is a place for this fact.
-- An enum of a project and an enum of a plugin have `NotAllowed` until the PR for the declaration syntax, [enum-block-declaration.md](./enum-block-declaration.md). That PR gives a literal the syntax and a plugin a field. Both functions then set `in_front_of_selection_set` from what the entity declares, and the constant is deleted.
+- An enum of a project and an enum of a plugin have `NotAllowed` until the PR for the declaration syntax, [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md). That PR gives a literal the syntax and a plugin a field. Both functions then set `in_front_of_selection_set` from what the entity declares, and the constant is deleted.
 - The field is on `EntityDefinition` and not on `EntityDefinitionBody::Enum`, because an entity without variants can have the fact too.
 
 The memo `in_front_of_selection_set` returns the field for one entity. Its arguments are the database, the client and the `EntityName` that the caller has from the literal.
@@ -161,6 +161,6 @@ No question of this PR needs the owner before the build.
 - `definition_of_literal` sets `Allowed` by the name of the declaration, in whichever file the declaration is. A project that declares a second `Async` gets the error of today for an entity that is defined more than once.
 - The message of rule 2 writes the four names as text. The other option builds that part of the text from the constant.
 - This PR has no rule for a name that two types introduce. [pr-entry-validation.md](./pr-entry-validation.md) says to which of them an entry refers. The other option is an error at the second type, which is a check of this PR.
-- A type can introduce the name `_`, which no entry can use. The PR for `*_` in [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md) makes it an error.
+- A type can introduce the name `_`, which no entry can use. The PR for `*_` in [pr-stays-entry.md](./pr-stays-entry.md) makes it an error.
 - Go to definition, references and rename treat a type in front of a selection set as a use of its entity from this PR on, and not from the syntax PR on.
 - The names of the enum, the field, the constant, the memo and the function and the texts of the messages are proposals.
