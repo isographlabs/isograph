@@ -3,22 +3,22 @@
 The next three GraphQL plugin PRs can land independently.
 
 - [The request generator emits `listDepth` for each object link](./graphql-plugin/pr-graphql-list-depth.md). [The response writer](../../crates/graphql_plugin/src/fetch.ts) uses the schema’s count of list levels to normalize objects and follow cached links on failure and retry. In [the objects fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/schema.graphql), `pet` gets depth 0 and `pets` gets depth 1.
-- [The request omits absent arguments](./graphql-plugin/pr-graphql-argument-omission.md) so server defaults apply. In [Pets](../../demos/pets/schema.graphql), `checkIns(Option.None, 0)` sends `skip: 0` without a limit. Inside a list, `Option.None` sends `null` at the same index.
-- [Combined requests](./graphql-plugin/pr-graphql-combined-requests.md) put root fields and `node(id)` in one query when the call already has the ID. In [the two-pet fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-with-two-requests/src/page.ts), the page and two calls for `age` and `count` send three requests in total.
+- [The request omits absent arguments](./graphql-plugin/pr-graphql-argument-omission.md) so server defaults apply. In [Pets](../../demos/pets/schema.graphql), `checkIns(Option.None, 0)` sends `skip: 0` without a limit. The server returns all six of Makayla’s check-ins. Inside a list, `Option.None` sends `null` at the same index.
+- [Combined requests](./graphql-plugin/pr-graphql-combined-requests.md) put root fields and `node(id)` in one query when the call already has the ID. In [the two-pet fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-with-two-requests/src/page.ts), the page and two calls for `age` and `count` go from five requests to three. The page fetches the IDs once, then each call fetches both fields.
 
 The [list work in progress](./async-enum/pr-graphql-list-fields-declare-their-list.md) supplies selections and unwraps on list items and the declaration of `[T!]!`.
 
 ## Types and fields
 
 - [Nullable and nested object lists](./graphql-plugin/pr-graphql-object-lists.md) need `listDepth` and the list work above. The plugin generates an `Array` for each list and an `Option` at each nullable position. For `[[Pet]]`, the store preserves `[null, [], [null, 'pet-1']]`.
-- [Objects without IDs](./graphql-plugin/pr-graphql-object-identity.md) need `listDepth`. The plugin exposes their fields and derives a key from the parent, field, arguments and every list index. Makayla’s `stats { cuteness }` returns 50 without requesting `stats.id`. The owner decides what `self` contains, how to identify nested query objects, how to handle a query type called `Root` and whether an `id` with optional arguments supplies identity.
+- [Objects without IDs](./graphql-plugin/pr-graphql-object-identity.md) need `listDepth`. The plugin exposes their fields and derives a key from the parent, field, arguments and every list index. Makayla’s `stats { cuteness }` returns 50 without requesting `stats.id`. Open questions concern the value of `self`, identity for nested query objects, collisions with the built-in `Root` and whether an `id` with optional arguments supplies identity.
 - [Enums](./graphql-plugin/pr-graphql-enums.md) need converters in both directions. `Species.DOG` sends `"DOG"` and Makayla’s card reads `Species.DOG`. The owner decides how to handle values such as `created_asc` and whether an unknown value fails the request. The proposed check uses `listDepth` to validate selected values before any store write. Whichever PR adds enums or unions first supplies that traversal.
 - [Custom scalars](./graphql-plugin/pr-graphql-scalars.md) can proceed independently once the owner decides which scalars require declarations and whether structs qualify. Arguments and results use the app’s type. `CheckIn.time` returns the timestamp as `DateTime`.
 - [Input objects](./graphql-plugin/pr-graphql-input-objects.md) build on omission and enums. The plugin generates an iso struct and a recursive converter that omits absent members. Store keys use declared members in name order so equivalent `PetFilter` arguments share a cell. Custom scalar members also need the scalar mapping.
 
 ## Filtered pages in Pets
 
-With input objects and objects without IDs, [HomePage](../../demos/pets/src/HomePage.tsx) replaces six `pet(id)` selections with `pets(filter, orderBy, first, after)`. The page reads `edges { node { id PetCard } }`, `pageInfo { endCursor hasNextPage }` and `totalCount`. Filtering for dogs aged eight or older returns Makayla and Rezor.
+The first PR that supports both input objects and objects without IDs can show the filtered `totalCount`. Once the incoming list work also covers `PetConnection.edges: [PetEdge!]!`, [HomePage](../../demos/pets/src/HomePage.tsx) replaces six `pet(id)` selections with `pets(filter, orderBy, first, after)`. The page reads `edges { node { id PetCard } }`, `pageInfo { endCursor hasNextPage }` and `totalCount`. Filtering for dogs aged eight or older returns Makayla and Rezor.
 
 A nested `fn` requests the next page with the same filter and order and the previous `endCursor`. With one pet per page in name order, a failed second request leaves Makayla visible. Switching filters keeps their rows separate.
 
@@ -46,7 +46,7 @@ The [mutation proposal](./graphql-plugin/graphql-mutation-planning.md) needs an 
 
 - With input objects and objects without IDs, the plugin resolves the mutation root and generates a typed `setTagline` operation. The form sends one request per submit and none on render. Each call distinguishes a returned payload, a proven rejection and an unconfirmed write after a lost reply.
 - With read ordering, confirmed fields update the card and detail page. An older query cannot undo the save. A second save leaves the first call’s result intact.
-- After confirmed writes, pagination and missing-field recovery, the plugin refreshes affected reads. `setBestFriend` moves Tiberius between filters and `checkIn` changes newsfeed page boundaries. Retrying a failed refresh sends only the read.
+- After confirmed writes, pagination and missing-field recovery, the plugin refreshes affected reads. `setBestFriend` moves Tiberius between the two `hasBestFriend` filters. The `checkIn` example also needs the `NewsfeedItem` union so Pets can show how a new check-in changes page boundaries. Retrying a failed refresh sends only the read.
 
 ## Schema and editors
 
