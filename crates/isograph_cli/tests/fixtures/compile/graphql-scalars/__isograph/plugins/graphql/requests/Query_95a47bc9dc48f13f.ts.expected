@@ -1,0 +1,112 @@
+import type { TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { anId boolean float int noBoolean noFloat noId noInt noString someBoolean someFloat someId someInt someString string }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'anId' as ResponseKey,
+    field: 'anId' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'boolean' as ResponseKey,
+    field: 'boolean' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'float' as ResponseKey,
+    field: 'float' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'int' as ResponseKey,
+    field: 'int' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'noBoolean' as ResponseKey,
+    field: 'noBoolean' as FieldName,
+    args: [],
+    nullable: [true],
+    link: null
+  },
+  {
+    responseKey: 'noFloat' as ResponseKey,
+    field: 'noFloat' as FieldName,
+    args: [],
+    nullable: [true],
+    link: null
+  },
+  {
+    responseKey: 'noId' as ResponseKey,
+    field: 'noId' as FieldName,
+    args: [],
+    nullable: [true],
+    link: null
+  },
+  {
+    responseKey: 'noInt' as ResponseKey,
+    field: 'noInt' as FieldName,
+    args: [],
+    nullable: [true],
+    link: null
+  },
+  {
+    responseKey: 'noString' as ResponseKey,
+    field: 'noString' as FieldName,
+    args: [],
+    nullable: [true],
+    link: null
+  },
+  {
+    responseKey: 'someBoolean' as ResponseKey,
+    field: 'someBoolean' as FieldName,
+    args: [],
+    nullable: [true],
+    link: null
+  },
+  {
+    responseKey: 'someFloat' as ResponseKey,
+    field: 'someFloat' as FieldName,
+    args: [],
+    nullable: [true],
+    link: null
+  },
+  {
+    responseKey: 'someId' as ResponseKey,
+    field: 'someId' as FieldName,
+    args: [],
+    nullable: [true],
+    link: null
+  },
+  {
+    responseKey: 'someInt' as ResponseKey,
+    field: 'someInt' as FieldName,
+    args: [],
+    nullable: [true],
+    link: null
+  },
+  {
+    responseKey: 'someString' as ResponseKey,
+    field: 'someString' as FieldName,
+    args: [],
+    nullable: [true],
+    link: null
+  },
+  {
+    responseKey: 'string' as ResponseKey,
+    field: 'string' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  }
+], []);

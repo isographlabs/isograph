@@ -107,7 +107,7 @@ The plugin also declares the entities `GraphQLStore` and `GraphQLFetch`. Each fi
 - The value of a `User` is all of its struct and nothing more: `{ id: '5' }`. It only says which user it is.
 - An interface or a union is a generated enum.
 - The store has a cell for a field of a record from the first read or the first write of that field, under the record, the field and the arguments of the field. `Root` is a record of the store. The store never removes a cell. A read creates the cell as pending, which means that the value of the cell has not arrived. A write creates the cell or sets it. A write to a pending cell makes that value arrive, and a component that reads a cell renders again after each write to it.
-- The store keeps what the server sent. If a request fails, the cell of each of its fields that has no value has the error.
+- A field reader returns the data present in the store, including null. It reads `Async.Pending` while the field is absent.
 - `name` has no declared type, so its type is that of its function. The function gets or creates the cell of the name of its user and returns it. The reader gets that cell, one for each user in a store, and the value of the cell arrives later.
 - `user` gets or creates the cell of `user(5)` on `Root`, whose value says which user it is. The reader gets a cell whose value arrives later: `Some` with the object of the selection set for `{ id: '5' }`, or `None`. `user` does not wait for `name`.
 - Each field of the plugin with a selection set under it follows its own cell only, also `bestFriend`. If a later write changes the ID, the selection set is applied to the new user, and then the cleanup of the previous one runs.
@@ -139,7 +139,7 @@ query ($v0: ID!) { user__v0: user(id: $v0) { id email name } }   # { "user__v0":
 
 - The step always sends the query with the fetch, and writes the response into the store when it arrives. The write sets the cell of each field that the response has a value for. The step does not read the store first.
 - No field reads the value of the step. The fields read the store. The cleanup of the step drops a response that has not arrived.
-- A response with `errors` is a failed request, and the step writes none of its data. The step writes the error to each field of the request that has no value and that it reaches from `Root` through the store. For `user`, the selection set under `user` is not applied, and the reader gets the error. Before a step sends its query, each of its fields that has an error is pending again.
+- A response with `errors` fails its request. The step records the failure on that request and writes none of its response data.
 
 The app starts each page with a `fn`. The first argument of the call is the object with the values of the globals of the page, and the argument of the page follows. `createGraphQLStore` is a function of the plugin that returns an empty store.
 
@@ -156,7 +156,7 @@ The app gives both pages the same store, so both pages get the same cell for the
 - PageB then starts with the same store. Its step sends the query of PageB. PageB shows `"A"` at once. When the response arrives, both pages and both `Avatar` components show `"A2"`, and PageB shows `"a@x"`.
 - PageB then starts once more with the same store. It shows `"A2"` and `"a@x"` at once. Its step sends the query again.
 - PageA and PageB both start with one empty store before a response arrives. The step of each page sends its query. When the response of PageA arrives first and that of PageB second, both pages and both `Avatar` components show `"A"` after the first and `"A2"` after the second, and PageB shows `"a@x"` after the second.
-- PageA starts with an empty store, and its request fails. Its step writes the error to `user(5)`, and PageA gets the error. PageA then starts once more with the same store. `user(5)` is pending again, and its step sends the query again.
+- PageA starts with an empty store, and its request fails. PageA reads `user(5)` as pending. Starting PageA again sends a new request. When the new request supplies a user, both pages can read it from the store.
 
 If the app gives each page a store of its own, PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. The plugin, the types of the fields and the functions are the same as with one store.
 
@@ -174,7 +174,7 @@ A store for REST is the same case. The values say only which record they are, th
 - With the normalized store, a response sets several cells, and a reader must not get some of them set and some not.
 - With the normalized store, an older response that arrives late sets older values.
 - A field of the plugin whose argument is a value that a function supplied. The step receives only the arguments of the page.
-- With the normalized store, two requests that are in flight for one field, of which one fails.
+- When two requests for one field overlap and one fails, the adapter records each call’s outcome separately. The field reads the value supplied by a successful write.
 - A GraphQL mutation. Nothing sends one or writes its response into the store.
 - Passing what the server fetched to the browser. Isograph reads no value that the app provides, so each such value has to do this itself.
 - A value from the app that two calls share has to be cleaned up when the last of them is gone.

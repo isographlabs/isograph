@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": ["ES2023", "ESNext.Promise", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
@@ -26,7 +26,8 @@
       "@isograph/reference-counted-pointer": [
         "../../libs/isograph-reference-counted-pointer/src/index.ts"
       ],
-      "@isograph/runtime": ["../../libs/isograph-runtime/src/index.ts"]
+      "@isograph/runtime": ["../../libs/isograph-runtime/src/index.ts"],
+      "@isograph/store": ["../../libs/isograph-store/src/index.ts"]
     }
   },
   "include": ["server", "src", "test", "vite.config.ts", "vitest.config.ts"]

@@ -1,3 +1,8 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { GraphQLField } from '../../../cellOf';
+import type { FieldName } from '../../../graphQLFieldKey';
 import { readField } from '../../../readField';
 
-export const Root$variables = readField('Query', 'variables', (value) => value as number);
+export const graphqlField = { type: 'Query' as TypeName, field: 'variables' as FieldName, args: [{ name: 'self' as ArgumentName, convert: (value) => value }, { name: 'constructor' as ArgumentName, convert: (value) => value }], link: null, listDepth: 0 as ListDepth } satisfies GraphQLField;
+export const Root$variables = readField(graphqlField, (value) => value as number);

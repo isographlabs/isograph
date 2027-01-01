@@ -35,17 +35,24 @@ Response: {
 }
 
 Store: {
-  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
-  'Pet 1.name': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Makayla' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
-  'Pet 3.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 4 } },
-  'Pet 3.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Henry' } },
-  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
-  "Query.pet(id: '2')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
-  "Query.pet(id: '3')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '3' } }
+  Query: {
+    __ROOT: {
+      'pet:id="3"': { __typename: 'Pet', __link: '3' },
+      'pet:id="1"': { __typename: 'Pet', __link: '1' },
+      'pet:id="2"': { __typename: 'Pet', __link: '2' }
+    }
+  },
+  Pet: {
+    '1': { id: '1', age: 11, name: 'Makayla' },
+    '2': { id: '2', name: 'Mimi' },
+    '3': { id: '3', name: 'Henry', age: 4 }
+  }
 }
 
 Page: {
@@ -138,6 +145,29 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'pet:id="3"': { __typename: 'Pet', __link: '3' },
+      'pet:id="1"': { __typename: 'Pet', __link: '1' },
+      'pet:id="2"': { __typename: 'Pet', __link: '2' }
+    }
+  },
+  Pet: {
+    '1': { id: '1', age: 11, name: 'Makayla' },
+    '2': { id: '2', name: 'Mimi' },
+    '3': { id: '3', name: 'Henry', age: 4 }
+  }
+}
 
 Page: as after the first call

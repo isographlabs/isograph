@@ -1,4 +1,8 @@
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { GraphQLField } from '../../../cellOf';
+import type { FieldName } from '../../../graphQLFieldKey';
 import { outputRecord } from '../../../outputRecord';
 import { readLinks } from '../../../readLinks';
 
-export const Person$pets = readLinks('Person', 'pets', outputRecord<import('../../../../../types').Pet>);
+export const graphqlField = { type: 'Person' as TypeName, field: 'pets' as FieldName, args: [], link: 'Pet' as TypeName, listDepth: 1 as ListDepth } satisfies GraphQLField;
+export const Person$pets = readLinks(graphqlField, outputRecord<import('../../../../../types').Pet>);

@@ -27,11 +27,24 @@ Response: {
 }
 
 Store: {
-  'Query query.query': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'query' } },
-  'Query query.version': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } },
-  'Query.id': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'query' } },
-  'Query.query': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'query' } },
-  'Query.version': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      id: 'query',
+      query: { __typename: 'Query', __link: 'query' },
+      version: 1
+    },
+    query: {
+      id: 'query',
+      version: 1,
+      query: { __typename: 'Query', __link: 'query' }
+    }
+  }
 }
 
 Page: {
@@ -67,6 +80,29 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      id: 'query',
+      query: { __typename: 'Query', __link: 'query' },
+      version: 1
+    },
+    query: {
+      id: 'query',
+      version: 1,
+      query: { __typename: 'Query', __link: 'query' }
+    }
+  }
+}
 
 Page: as after the first call

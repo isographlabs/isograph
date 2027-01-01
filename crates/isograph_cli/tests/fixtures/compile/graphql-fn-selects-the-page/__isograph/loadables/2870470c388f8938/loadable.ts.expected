@@ -13,7 +13,7 @@ import {
 } from '@isograph/runtime';
 import type { Root__count__read } from '../../entities/Root/fields/count/output_type';
 import { Root$count as Root__count__resolver } from '../../plugins/graphql/entities/Root/fields/count';
-import { request } from '../../plugins/graphql/requests/Query_b9716cd6f4708646';
+import { request } from '../../plugins/graphql/requests/Query_4b4cd38c27bd2ee7';
 import type { Async, GraphQLFetch, GraphQLStore, Result } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

@@ -22,7 +22,7 @@ import {
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request } from '../../plugins/graphql/requests/Query_0f0ae3daccef3efb';
+import { request } from '../../plugins/graphql/requests/Query_c0a5ed699dc729db';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

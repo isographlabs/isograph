@@ -18,8 +18,8 @@ import {
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pets as Root__pets__resolver } from '../../plugins/graphql/entities/Root/fields/pets';
-import { request as $request } from '../../plugins/graphql/requests/Pet_b5dc60a303f41d49';
-import { request } from '../../plugins/graphql/requests/Query_6ef7882cd10a580c';
+import { request as $request } from '../../plugins/graphql/requests/Pet_630343ebef5e9223';
+import { request } from '../../plugins/graphql/requests/Query_a96021122acc8587';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

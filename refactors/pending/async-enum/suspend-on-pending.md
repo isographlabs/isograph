@@ -72,7 +72,7 @@ export const PetDetails = iso(`
   return function PetDetailsComponent() {
     const details = useCell(data);
     if (details.kind === 'Result.Err') {
-      return <p>The request failed.</p>;
+      return null;
     }
     const { nicknames, favoritePhrase } = readAsync(details.value);
     return (
@@ -104,7 +104,7 @@ React 18.3.1 and 19.3.1 treat a thrown object with a function `then` as a suspen
 
 Two places in the repository create an `Async.Pending` outside of tests, and both use `createCellWithPromise` after the change.
 
-- The GraphQL store makes one cell for each field of an object and its arguments ([store.ts](../../../crates/graphql_plugin/src/store.ts#L35-L65)). The cell is `Pending` with its first promise until the first `write` or `writeError`, and each of these resolves it. `clearError`, which [fetch.ts](../../../crates/graphql_plugin/src/fetch.ts#L125) calls before a request, sets a new `Pending` with a new promise if the cell holds an error.
+- A missing GraphQL field is `Pending` until a write supplies its value and resolves the promise. If the request fails, the request records its failure and the field continues waiting for data.
 - `loaded` of the presidents demo makes one cell for each call from a `PromiseWrapper` ([latestRecord.ts](../../../demos/presidents/src/data-layer/latestRecord.ts#L10-L33)). It sets the cell when the request settles, which resolves the promise. Two fields that share a cached request have two cells and two promises. A cancelled request never settles, so its promise never resolves.
 
 ```ts
@@ -125,7 +125,7 @@ A derived cell makes no promise. Its `Pending` holds the promise of the cell tha
 - `mapCell`: [readField.ts](../../../crates/graphql_plugin/src/readField.ts#L11-L13) passes a `Pending` value on unchanged. The derived cell changes exactly when the source changes, which resolves the promise.
 - A list of objects: [readLinks.ts](../../../crates/graphql_plugin/src/readLinks.ts#L19-L32) passes the `Pending` value on into a cell that it sets inside the `set` of the source. After its cleanup this cell stays `Pending`, although the promise can still resolve.
 - The unwraps `Cell* Async* Result*`: the value around the braces is the `Pending` object of the first field in alphabetical order that is `Pending`. When its promise resolves and another field is still `Pending`, the value is the `Pending` object of that field, and `readAsync` throws the next promise.
-- The unwraps `Cell* Result* Async*`: the value is `Ok` with this `Pending` object. If another field becomes `Err`, the value becomes `Err` before that promise resolves.
+- The unwraps `Cell* Result* Async*`: the value is `Ok` with this `Pending` object. If an author-defined field returns `Err`, the value becomes `Err` before that promise resolves.
 - A cell in a cell, such as the name of the pet that a field points to: if the outer cell changes to another pet, the value changes, and the promise of the first pet's name does not resolve.
 
 A component that suspended before its first commit shows its fallback until the promise that it threw resolves, also if the request is cancelled or never answered, or if another field becomes `Err` first. For a cell in a cell whose outer cell changes to a pet that is already there, this is a known bug.
@@ -172,5 +172,3 @@ None of these PRs changes `@isograph/react`, disposable state, `react-disposable
    ```ts
    export function readAsync<T>(value: { kind: 'Async.Pending'; value: CellChange } | { kind: 'Async.Ready'; value: T }): T;
    ```
-
-[pr-stores-cache-an-error.md](./pr-stores-cache-an-error.md) can land before or after them. Without `clearError`, a cell of the GraphQL store is `Pending` only before its first write and needs only its first promise.

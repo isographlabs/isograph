@@ -52,16 +52,40 @@ Variables: { id: '3' }
 Response: { data: { node: { id: '3', friend: null, name: 'Kiki' } } }
 
 Store: {
-  'Pet 1.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
-  'Pet 1.name': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Makayla' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '3': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  'Pet 2.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '3' } },
-  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
-  'Pet 3.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
-  'Pet 3.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Kiki' } },
-  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+  Query: {
+    __ROOT: {
+      pet: { __typename: 'Pet', __link: '1' },
+      'node:id="2"': { __typename: 'Pet', __link: '2' },
+      'node:id="3"': { __typename: 'Pet', __link: '3' }
+    }
+  },
+  Pet: {
+    '1': {
+      id: '1',
+      friend: { __typename: 'Pet', __link: '2' },
+      name: 'Makayla'
+    },
+    '2': {
+      id: '2',
+      friend: { __typename: 'Pet', __link: '3' },
+      name: 'Mimi'
+    },
+    '3': { id: '3', friend: null, name: 'Kiki' }
+  }
 }
 
 Page: {
@@ -142,6 +166,53 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '3': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '4': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '5': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '6': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      pet: { __typename: 'Pet', __link: '1' },
+      'node:id="2"': { __typename: 'Pet', __link: '2' },
+      'node:id="3"': { __typename: 'Pet', __link: '3' }
+    }
+  },
+  Pet: {
+    '1': {
+      id: '1',
+      friend: { __typename: 'Pet', __link: '2' },
+      name: 'Makayla'
+    },
+    '2': {
+      id: '2',
+      friend: { __typename: 'Pet', __link: '3' },
+      name: 'Mimi'
+    },
+    '3': { id: '3', friend: null, name: 'Kiki' }
+  }
+}
 
 Page: as after the first call

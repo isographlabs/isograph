@@ -93,85 +93,44 @@ Response: {
 }
 
 Store: {
-  "Query.anId(value: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"1"' } },
-  'Query.boolean(value: false)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'false' } },
-  "Query.booleanOrNull(value: { kind: 'Option.None', value: null })": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'omitted' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  "Query.booleanOrNull(value: { kind: 'Option.Some', value: false })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'false' } },
-  'Query.booleans(value: [ true, false ])': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '[true,false]' }
-  },
-  'Query.float(value: 4.5)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '4.5' } },
-  "Query.floatOrNull(value: { kind: 'Option.None', value: null })": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'omitted' }
-  },
-  "Query.floatOrNull(value: { kind: 'Option.Some', value: 4.5 })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '4.5' } },
-  'Query.floats(value: [ 0.5, 1 ])': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '[0.5,1]' }
-  },
-  "Query.idOrNull(value: { kind: 'Option.None', value: null })": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'omitted' }
-  },
-  "Query.idOrNull(value: { kind: 'Option.Some', value: '1' })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"1"' } },
-  "Query.ids(value: [ '1', '2' ])": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '["1","2"]' }
-  },
-  'Query.int(value: -2)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '-2' } },
-  "Query.intOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '10' } },
-  "Query.intOrNull(value: { kind: 'Option.Some', value: 0 })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '0' } },
-  "Query.intsOrNull(value: [ { kind: 'Option.Some', value: 1 }, { kind: 'Option.None', value: null } ])": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '[1,null]' }
-  },
-  "Query.listOfIntsOrNull(value: { kind: 'Option.Some', value: [ { kind: 'Option.Some', value: 1 }, { kind: 'Option.None', value: null } ] })": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '[1,null]' }
-  },
-  "Query.listOrNull(value: { kind: 'Option.None', value: null })": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'omitted' }
-  },
-  "Query.listOrNull(value: { kind: 'Option.Some', value: [ 'Makayla' ] })": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '["Makayla"]' }
-  },
-  'Query.lists(value: [ [ 1, 2 ], [] ])': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '[[1,2],[]]' }
-  },
-  "Query.nested(value: {\n  kind: 'Option.Some',\n  value: [\n    { kind: 'Option.None', value: null },\n    { kind: 'Option.Some', value: [ { kind: 'Option.None', value: null } ] }\n  ]\n})": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '[null,[null]]' }
-  },
-  `Query.string(value: '"Kiki"')`: {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '"\\"Kiki\\""' }
-  },
-  "Query.string(value: '')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '""' } },
-  "Query.string(value: 'Makayla')": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '"Makayla"' }
-  },
-  "Query.stringOrNull(value: { kind: 'Option.None', value: null })": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'omitted' }
-  },
-  "Query.stringOrNull(value: { kind: 'Option.Some', value: 'Makayla' })": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '"Makayla"' }
-  },
-  "Query.strings(value: [ 'Makayla', 'Mimi' ])": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '["Makayla","Mimi"]' }
-  },
-  'Query.strings(value: [])': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '[]' } }
+  Query: {
+    __ROOT: {
+      'anId:value="1"': '"1"',
+      'boolean:value=false': 'false',
+      'booleanOrNull:value=false': 'false',
+      booleanOrNull: 'omitted',
+      'booleans:value=[true,false]': '[true,false]',
+      'float:value=4.5': '4.5',
+      'floatOrNull:value=4.5': '4.5',
+      floatOrNull: 'omitted',
+      'floats:value=[0.5,1]': '[0.5,1]',
+      'idOrNull:value="1"': '"1"',
+      idOrNull: 'omitted',
+      'ids:value=["1","2"]': '["1","2"]',
+      'int:value=-2': '-2',
+      'intOrNull:value=0': '0',
+      intOrNull: '10',
+      'intsOrNull:value=[1,null]': '[1,null]',
+      'listOfIntsOrNull:value=[1,null]': '[1,null]',
+      'listOrNull:value=["Makayla"]': '["Makayla"]',
+      listOrNull: 'omitted',
+      'lists:value=[[1,2],[]]': '[[1,2],[]]',
+      'nested:value=[null,[null]]': '[null,[null]]',
+      'string:value=""': '""',
+      'string:value="\\"Kiki\\""': '"\\"Kiki\\""',
+      'string:value="Makayla"': '"Makayla"',
+      stringOrNull: 'omitted',
+      'stringOrNull:value="Makayla"': '"Makayla"',
+      'strings:value=[]': '[]',
+      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]'
+    }
+  }
 }
 
 Page: {
@@ -262,6 +221,49 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'anId:value="1"': '"1"',
+      'boolean:value=false': 'false',
+      'booleanOrNull:value=false': 'false',
+      booleanOrNull: 'omitted',
+      'booleans:value=[true,false]': '[true,false]',
+      'float:value=4.5': '4.5',
+      'floatOrNull:value=4.5': '4.5',
+      floatOrNull: 'omitted',
+      'floats:value=[0.5,1]': '[0.5,1]',
+      'idOrNull:value="1"': '"1"',
+      idOrNull: 'omitted',
+      'ids:value=["1","2"]': '["1","2"]',
+      'int:value=-2': '-2',
+      'intOrNull:value=0': '0',
+      intOrNull: '10',
+      'intsOrNull:value=[1,null]': '[1,null]',
+      'listOfIntsOrNull:value=[1,null]': '[1,null]',
+      'listOrNull:value=["Makayla"]': '["Makayla"]',
+      listOrNull: 'omitted',
+      'lists:value=[[1,2],[]]': '[[1,2],[]]',
+      'nested:value=[null,[null]]': '[null,[null]]',
+      'string:value=""': '""',
+      'string:value="\\"Kiki\\""': '"\\"Kiki\\""',
+      'string:value="Makayla"': '"Makayla"',
+      stringOrNull: 'omitted',
+      'stringOrNull:value="Makayla"': '"Makayla"',
+      'strings:value=[]': '[]',
+      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]'
+    }
+  }
+}
 
 Page: as after the first call

@@ -4,6 +4,7 @@ use common_lang_types::{
     DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, Location, SelectableName,
     TextSource, VariableName,
 };
+use intern::string_key::Intern;
 use iso_types::ROOT;
 use isograph_compiler::{
     ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, FieldOwner, IsographDb,
@@ -12,16 +13,16 @@ use isograph_compiler::{
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
-use serde::Serialize;
-use serde_json::json;
 use typescript_artifacts::TypeScriptArtifact;
 
-use crate::graphql_schema::{GraphQLType, is_node, list_depth, query_type};
+use crate::graphql_schema::{
+    GraphQLType, is_node, list_depth, nullability, object_field, query_type,
+};
 use crate::{GraphQLConfig, defined_field, imports, input_conversion, linked_object};
 
 #[derive(Debug)]
 pub(crate) struct Request {
-    root: RequestRoot,
+    node_type: Option<GraphQLType>,
     object: EntityName,
     pub(crate) variables: Vec<RequestVariable>,
     selections: Selections,
@@ -42,12 +43,18 @@ pub(crate) struct RequestVariable {
 
 /// The position in `Request::variables`. The text of the request has `$v0` for
 /// the first variable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, derive_more::Display)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, derive_more::Display)]
 #[display("v{_0}")]
 struct VariableIndex(usize);
 
 #[derive(Debug, Default)]
-struct Selections(BTreeMap<SelectedField, Option<LinkedSelections>>);
+struct Selections(BTreeMap<SelectedField, ResponseField>);
+
+#[derive(Debug)]
+struct ResponseField {
+    nullable: Vec<bool>,
+    link: Option<LinkedSelections>,
+}
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct SelectedField {
@@ -64,9 +71,9 @@ struct LinkedSelections {
 
 impl Request {
     fn text(&self) -> String {
-        let (id, selections) = match self.root {
-            RequestRoot::Query => (None, self.selections.text()),
-            RequestRoot::Node => (
+        let (id, selections) = match self.node_type {
+            None => (None, self.selections.text()),
+            Some(_) => (
                 "$id: ID!".to_owned().wrap_some(),
                 format!(
                     "node(id: $id) {{ ... on {} {} }}",
@@ -91,10 +98,22 @@ impl Request {
         format!("query {variables}{{ {selections} }}")
     }
 
-    pub(crate) fn file(&self) -> PluginFile<TypeScriptHostLanguage> {
+    pub(crate) fn file(&self, query_type: EntityName) -> PluginFile<TypeScriptHostLanguage> {
         let text = serde_json::Value::from(self.text());
-        let Self { root, object, .. } = self;
-        let selections = self.selections.written();
+        let object = self.object;
+        let (root, selections) = match &self.node_type {
+            None => (RequestRoot::Query, self.selections.written()),
+            Some(type_) => (
+                RequestRoot::Node,
+                written_selection(
+                    "node",
+                    "node",
+                    "{ name: 'id' as ArgumentName, value: 'Id' }",
+                    &nullability(type_),
+                    &written_link(object, 0, &self.selections.written_with_id()),
+                ),
+            ),
+        };
         let conversions = self
             .variables
             .iter()
@@ -110,10 +129,31 @@ impl Request {
             .map(|conversion| conversion.text.as_str())
             .collect::<Vec<_>>()
             .join(", ");
+        let argument_import = if self.node_type.is_some() || !self.variables.is_empty() {
+            "import type { ArgumentName } from '@isograph/runtime';\n"
+        } else {
+            ""
+        };
+        let variable_import = if self.variables.is_empty() {
+            ""
+        } else {
+            "import type { GraphQLVariableIndex } from '../validateGraphqlResponse';\n"
+        };
+        let store_types = if self.node_type.is_some()
+            || self.selections.0.values().any(|field| field.link.is_some())
+        {
+            "ListDepth, TypeName"
+        } else {
+            "TypeName"
+        };
+        let selections = written_selection_list(&selections);
         let content = format!(
-            "import {{ sendRequest }} from '../fetch';
+            "{argument_import}import type {{ {store_types} }} from '@isograph/store';
+import type {{ FieldName }} from '../graphQLFieldKey';
+import type {{ ResponseKey }} from '../graphqlLinkValues';
+{variable_import}import {{ sendRequest }} from '../fetch';
 {imports}
-export const request = sendRequest({text}, '{root}', '{object}', {selections:#}, [{convert_variables}]);
+export const request = sendRequest({text}, '{root}', '{query_type}' as TypeName, {selections}, [{convert_variables}]);
 "
         );
         PluginFile::hashed(
@@ -127,8 +167,9 @@ impl Selections {
     fn text(&self) -> String {
         self.0
             .iter()
-            .map(|(field, link)| {
-                let link = link
+            .map(|(field, response)| {
+                let link = response
+                    .link
                     .as_ref()
                     .map_or_default(|link| format!(" {}", link.selections.text_with_id()));
                 format!("{}{link}", field.text())
@@ -147,26 +188,77 @@ impl Selections {
         }
     }
 
-    /// The `Selection`s of `fetch.ts`.
-    fn written(&self) -> serde_json::Value {
+    fn written(&self) -> String {
         self.0
             .iter()
-            .map(|(field, link)| {
-                json!({
-                    "responseKey": field.response_key(),
-                    "field": field.name,
-                    "args": field.arguments,
-                    "link": link.as_ref().map(|link| {
-                        json!({
-                            "type": link.object,
-                            "listDepth": link.list_depth,
-                            "selections": link.selections.written(),
-                        })
-                    }),
-                })
+            .map(|(field, response)| {
+                let args = field
+                    .arguments
+                    .iter()
+                    .map(|(name, index)| written_binding(*name, *index))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let link = response.link.as_ref().map_or_else(
+                    || "null".to_owned(),
+                    |link| {
+                        written_link(
+                            link.object,
+                            link.list_depth,
+                            &link.selections.written_with_id(),
+                        )
+                    },
+                );
+                written_selection(
+                    &field.response_key(),
+                    field.name.to_string().as_str(),
+                    &args,
+                    &response.nullable,
+                    &link,
+                )
             })
-            .collect()
+            .collect::<Vec<_>>()
+            .join(",\n")
     }
+
+    fn written_with_id(&self) -> String {
+        let id = written_selection("id", "id", "", &[false], "null");
+        if self.0.is_empty() {
+            id
+        } else {
+            format!("{id},\n{}", self.written())
+        }
+    }
+}
+
+fn written_selection(
+    response_key: &str,
+    field: &str,
+    args: &str,
+    nullable: &[bool],
+    link: &str,
+) -> String {
+    let link = link.replace('\n', "\n  ");
+    format!(
+        "{{\n  responseKey: '{response_key}' as ResponseKey,\n  field: '{field}' as FieldName,\n  args: [{args}],\n  nullable: {nullable:?},\n  link: {link}\n}}"
+    )
+}
+
+fn written_selection_list(selections: &str) -> String {
+    format!("[\n  {}\n]", selections.replace('\n', "\n  "))
+}
+
+fn written_link(object: EntityName, depth: usize, selections: &str) -> String {
+    let selections = written_selection_list(selections).replace('\n', "\n  ");
+    format!(
+        "{{\n  type: '{object}' as TypeName,\n  listDepth: {depth} as ListDepth,\n  selections: {selections}\n}}"
+    )
+}
+
+fn written_binding(name: VariableName, index: VariableIndex) -> String {
+    format!(
+        "{{ name: '{name}' as ArgumentName, value: {} as GraphQLVariableIndex }}",
+        index.0
+    )
 }
 
 impl SelectedField {
@@ -252,10 +344,10 @@ fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         plans,
         ..
     } = *mutable_builder;
-    let (entity, object, plan_count) = match request_root {
+    let (entity, object, plan_count, node_type) = match request_root {
         RequestRoot::Query => {
             let query_type = query_type(db, client, config).dereference();
-            (*ROOT, query_type, plans.len())
+            (*ROOT, query_type, plans.len(), None)
         }
         RequestRoot::Node => {
             let entity = record_entity(db, client, plans[0].reference())?
@@ -263,7 +355,13 @@ fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
             let Some(entity) = entity else {
                 return None.wrap_ok();
             };
-            (entity, entity, 1)
+            let query = query_type(db, client, config).dereference();
+            let Some(field) =
+                object_field(db, client, config, query, "node".intern().to()).as_ref()
+            else {
+                return None.wrap_ok();
+            };
+            (entity, entity, 1, field.type_.clone().wrap_some())
         }
     };
     let mut selections = Selections::default();
@@ -272,7 +370,7 @@ fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
     (!selections.0.is_empty())
         .to_option()
         .map(|()| Request {
-            root: request_root,
+            node_type,
             object,
             variables: std::mem::take(&mut mutable_builder.variables),
             selections,
@@ -342,14 +440,15 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let selected = mutable_selections
             .0
             .entry(SelectedField { name, arguments })
-            .or_insert_with(|| {
-                link.map(|object| LinkedSelections {
+            .or_insert_with(|| ResponseField {
+                nullable: nullability(field.type_.reference()),
+                link: link.map(|object| LinkedSelections {
                     object,
                     list_depth: list_depth(field.type_.reference()),
                     selections: Selections::default(),
-                })
+                }),
             });
-        if let (Some(link), Some(nested)) = (selected, nested) {
+        if let (Some(link), Some(nested)) = (&mut selected.link, nested) {
             let plan = self.plans[nested.0].key.reference();
             if self.links.contains(&plan) {
                 let field = written_field_name(self.db, self.client, step.field);

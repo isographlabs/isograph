@@ -1,76 +1,67 @@
-import { createCell, type ReadonlyCell } from '@isograph/runtime';
-import type { Async, Result } from '../../types';
+import {
+  callSubscriptions,
+  createBaseStoreLayer,
+  createQueryRetention,
+  type DataId,
+  type EncounteredIds,
+  type QueryRetention,
+  type StoreLink,
+  type StoreSubscriptionState,
+  type TypeName,
+} from '@isograph/store';
 
-type StoreValue = Async<Result<unknown>>;
-
-/** The value is pending until the first write. */
-type StoreCell = ReadonlyCell<StoreValue> & {
-  readonly write: (value: unknown) => void;
-  /**
-   * Makes a pending value an error until the next `write` or `clearError`.
-   */
-  readonly writeError: () => void;
-  /** The value is pending again if the cell has an error. */
-  readonly clearError: () => void;
-};
-
-export type GraphQLStore = {
-  /**
-   * The value of `field` on the object of `type` with this ID, or on the query
-   * type when `id` is `null`. `args` has the arguments of the field in the
-   * order of the schema. The value is the one in a response, but an object is
-   * its ID.
-   */
-  readonly cell: (
-    type: string,
-    id: string | null,
-    field: string,
-    args: { readonly [argument: string]: unknown },
-  ) => StoreCell;
-};
-
-/** Makes the value that a reader receives from the one in the store. */
 export type Convert<T> = (value: unknown) => T;
+export type ConvertInput = Convert<unknown>;
+export type InputConverters = ReadonlyArray<ConvertInput>;
 
-function createStoreCell(): StoreCell {
-  const pending = { kind: 'Async.Pending', value: null } as StoreValue;
-  const { getUnsafe, set, subscribe } = createCell(pending);
+declare const requestNumberBrand: unique symbol;
+export type RequestNumber = number & { readonly [requestNumberBrand]: true };
+
+export type GraphQLStore = StoreSubscriptionState & {
+  readonly retention: QueryRetention;
+  nextRequestId: RequestNumber;
+  readerErrors: Array<unknown> | null;
+};
+
+export function createGraphQLStore(): GraphQLStore {
   return {
-    getUnsafe,
-    subscribe,
-    write: (value) => {
-      const next = {
-        kind: 'Async.Ready',
-        value: { kind: 'Result.Ok', value },
-      } as StoreValue;
-      if (JSON.stringify(next) !== JSON.stringify(getUnsafe())) {
-        set(next);
-      }
-    },
-    writeError: () => {
-      if (getUnsafe().kind === 'Async.Pending') {
-        set({
-          kind: 'Async.Ready',
-          value: { kind: 'Result.Err', value: null },
-        } as StoreValue);
-      }
-    },
-    clearError: () => {
-      if (getUnsafe().value?.kind === 'Result.Err') {
-        set(pending);
-      }
-    },
+    store: createBaseStoreLayer(),
+    subscriptions: new Set(),
+    retention: createQueryRetention(),
+    nextRequestId: 0 as RequestNumber,
+    readerErrors: null,
   };
 }
 
-export function createGraphQLStore(): GraphQLStore {
-  const cells = new Map<string, StoreCell>();
-  return {
-    cell: (type, id, field, args) => {
-      const key = JSON.stringify([type, id, field, args]);
-      const cell = cells.get(key) ?? createStoreCell();
-      cells.set(key, cell);
-      return cell;
-    },
-  };
+const rootId = '__ROOT' as DataId;
+
+export function graphQLRecord(type: TypeName, id: DataId | null): StoreLink {
+  return { __typename: type, __link: id ?? rootId };
+}
+
+export function markGraphQLRecord(
+  mutableChanged: EncounteredIds,
+  link: StoreLink,
+): void {
+  const ids = mutableChanged.get(link.__typename);
+  if (ids === undefined) {
+    mutableChanged.set(link.__typename, new Set([link.__link]));
+  } else {
+    ids.add(link.__link);
+  }
+}
+
+export function notifyGraphQLStore(
+  mutableStore: GraphQLStore,
+  changed: EncounteredIds,
+): void {
+  const previous = mutableStore.readerErrors;
+  const errors: Array<unknown> = [];
+  mutableStore.readerErrors = errors;
+  try {
+    callSubscriptions(mutableStore, changed);
+  } finally {
+    mutableStore.readerErrors = previous;
+  }
+  if (errors.length !== 0) throw errors[0];
 }

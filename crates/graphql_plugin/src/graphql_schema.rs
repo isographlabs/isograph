@@ -54,6 +54,18 @@ pub(crate) enum NonNullType {
     List(Box<GraphQLType>),
 }
 
+pub(crate) fn nullability(type_: &GraphQLType) -> Vec<bool> {
+    std::iter::successors(type_.wrap_some(), |type_| {
+        let (GraphQLType::Nullable(inner) | GraphQLType::NonNull(inner)) = type_;
+        match inner {
+            NonNullType::Named(_) => None,
+            NonNullType::List(item) => item.as_ref().wrap_some(),
+        }
+    })
+    .map(|type_| matches!(type_, GraphQLType::Nullable(_)))
+    .collect()
+}
+
 pub(crate) fn list_depth(type_: &GraphQLType) -> usize {
     let (GraphQLType::Nullable(inner) | GraphQLType::NonNull(inner)) = type_;
     match inner {

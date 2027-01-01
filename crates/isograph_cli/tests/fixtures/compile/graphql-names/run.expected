@@ -44,21 +44,30 @@ Response: {
 }
 
 Store: {
-  'Pet 1.constructor': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 12 } },
-  'Pet 1.value': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 13 } },
-  'Query.class': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 6 } },
-  'Query.constructor': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 7 } },
-  'Query.default': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 5 } },
-  'Query.field': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 4 } },
-  'Query.fn': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } },
-  'Query.kind': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 8 } },
-  'Query.match': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
-  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
-  'Query.result': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 10 } },
-  'Query.self': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
-  'Query.value': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 9 } },
-  'Query.variables(self: 1, constructor: 2)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 3 } },
-  'Query.when': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 3 } }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      class: 6,
+      constructor: 7,
+      default: 5,
+      field: 4,
+      fn: 1,
+      kind: 8,
+      match: 2,
+      pet: { __typename: 'Pet', __link: '1' },
+      result: 10,
+      self: 11,
+      value: 9,
+      'variables:self=1:constructor=2': 3,
+      when: 3
+    }
+  },
+  Pet: { '1': { id: '1', constructor: 12, value: 13 } }
 }
 
 Page: {
@@ -98,6 +107,35 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      class: 6,
+      constructor: 7,
+      default: 5,
+      field: 4,
+      fn: 1,
+      kind: 8,
+      match: 2,
+      pet: { __typename: 'Pet', __link: '1' },
+      result: 10,
+      self: 11,
+      value: 9,
+      'variables:self=1:constructor=2': 3,
+      when: 3
+    }
+  },
+  Pet: { '1': { id: '1', constructor: 12, value: 13 } }
+}
 
 Page: as after the first call

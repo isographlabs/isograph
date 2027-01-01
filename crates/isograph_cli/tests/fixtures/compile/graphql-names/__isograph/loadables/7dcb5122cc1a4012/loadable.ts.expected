@@ -32,7 +32,7 @@ import { Root$self as Root__self__resolver } from '../../plugins/graphql/entitie
 import { Root$value as Root__value__resolver } from '../../plugins/graphql/entities/Root/fields/value';
 import { Root$variables as Root__variables__resolver } from '../../plugins/graphql/entities/Root/fields/variables';
 import { Root$when as Root__when__resolver } from '../../plugins/graphql/entities/Root/fields/when';
-import { request } from '../../plugins/graphql/requests/Query_efdf4af8e6bfc385';
+import { request } from '../../plugins/graphql/requests/Query_443fea84a82a38d3';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

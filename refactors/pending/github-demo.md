@@ -139,7 +139,7 @@ The reader can select `Remove the author selection` in a public example. The pan
 
 ### Why is this row still here without an author?
 
-The panel beside an unavailable author shows a successful lookup with an absent author next to a failed request for the row. The reader can select either case and see which branch displays it. The [generated enum types](../../demos/pets/src/__isograph/types.ts) let TypeScript narrow each value by its `kind`. A component can keep the title when the author is absent and offer a retry when the request fails. The two cases need different actions.
+The panel shows how the component keeps the title visible while waiting for the author. Before a response supplies `author`, the field reads as `Async.Pending`. A successful response containing `author: null` supplies `Option.None`. The [generated enum types](../../demos/pets/src/__isograph/types.ts) let TypeScript distinguish these cases.
 
 ### What did opening this thread fetch?
 
@@ -147,7 +147,7 @@ The reader sees the selections needed for the file list alongside those requeste
 
 ### What else can explain itself?
 
-- The inbox asks `Why can I read the title before the checks finish?` The panel shows the two selections that keep their pending and error states independent, then shows what a single combined block would make the user wait for.
+- The inbox asks `Why can I read the title before the checks finish?` The panel shows the two selections that let the title render while checks are pending, then shows what a single combined block would make the user wait for.
 - The review form asks `How does this button know I can resolve this thread?` The panel follows `viewerCanResolve` from the schema to the component. It explains why a Boolean in a rendered page cannot authorize a later write. GitHub decides again when it receives the action.
 - The file list asks `Why did only the next page load?` The panel shows the previous page’s end cursor, represented by its type, the argument of the next call and the component that appends the result. It distinguishes the page size from the number of records already displayed.
 - The status column asks `What would break if the check gained another state?` The panel shows a switch over a TypeScript discriminated union and the compiler error from an example that omits a case. The app must handle unknown server values at the network boundary before TypeScript can make that guarantee.

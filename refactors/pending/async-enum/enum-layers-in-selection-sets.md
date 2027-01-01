@@ -322,6 +322,8 @@ Each unwrap is one layer of the selection set. One rule gives the value of the l
 - The layer of a `Cell` is a cell. The layers of the unwraps before a `Cell` are decided once, when the field is constructed. The layers of the unwraps after it are decided again, from the current values, each time a removed cell holds a new value.
 - A layer that an unwrap puts around a selection set can therefore be `Ready`, `Ok` or `Some` while a layer that stays at a field is `Pending`, `Err` or `None`, and the layer of the selection set can change when the layer at the field changes.
 
+In the following example the author supplies `Pet.age` and can return `Result.Err`. A GraphQL request failure belongs to its request record.
+
 ```ts
 // Pet.name: Cell<Async<Result<String>>>
 // Pet.age: Cell<Async<Result<Number>>>
@@ -357,7 +359,7 @@ b: { kind: 'Result.Err', value: null }
 - While both are `Pending`, no `Result` exists, so the `Result` layer of `b` is `Ok`.
 - In `a`, a pending part comes before a known error. `a` is `Pending` while `name` is `Pending`, also when `age` has already failed.
 
-A failure goes to the nearest enclosing selection set with an unwrap of `Result`, also out of an inner selection set that has only an unwrap of `Async`. In `PetProfile` above, a failure of `age` makes the whole field `Err`. With `Async*` and `Result*` of its own, a selection set after an alias keeps its waiting and its failure apart from the rest of the field.
+A failure goes to the nearest enclosing selection set with an unwrap of `Result`, also out of an inner selection set that has only an unwrap of `Async`. In `PetProfile` above, an `Err` returned by an author-defined `age` makes the whole field `Err`. With `Async*` and `Result*` of its own, a selection set after an alias keeps its waiting and its failure apart from the rest of the field.
 
 ## `Cell`
 

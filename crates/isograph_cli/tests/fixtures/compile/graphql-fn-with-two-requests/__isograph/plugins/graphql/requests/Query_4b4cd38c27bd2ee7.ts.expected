@@ -1,0 +1,14 @@
+import type { TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { count }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'count' as ResponseKey,
+    field: 'count' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  }
+], []);

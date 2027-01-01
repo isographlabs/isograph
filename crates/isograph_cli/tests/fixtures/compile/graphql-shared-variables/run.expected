@@ -26,29 +26,21 @@ Response: {
 }
 
 Store: {
-  "Query.byId(id: 'Makayla')": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'the ID Makayla' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  "Query.byName(name: 'Makayla')": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'the name Makayla' }
-  },
-  "Query.byOtherId(otherId: 'Makayla')": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'the other ID Makayla' }
-  },
-  'Query.range(from: 1, to: 1)': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: [ 1, 1 ] }
-  },
-  'Query.range(from: 1, to: 2)': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: [ 1, 2 ] }
-  },
-  'Query.range(from: 2, to: 1)': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: [ 2, 1 ] }
+  Query: {
+    __ROOT: {
+      'byId:id="Makayla"': 'the ID Makayla',
+      'byName:name="Makayla"': 'the name Makayla',
+      'byOtherId:otherId="Makayla"': 'the other ID Makayla',
+      'range:from=1:to=1': [ 1, 1 ],
+      'range:from=1:to=2': [ 1, 2 ],
+      'range:from=2:to=1': [ 2, 1 ]
+    }
   }
 }
 
@@ -85,6 +77,27 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'byId:id="Makayla"': 'the ID Makayla',
+      'byName:name="Makayla"': 'the name Makayla',
+      'byOtherId:otherId="Makayla"': 'the other ID Makayla',
+      'range:from=1:to=1': [ 1, 1 ],
+      'range:from=1:to=2': [ 1, 2 ],
+      'range:from=2:to=1': [ 2, 1 ]
+    }
+  }
+}
 
 Page: as after the first call

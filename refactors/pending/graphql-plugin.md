@@ -33,7 +33,7 @@ The plugin maps `ID!` and `String!` to `String`, `Int!` and `Float!` to `Number`
 
 A selection supplies every argument in schema order, including arguments with defaults. The `id` parameter of `Root.pet` has type `String`. The plugin takes the variable type `ID!` from the schema because the iso type also represents GraphQL strings.
 
-A field that reads a scalar or a single object from the store returns a cell. The cell holds the request state and the result. These are the declared targets for the card.
+A field that reads a scalar or a single object from the store returns a cell. A stored value gives `Async.Ready` with `Result.Ok`, including `Option.None` for a nullable null. An absent field gives `Async.Pending`. These are the declared targets for the card.
 
 ```text
 Root.pet     Cell<Async<Result<Option<Pet>>>>
@@ -58,7 +58,7 @@ The [schema parser](../../crates/graphql_plugin/src/graphql_schema.rs) reports s
 
 ### What the author writes
 
-[PetCard](../../demos/pets/src/PetCard.tsx) uses `Cell* Result* Async*` so it can show a failure while another field is still pending.
+[PetCard](../../demos/pets/src/PetCard.tsx) uses `Cell* Result* Async*` to read the card when its fields have values. Its generated type includes `Result.Err`. An author-defined field can return that variant, while a failed GraphQL request leaves an absent field pending.
 
 ```tsx
 import { useCell } from '@isograph/react';
@@ -75,7 +75,7 @@ export const PetCard = iso(`
   return function PetCardComponent() {
     const card = useCell(data);
     if (card.kind === 'Result.Err') {
-      return <p>The request failed.</p>;
+      return null;
     }
     if (card.value.kind === 'Async.Pending') {
       return <p>Loading…</p>;

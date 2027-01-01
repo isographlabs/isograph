@@ -16,7 +16,7 @@ It builds everything and starts the app and its server. When the build is done, 
 
 ## Add the plugin to your app
 
-The plugin is part of the `isograph` compiler, so there's no package to install. You turn it on in the config by saying where your schema is:
+The `isograph` compiler includes the GraphQL plugin. Add `@isograph/store` to your app's dependencies for the generated code. The [Pets demo](https://github.com/isographlabs/isograph/blob/i2/demos/pets/package.json) uses `workspace:*` to resolve that package within the repository. The config points the plugin to the schema.
 
 ```json title="demos/pets/isograph.config.json"
 {
@@ -82,7 +82,7 @@ export const PetCard = iso(`
 });
 ```
 
-The name comes from a request, so it might not be there when the card first renders, and the request can fail. `useCell(data)` is therefore an enum inside an enum, `Result<Async<{ id; name; age; tagline }>>`. Its `kind` is `Result.Err` if the request failed, and otherwise `Result.Ok`. In that case, `card.value` is `Async.Pending` until the response arrives, and then `Async.Ready`, which holds the fields. TypeScript only lets you use the name after you've checked both, and then it knows that `name` is a `string`. The card renders again when the response arrives, and when a later response has a different name for this pet.
+The unwraps in the literal give `useCell(data)` the type `Result<Async<{ id; name; age; tagline }>>`. The card checks `Result.Err` because the declared type includes that variant. If a request fails while a selected field is missing, the card continues to show `Loading…`. When a response supplies the fields, the card renders their values. A later response can change the pet's name and render the card again.
 
 The literal also adds a field called `PetCard` to the type `Pet`. It exists only in your app, and its value is the component. The home page can therefore select `PetCard` on each pet that it shows. This is its literal, shortened to two of the six pets:
 
@@ -213,7 +213,7 @@ export function ShowMore({
 
 When you click the button, `load()` sends a second query, and only this part of the page shows `Loading…` while it runs:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_719d217e971ad84a.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_9f55bfd66a7ff5c0.ts"
 query ($id: ID!, $v0: Int, $v1: Int!) {
   node(id: $id) {
     ... on Pet {
@@ -232,13 +232,9 @@ For this to work, your schema needs a field such as `node(id: ID!): Node`, and t
 
 ## Loading and errors
 
-Each component decides what people see while a request is running and after it failed. `PetPage` shows a message for `Result.Err` and `Loading…` for `Async.Pending`. No component throws, so the page needs no `Suspense` and no error boundary.
+`PetPage` shows `Loading…` until the store has a value for `pet(id)`. If the server returns `null`, the page shows “There is no pet with this ID.” If the request fails, its request record holds the failure and the missing field stays `Async.Pending`. [The reference](./graphql-reference.md#a-failure) lists the conditions that fail a request.
 
-`Result.Err` has no information about what went wrong. If you want to log the error, do it in your `graphqlFetch`.
-
-The server of the demo waits 300 milliseconds before it answers, which is long enough to see `Loading…`. To see the error, stop the server and reload the page.
-
-If you go back to the home page, there's nothing to wait for. The store still has the pets, so the page shows them at once and updates them when the new response arrives.
+The demo server waits 300 milliseconds before it answers. If you reopen the home page while the store still has the pets, their cards appear immediately. A successful response can update them. If the server is offline, the existing cards stay visible. You can log a transport error in your `graphqlFetch`.
 
 ## In the editor
 

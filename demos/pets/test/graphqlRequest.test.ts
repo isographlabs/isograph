@@ -1,86 +1,22 @@
 import { once } from 'node:events';
+import type { ArgumentName } from '@isograph/runtime';
+import { onNextChangeToRecord, type DataId } from '@isograph/store';
 import { expect, onTestFinished, test, vi } from 'vitest';
+import { iso } from '../src/__isograph/iso';
+import { cellOf } from '../src/__isograph/plugins/graphql/cellOf';
+import { graphqlField as petName } from '../src/__isograph/plugins/graphql/entities/Pet/fields/name';
+import { graphqlField as pet } from '../src/__isograph/plugins/graphql/entities/Root/fields/pet';
 import { sendRequest } from '../src/__isograph/plugins/graphql/fetch';
+import type { FieldName } from '../src/__isograph/plugins/graphql/graphQLFieldKey';
+import type { ResponseKey } from '../src/__isograph/plugins/graphql/graphqlLinkValues';
 import { inputList } from '../src/__isograph/plugins/graphql/inputList';
 import { inputOption } from '../src/__isograph/plugins/graphql/inputOption';
 import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
 
 const pending = { kind: 'Async.Pending', value: null };
-const failed = {
-  kind: 'Async.Ready',
-  value: { kind: 'Result.Err', value: null },
-};
 
-const selection = { args: [], link: null };
-const sendName = sendRequest(
-  'query { name }',
-  'Query',
-  'Query',
-  [{ ...selection, responseKey: 'name', field: 'name' }],
-  [],
-);
-
-test('a request preserves nested link lists and reaches their cached IDs on failure', async () => {
-  const graphqlStore = createGraphQLStore();
-  const pets = graphqlStore.cell('Query', null, 'pets', {});
-  const age = graphqlStore.cell('Pet', '1', 'age', {});
-  function nextValue(cell: typeof pets) {
-    return new Promise<unknown>((resolve) => {
-      const [, unsubscribe] = cell.subscribe((value) => {
-        unsubscribe();
-        resolve(value);
-      });
-    });
-  }
-  function request(field: string, body: unknown) {
-    const fetch = sendRequest(
-      `query { pets { id ${field} } }`,
-      'Query',
-      'Query',
-      [
-        {
-          field: 'pets',
-          responseKey: 'pets',
-          args: [],
-          link: {
-            type: 'Pet',
-            listDepth: 2,
-            selections: [{ ...selection, field, responseKey: field }],
-          },
-        },
-      ],
-      [],
-    );
-    const [, dispose] = fetch({
-      self: null,
-      parameters: {
-        graphqlStore,
-        graphqlFetch: async () => body,
-        variables: [],
-      },
-    });
-    onTestFinished(dispose);
-  }
-  const written = nextValue(pets);
-  request('name', {
-    data: {
-      pets: [
-        [{ id: '2', name: 'Mimi' }, null],
-        null,
-        [],
-        [{ id: '1', name: 'Makayla' }],
-      ],
-    },
-  });
-  expect(await written).toEqual({
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: [['2', null], null, [], ['1']] },
-  });
-  const changed = nextValue(age);
-  request('age', { errors: ['No ages.'] });
-  expect(await changed).toEqual(failed);
-  expect(graphqlStore.cell('Pet', '2', 'age', {}).getUnsafe()).toEqual(failed);
-});
+const idArgument = 'id' as ArgumentName;
+const petPage = iso(`fn(id: String) => PetPage(id)`);
 
 test('a GraphQL request omits an absent variable and keeps the next index', () => {
   const graphqlFetch = vi.fn(async () => ({ data: {} }));
@@ -91,38 +27,63 @@ test('a GraphQL request omits an absent variable and keeps the next index', () =
   sendRequest(
     '',
     'Query',
-    'Query',
+    pet.type,
     [],
     [inputOption((value) => value), inputOption(inputList((value) => value))],
   )({
     self: null,
     parameters: { graphqlStore: createGraphQLStore(), graphqlFetch, variables },
   });
-  expect(graphqlFetch.mock.calls).toStrictEqual([['', { v1: ['a'] }]]);
+  expect(graphqlFetch).toHaveBeenCalledTimes(1);
+  expect(graphqlFetch).toHaveBeenCalledWith('', { v1: ['a'] });
 });
 
-test('a GraphQL response with errors is an error of the fields that wait for it', async () => {
+test('a null node is cached while its missing fields remain pending', async () => {
   const graphqlStore = createGraphQLStore();
-  const { getUnsafe } = graphqlStore.cell('Query', null, 'name', {});
-  sendName({
-    self: null,
-    parameters: {
-      graphqlStore,
-      graphqlFetch: async () => ({ data: null, errors: ['No name.'] }),
-      variables: [],
+  const name = cellOf(graphqlStore, petName, '1' as DataId, {});
+  const nodeField = 'node' as FieldName;
+  const node = cellOf(
+    graphqlStore,
+    {
+      ...pet,
+      field: nodeField,
     },
-  });
-  await vi.waitFor(() => expect(getUnsafe()).toEqual(failed));
-});
-
-test('the fields of an object that the server no longer has get an error', async () => {
-  const graphqlStore = createGraphQLStore();
-  const { getUnsafe } = graphqlStore.cell('Pet', '1', 'name', {});
+    null,
+    { [idArgument]: '1' },
+  );
+  const changed = onNextChangeToRecord(graphqlStore, node.root);
   sendRequest(
-    '',
+    'query ($id: ID!) { node(id: $id) { id ... on Pet { name } } }',
     'Node',
-    'Pet',
-    [{ ...selection, responseKey: 'name', field: 'name' }],
+    pet.type,
+    [
+      {
+        field: nodeField,
+        responseKey: 'node' as ResponseKey,
+        args: [{ name: idArgument, value: 'Id' }],
+        nullable: [true],
+        link: {
+          type: petName.type,
+          listDepth: pet.listDepth,
+          selections: [
+            {
+              field: 'id' as FieldName,
+              responseKey: 'id' as ResponseKey,
+              args: [],
+              nullable: [false],
+              link: null,
+            },
+            {
+              field: petName.field,
+              responseKey: 'name' as ResponseKey,
+              args: [],
+              nullable: [false],
+              link: null,
+            },
+          ],
+        },
+      },
+    ],
     [],
   )({
     self: { id: '1' },
@@ -132,35 +93,26 @@ test('the fields of an object that the server no longer has get an error', async
       variables: [],
     },
   });
-  await vi.waitFor(() => expect(getUnsafe()).toEqual(failed));
-});
-
-test('a field with the error of a GraphQL request waits for the next request', async () => {
-  const graphqlStore = createGraphQLStore();
-  const cell = graphqlStore.cell('Query', null, 'name', {});
-  cell.writeError();
-  sendName({
-    self: null,
-    parameters: {
-      graphqlStore,
-      graphqlFetch: () => new Promise(() => {}),
-      variables: [],
-    },
+  await changed;
+  expect(node.getUnsafe()).toEqual({
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: null },
   });
-  expect(cell.getUnsafe()).toEqual(pending);
+  expect(name.getUnsafe()).toEqual(pending);
 });
 
 test('a GraphQL response that arrives after the cleanup is not written', async () => {
   const graphqlStore = createGraphQLStore();
-  const response = Promise.resolve({ data: { name: 'Mimi' } });
-  const [, cleanup] = sendName({
-    self: null,
-    parameters: { graphqlStore, graphqlFetch: () => response, variables: [] },
-  });
+  const response = Promise.resolve({ data: { pet__v0: { id: '1' } } });
+  const [, cleanup] = petPage(
+    { graphqlStore, graphqlFetch: () => response },
+    '1',
+  );
   cleanup();
   await new Promise((resolve) => setTimeout(resolve));
-  const { getUnsafe } = graphqlStore.cell('Query', null, 'name', {});
-  expect(getUnsafe()).toEqual(pending);
+  expect(
+    cellOf(graphqlStore, pet, null, { [idArgument]: '1' }).getUnsafe(),
+  ).toEqual(pending);
 });
 
 test('an exception of a reader during the write of a GraphQL response is not caught', async () => {
@@ -174,16 +126,15 @@ test('an exception of a reader during the write of a GraphQL response is not cau
 
   const graphqlStore = createGraphQLStore();
   const exception = new Error();
-  graphqlStore.cell('Query', null, 'name', {}).subscribe(() => {
+  cellOf(graphqlStore, pet, null, { [idArgument]: '1' }).subscribe(() => {
     throw exception;
   });
-  sendName({
-    self: null,
-    parameters: {
+  petPage(
+    {
       graphqlStore,
-      graphqlFetch: async () => ({ data: { name: 'Makayla' } }),
-      variables: [],
+      graphqlFetch: async () => ({ data: { pet__v0: { id: '1' } } }),
     },
-  });
+    '1',
+  );
   expect((await rejection)[0]).toBe(exception);
 });

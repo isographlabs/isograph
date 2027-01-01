@@ -1,3 +1,9 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { GraphQLField } from '../../../cellOf';
+import type { FieldName } from '../../../graphQLFieldKey';
+import { inputOption } from '../../../inputOption';
 import { readField } from '../../../readField';
 
-export const Root$intOrNull = readField('Query', 'intOrNull', (value) => value as string);
+export const graphqlField = { type: 'Query' as TypeName, field: 'intOrNull' as FieldName, args: [{ name: 'value' as ArgumentName, convert: inputOption((value) => value) }], link: null, listDepth: 0 as ListDepth } satisfies GraphQLField;
+export const Root$intOrNull = readField(graphqlField, (value) => value as string);

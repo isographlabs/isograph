@@ -46,7 +46,7 @@ enum VariableIndex {
 - A linked client field whose function has yet to supply an ID starts its own request when the record exists. Its selections on `Root` stay in the enclosing query. Separate calls, including calls on different list items, keep their own cleanups. This change does not batch them.
 - [`sendRequest`](../../../crates/graphql_plugin/src/fetch.ts) writes `count` and the `node(id)` link on the query record and `age` on the pet record. The [store](../graphql-plugin-plan.md#shared-store) notifies subscribers after the write. Cleanup prevents late writes to either record.
 - [The fixture](../../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-with-two-requests/schema.graphql) declares `node(id: ID!): Node`. For `{ count: 2, node: null }`, the adapter writes both root values. A cached age remains available. An absent age reads as `Async.Pending` until a later write supplies it.
-- For `node(id: ID!): Node!`, the same response violates the schema. The adapter fails the request before writing either field. A rejected fetch, GraphQL errors or a missing response body also follow the [request failure path](../../../docs-website/docs/plugins/graphql-reference.md#a-failure).
+- For `node(id: ID!): Node!`, the same response violates the schema. The adapter fails the request before writing either field. Only that [request record](../graphql-plugin-plan.md#requests-in-the-store) records failure. A rejected fetch, GraphQL errors or a missing response body have the same effect.
 
 ## Checks and Pets
 

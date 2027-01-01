@@ -1,0 +1,109 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import type { GraphQLVariableIndex } from '../validateGraphqlResponse';
+import { sendRequest } from '../fetch';
+import { inputList } from '../inputList';
+import { inputOption } from '../inputOption';
+
+export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: [String!]!, $v5: String, $v6: [Int], $v7: Int!, $v8: Int, $v9: [Int], $v10: [[Int]], $v11: Int, $v12: String!, $v13: [String!]!) { anId__v0: anId(value: $v0) boolean__v1: boolean(value: $v1) float__v2: float(value: $v2) floatOrNull__v3: floatOrNull(value: $v3) int__v7: int(value: $v7) intOrNull__v8: intOrNull(value: $v8) intOrNull__v11: intOrNull(value: $v11) listOfIntsOrNull__v6: listOfIntsOrNull(value: $v6) listOfIntsOrNull__v9: listOfIntsOrNull(value: $v9) nested__v10: nested(value: $v10) string__v12: string(value: $v12) stringOrNull__v5: stringOrNull(value: $v5) strings__v4: strings(value: $v4) strings__v13: strings(value: $v13) }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'anId__v0' as ResponseKey,
+    field: 'anId' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 0 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'boolean__v1' as ResponseKey,
+    field: 'boolean' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 1 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'float__v2' as ResponseKey,
+    field: 'float' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 2 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'floatOrNull__v3' as ResponseKey,
+    field: 'floatOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 3 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'int__v7' as ResponseKey,
+    field: 'int' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 7 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'intOrNull__v8' as ResponseKey,
+    field: 'intOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 8 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'intOrNull__v11' as ResponseKey,
+    field: 'intOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 11 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'listOfIntsOrNull__v6' as ResponseKey,
+    field: 'listOfIntsOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 6 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'listOfIntsOrNull__v9' as ResponseKey,
+    field: 'listOfIntsOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 9 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'nested__v10' as ResponseKey,
+    field: 'nested' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 10 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'string__v12' as ResponseKey,
+    field: 'string' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 12 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'stringOrNull__v5' as ResponseKey,
+    field: 'stringOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 5 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'strings__v4' as ResponseKey,
+    field: 'strings' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 4 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'strings__v13' as ResponseKey,
+    field: 'strings' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: 13 as GraphQLVariableIndex }],
+    nullable: [false],
+    link: null
+  }
+], [(value) => value, (value) => value, (value) => value, inputOption((value) => value), inputList((value) => value), inputOption((value) => value), inputOption(inputList(inputOption((value) => value))), (value) => value, inputOption((value) => value), inputOption(inputList(inputOption((value) => value))), inputOption(inputList(inputOption(inputList(inputOption((value) => value))))), inputOption((value) => value), (value) => value, inputList((value) => value)]);

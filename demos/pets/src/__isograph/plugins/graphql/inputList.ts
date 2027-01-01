@@ -1,4 +1,4 @@
-import type { ConvertInput } from './fetch';
+import type { ConvertInput } from './store';
 
 export const inputList =
   (convert: ConvertInput): ConvertInput =>

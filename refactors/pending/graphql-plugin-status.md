@@ -79,7 +79,7 @@ In the [schema of the demo](../../demos/pets/schema.graphql), 3 of the 8 fields 
 ### What gives a wrong or surprising value
 
 - `Option.None` is sent as `null`. If an argument is declared as `limit: Int = 10`, an app cannot get the default of 10. The owner has decided that `Option.None` leaves the argument out, and that a `None` inside a list stays `null`. This is not built on `i2`. The code is in [inputOption.ts](../../crates/graphql_plugin/src/inputOption.ts), and [graphql-argument-literals](../../crates/isograph_cli/tests/fixtures/compile/graphql-argument-literals/run.expected) shows the variables.
-- If two requests for one field run at the same time, the response that arrives last decides the value, also if its request started first. If one of them fails, a field without a value has the error until the other response arrives. If a second call removes an error and is cleaned up before its response, the first page waits again. The section "time" of [graphqlPages.test.ts](../../demos/pets/test/graphqlPages.test.ts) has a test for each.
+- If two requests for one field run at the same time, their successful responses apply in arrival order. The [page tests](../../demos/pets/test/graphqlPages.test.ts) show that a failed request leaves the field pending until another response supplies its value. The [GraphQL adapter](./graphql-plugin-plan.md#graphql-adapter) records the failure on that request alone.
 - The list bug occurs even with only `Cell*` in front of the selection set. In [graphql-objects](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/src/page.ts), the server returns Henry and Makayla for `pets` and an empty array for `noPets`. The [store has both lists](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/run.expected#L44-L77), but the reader gets `{ id: undefined, name: undefined }` for each list. [`signature`](../../crates/graphql_plugin/src/lib.rs#L374-L393) declares `pets: [Pet!]!` as `Pet`, so the [generated plan](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/__isograph/loadables/7dcb5122cc1a4012/loadable.ts.expected#L262-L282) reads one object where [`readLinks`](../../crates/graphql_plugin/src/readLinks.ts) returns a cell of an `Async<Result<ReadonlyArray<…>>>`.
 
 I found no case in which a field shows the value of another object.
@@ -129,7 +129,7 @@ const name = useCell(pet.name);
 The reader and request handling conflict with the current field contract.
 
 - A field takes its value once, and a page on the screen keeps old values. In the new model, a field whose value changes has a `Cell`, and a later value reaches the reader.
-- A field waits forever if its request fails. In the new model, it is a `Result.Err`.
+- The PR's reader can wait forever after a failed request. In the GraphQL adapter the missing field stays `Async.Pending`, and the adapter stores the failure on its private request record.
 - No type says that a field can be pending. The value is a `PromiseWrapper`.
 - Its `readLinks` hides the list and the `Option` of a link behind the type of the item, for more forms than today.
 
@@ -142,7 +142,7 @@ These parts are still right, and `i2` does not have them:
 - `Option.None` leaves an argument out of the request, as the owner has decided.
 - The value of a link has the type and the ID of its object. Unions and interfaces need this. On `i2`, the value is only the ID.
 
-The [store port](./graphql-plugin-plan.md#shared-store) follows [upstream](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/IsographEnvironment.ts#L118-L173) for records and links. The plugin can expose a live `Cell<Async<Result<T>>>` over a plain record. It keeps observing changes after the first value and reports failed requests. Concrete and abstract links use the same representation from the start.
+The [store port](./graphql-plugin-plan.md#shared-store) follows [upstream](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/IsographEnvironment.ts#L118-L173) for records and links. The plugin can expose a live `Cell<Async<Result<T>>>` over a plain record. The field keeps observing changes after its first value. The adapter records each request’s outcome separately. Concrete and abstract links use the same representation from the start.
 
 The compiler can generate list depth independently. Selecting fields inside nullable and nested lists also needs the list work.
 
@@ -293,7 +293,7 @@ search("ki", Option.None) {
 
 - Still right: a union is an iso enum with one variant for each object type. The query asks for `__typename`. A generated table leads from the type to the variant. Each key inside a fragment starts with the type, as in `Pet__name`, because GraphQL does not allow one key for `String` and `String!`.
 - To change: `Query.search` declares `Cell<Async<Result<Array<SearchResult>>>>`. The store keeps the type and the ID for such a link.
-- To solve: an object of an unknown type makes the request fail, as the owner decided for now. The PR throws an error while it writes the response. On `i2`, the fields would then stay pending, and they have to become `Result.Err`. Parts of the response that come before the object are then in the store already.
+- An unknown object type fails the request. The PR throws while writing the response, after earlier fields may already have been stored. The adapter must validate the response before its first write and record the failure only on that request.
 
 Finding: write it again. I am sure about the changes. The handling of an unknown type is my reading of [fetch.ts](../../crates/graphql_plugin/src/fetch.ts), not a test.
 

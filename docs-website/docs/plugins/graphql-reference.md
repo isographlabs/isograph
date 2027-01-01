@@ -43,7 +43,7 @@ Names do not change. A type of the schema with the name of a type that Isograph 
 
 The type of a field in the schema decides how a literal selects the field and which TypeScript type its value has.
 
-The type of each field in iso is `Cell<Async<Result<T>>>`, where `T` is the type from the lists below. `Cell` says that [the value is a cell](#reading-a-value), `Async` says whether the response is there, and `Result` says whether the request failed. For example, `name: String!` is `field Pet.name to Cell<Async<Result<String>>>`. The exception is [a list of objects](#objects).
+The type of each field in iso is `Cell<Async<Result<T>>>`, where `T` is the type from the lists below. The [cell](#reading-a-value) holds `Async.Pending` while the field is missing and `Async.Ready(Result.Ok(value))` when the store has the field. For example, `name: String!` is `field Pet.name to Cell<Async<Result<String>>>`. The exception is [a list of objects](#objects).
 
 ### Scalars
 
@@ -131,17 +131,14 @@ The page exists before the response arrives, and a later response can change a v
 
 ```tsx
 const name = useCell(data.name);
-if (name.kind === 'Async.Pending') {
-  return <p>Loading…</p>;
+if (name.kind === 'Async.Ready' && name.value.kind === 'Result.Ok') {
+  return <strong>{name.value.value}</strong>;
 }
-if (name.value.kind === 'Result.Err') {
-  return <p>The request failed.</p>;
-}
-return <strong>{name.value.value}</strong>;
+return <p>Loading…</p>;
 ```
 
-- `Async.Pending` means that the store has no value yet. A component never suspends because of a GraphQL field.
-- `Result.Err` means that the request failed. It does not hold the error. A component never throws because of a GraphQL field.
+- A present nullable field is ready even when it holds `null`. Its generated reader returns `Result.Ok` with `Option.None` at the nullable position.
+- A missing field stays `Async.Pending` even if a request for it failed. TypeScript includes `Result.Err` in the declared union. The adapter records [request failures](#a-failure) on individual requests.
 - A component calls `useCell` for all its fields before its first `return`, because `useCell` is a hook. A field inside an arm of a `match` exists only after the checks, so a component of its own reads it, such as the `PetCard` in `Some => { PetCard }`.
 
 Outside a component, `data.name.getUnsafe()` returns the current `Async`.
@@ -169,35 +166,48 @@ export type GraphQLFetch = (
 
 - `text` is the query, and `variables` are its variables, which can be written as JSON.
 - The promise resolves to the parsed body, an object with `data`, `errors` or both.
-- The request has failed if the promise rejects, if `errors` is there, or if `data` is missing. The plugin does not receive the HTTP status, so the function has to throw for a status that means a failure without `errors` in the body.
+- The plugin does not receive the HTTP status. The function must reject the promise for an HTTP failure that the body does not report.
 - The function must return a promise even when it fails, which an `async` function always does. The plugin does not catch an error that the function throws before it returns.
 - The function receives no `AbortSignal`, because the plugin never cancels a request.
 
 ### `graphqlStore`
 
-The store keeps the values from all responses. The app creates it with `createGraphQLStore()`. The generated code uses its members, and the app does not need them. These are the types, without their comments:
+The app calls `createGraphQLStore(): GraphQLStore` once outside its components and passes that store to its entrypoints. Each store starts empty. Pages that share a store read the same records.
 
-```ts title="__isograph/plugins/graphql/store.ts"
-type StoreCell = ReadonlyCell<Async<Result<unknown>>> & {
-  readonly write: (value: unknown) => void;
-  readonly writeError: () => void;
-  readonly clearError: () => void;
-};
+```ts title="demos/pets/src/PetsApp.tsx"
+import { createGraphQLStore } from './__isograph/plugins/graphql/store';
 
-export type GraphQLStore = {
-  readonly cell: (
-    type: string,
-    id: string | null,
-    field: string,
-    args: { readonly [argument: string]: unknown },
-  ) => StoreCell;
-};
+const graphqlStore = createGraphQLStore();
 ```
 
-- The store has one value for each combination of a type, an ID, a field and its arguments. An ID has to be unique among the objects of its type.
-- Pages that receive the same store share its values. If a response changes the name of a pet, each component on the screen that reads this name renders again.
-- The store never removes a value. A new store is empty.
-- The app creates the store once, outside of its components. A store that is created again for each page shares nothing.
+The store indexes plain records by GraphQL type and ID. The query record has the ID `__ROOT`. Each field key starts with the schema field name and includes the names and converted values of its supplied arguments in schema order. An omitted argument contributes nothing to the key. Two selections with different response aliases share a value when their field and arguments match.
+
+For example, `pet(id: "pet-1") { name }` writes the link `{ __typename: 'Pet', __link: 'pet-1' }` on the query record and `name: 'Makayla'` on the pet record. A list of objects holds links at the corresponding list positions. The adapter publishes all record changes from one response together, so a reader following a changed link can read its target immediately.
+
+### Field descriptors
+
+Each generated field module exports a `graphqlField` descriptor for low-level reads and writes. It contains the parent GraphQL type, field name, argument names and converters in schema order, linked object type (`null` for a scalar), and list depth. For example, `Pet.name` has `{ type: 'Pet', field: 'name', args: [], link: null, listDepth: 0 }`.
+
+```ts title="__isograph/plugins/graphql/cellOf.ts"
+declare function cellOf(
+  store: GraphQLStore,
+  field: GraphQLField,
+  id: DataId | null,
+  args: GraphQLArgumentValues,
+): StoreCell;
+declare function writeCell(cell: StoreCell, value: unknown): void;
+```
+
+`cellOf` takes the descriptor, the parent ID (`null` for the query record), and the field arguments keyed by `ArgumentName`. Its cell provides `getUnsafe` and `subscribe`. `writeCell` takes a scalar value or the ID of a linked object, with lists and nulls in their field positions. This example gives the ID its store type when it creates the ID. An iso parameter of type `String` still takes a TypeScript string.
+
+```ts
+import type { DataId } from '@isograph/store';
+import { cellOf, writeCell } from './__isograph/plugins/graphql/cellOf';
+import { graphqlField as name } from './__isograph/plugins/graphql/entities/Pet/fields/name';
+
+const petId = 'pet-1' as DataId;
+writeCell(cellOf(graphqlStore, name, petId, {}), 'Makayla');
+```
 
 ## Queries
 
@@ -207,7 +217,7 @@ A call of a `fn` sends one query with every field of the query type that the `fn
 
 For ``iso(`fn(id: String) => PetPage(id)`)``, this is the query, with line breaks added:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_02ca3567fc9e9ba9.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_2b05d58c03bbc62e.ts"
 query ($v0: ID!) {
   pet__v0: pet(id: $v0) {
     id
@@ -229,7 +239,7 @@ A nested `fn` leaves its fields out of the query of the page and requests them w
 
 `loadDetails: fn() => PetDetails` in a selection on a `Pet` gives the component a function `loadDetails`. A call sends this query:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_719d217e971ad84a.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_9f55bfd66a7ff5c0.ts"
 query ($id: ID!, $v0: Int, $v1: Int!) {
   node(id: $id) {
     ... on Pet {
@@ -258,29 +268,38 @@ If the page has a field already and the nested `fn` selects this field itself, t
 
 ## Second calls, failures and cleanup
 
-The store keeps its values when a page is closed, so a later call can find them there.
-
 ### A second call
 
 Each call of a `fn` sends its query again. The plugin has no setting for this and does not check whether the store has the values already. A page has the values from the store at once, and only those that are missing are `Async.Pending`. When the response arrives, a component renders again only if a value that it reads has changed.
 
 If a response changes the object that a field leads to, or the list of objects, Isograph constructs everything in the selection set of this field again. The components in it mount again and lose their React state.
 
+### A missing field or a null value
+
+When a response omits a selected field, the store keeps its previous value. If the store has no value for that field, its readers wait until another response supplies it.
+
+A `null` at a nullable position is a value. For example, when the schema declares `node(id: ID!): Node`, a response with `node: null` sets the link for that ID to null. Other fields returned by the query enter the store. Readers of a field on the object keep its cached value or wait for a later write.
+
+Each generated request selection has a `nullable` flag for the field and for every list element type, from the outside in. For `[[Int!]]!` the flags are `[false, true, false]`. A response can contain `[null, [], [1]]` for that field. An outer `null` or an inner `[1, null]` fails the request.
+
 ### A failure
 
 A request has failed in each of these cases:
 
 - `graphqlFetch` rejects.
-- The body has `errors`. The plugin does not use the `data` of this response.
-- The body has no `data`, or the server returned `null` for `node`.
+- The body has a non-null `errors` member, even if it also contains `data`.
+- The body or its `data` is missing or null.
+- A selected value is explicitly null at a non-null position in the schema. This applies to the field and each level of a list. Both `pets: null` and `pets: [null]` fail validation for `pets: [Pet!]!`.
 
-Each field of the query that has no value is then `Result.Err`. The plugin does not keep the error, so an app that needs it reads it in `graphqlFetch`. A field that has a value from an earlier response keeps it, and the page does not learn that the request failed. The next call of a `fn` whose query contains a field with an error removes the error, and the field is `Async.Pending` until the new response arrives.
+The adapter records the failure on the retained request that sent the query. A validation failure discards every field of that response, including valid fields that precede the invalid value. Previously stored values stay readable. An absent field stays pending until a successful write supplies it. A second call for the same fields gets its own request record.
 
 If a function of the app throws while the plugin writes a response, the request has not failed. The exception is an unhandled rejection, which the browser shows in the console.
 
 ### Cleanup
 
-A call of a `fn` returns a pair of the value and a cleanup. After the cleanup, a response that arrives late is not written into the store. The request itself continues, and values that are in the store stay there. The app calls the cleanup [exactly once](../index.md#starting-the-app).
+Each request has a fresh `$Request` record, including requests with identical arguments. Its `state` starts at `Pending` and becomes `Success` or `Failure` when the active request settles. Its `root` links to the requested data. The request retains the records reachable through that link and its selected fields.
+
+A call of a `fn` returns its value and a cleanup. The app calls the cleanup [exactly once](../index.md#starting-the-app). Cleanup releases that call's request and prevents a later reply from writing data or changing the request state. The store retains the ten most recently released requests in release order. On the eleventh release, collection removes the oldest request and any records that no active or buffered request reaches. A second call can therefore keep reading a shared pet after the first request is collected.
 
 ## Generated files
 
@@ -288,11 +307,11 @@ The compiler writes these files into `__isograph/plugins/graphql`:
 
 - `store.ts` exports `createGraphQLStore` and the type `GraphQLStore`.
 - `fetch.ts` exports the type `GraphQLFetch`.
-- Each other file directly in the folder has one function of the plugin, such as `readField.ts`.
-- `entities/Pet/fields/name.ts` has the function of the field `Pet.name`. There is one such file for each field of the schema that a literal selects. The folder is the type that the author writes in iso, such as `Root` for the fields of the query type on `Root`.
+- `cellOf.ts` exports `cellOf`, `writeCell` and the type `GraphQLField`.
+- `entities/Pet/fields/name.ts` exports the function of the field `Pet.name` and its [descriptor](#field-descriptors). There is one such file for each field of the schema that a literal selects. The folder is the type that the author writes in iso, such as `Root` for the fields of the query type on `Root`.
 - `requests/Query_<hash>.ts` and `requests/Pet_<hash>.ts` each contain one query. The first part of the name is the query type or the type of the object of a nested `fn`. The hash is computed from the content, so a change of the query changes the name.
 
-An app imports only `createGraphQLStore` and the two types. To see which query a page sends, look for the import from `requests` in the file of the entrypoint in `__isograph/loadables`. [Generated files](../how-isograph-works/generated-artifacts.md) describes the rest of the folder.
+The generated loadable for each entrypoint imports its queries from `requests`. [Generated files](../how-isograph-works/generated-artifacts.md) describes the rest of the folder.
 
 ## In the editor
 
@@ -378,4 +397,4 @@ In these cases, no query contains a field that the page reads. The compiler repo
 - The plugin has no mutations and no subscriptions. A field that the project declares can [send a mutation](../mutations.md), but the plugin does not write the response into the store.
 - The plugin does not combine requests. If a list has 100 items and the app calls a nested `fn` on each of them, it sends 100 requests.
 - One entry in `errors` makes the whole request fail, even if the error concerns only one field.
-- The plugin does not coordinate requests that run at the same time and contain the same field. The response that arrives last decides the value, even if its request started first. If one request fails while another is running, a field without a value has the error until the other response arrives. If a second call removes an error and is cleaned up before its response, a page that showed the error waits until another call.
+- When requests overlap, the last successful response that supplies a field sets its value. Request start order does not affect this rule.

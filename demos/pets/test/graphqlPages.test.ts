@@ -1,5 +1,6 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { ReadonlyCell } from '@isograph/runtime';
+import { onNextChangeToRecord, type DataId } from '@isograph/store';
 import { describe, expect, test, vi } from 'vitest';
 import type { GraphQLFetch } from '../src/__isograph/plugins/graphql/fetch';
 import { createServer, createStore, loadFn, show } from './fixture';
@@ -22,10 +23,6 @@ const henry: Pet = { id: '3', name: 'Henry', age: 4 };
 const pending = { kind: 'Async.Pending', value: null };
 /** The value of a `match` has the object of the arm, which is empty. */
 const pendingMatch = { kind: 'Async.Pending', value: {} };
-const failed = {
-  kind: 'Async.Ready',
-  value: { kind: 'Result.Err', value: null },
-};
 const ok = (value: unknown) => ({
   kind: 'Async.Ready',
   value: { kind: 'Result.Ok', value },
@@ -55,36 +52,53 @@ const petPage = ({ name, friend }: Pet) => ({
   ),
 });
 
+type Request = {
+  readonly answer: (rootValue: unknown) => Promise<void>;
+  readonly answerWith: (body: unknown) => Promise<void>;
+  readonly fail: (error: unknown) => Promise<void>;
+};
+
 async function createApp() {
   const { graphqlStore } = await createStore(fixture);
-  const requests: Array<{
-    readonly answer: (rootValue: unknown) => Promise<void>;
-    readonly answerWith: (body: unknown) => Promise<void>;
-    readonly fail: (error: unknown) => Promise<void>;
-  }> = [];
-  const graphqlFetch: GraphQLFetch = (text, variables) =>
-    new Promise((resolve, reject) => {
-      const written = () => new Promise<void>((done) => setTimeout(done));
-      requests.push({
-        answer: (rootValue) => {
-          resolve(createServer(fixture, rootValue)(text, variables));
-          return written();
-        },
-        answerWith: (body) => {
-          resolve(body);
-          return written();
-        },
-        fail: (error) => {
-          reject(error);
-          return written();
-        },
-      });
+  const requests: Array<Request> = [];
+  const graphqlFetch: GraphQLFetch = (text, variables) => {
+    const response = Promise.withResolvers<unknown>();
+    const id = String(requests.length + 1) as DataId;
+    const written = () => {
+      const request = [...graphqlStore.retention.retainedQueries].find(
+        ({ root }) => root.__link === id,
+      );
+      if (request !== undefined)
+        return onNextChangeToRecord(graphqlStore, request.root);
+      return new Promise<void>((done) => setTimeout(done));
+    };
+    requests.push({
+      answer: (rootValue) => {
+        const changed = written();
+        response.resolve(createServer(fixture, rootValue)(text, variables));
+        return changed;
+      },
+      answerWith: (body) => {
+        const changed = written();
+        response.resolve(body);
+        return changed;
+      },
+      fail: (error) => {
+        const changed = written();
+        response.reject(error);
+        return changed;
+      },
     });
+    return response.promise;
+  };
   return {
     open: async (fn: string, ...args: ReadonlyArray<unknown>) => {
       const call = await loadFn(fixture, fn);
       const [page, dispose] = call({ graphqlStore, graphqlFetch }, ...args);
-      return { page, dispose, request: requests.at(-1)! };
+      const { root } = [...graphqlStore.retention.retainedQueries].at(-1)!;
+      const requestRecord =
+        graphqlStore.store.data[root.__typename]?.[root.__link];
+      return { page, dispose, request: requests.at(-1)!, requestRecord };
     },
     requests,
   };
@@ -300,11 +314,12 @@ describe('the response', () => {
       content: 'errors and data',
       body: { data: { pets: [makayla] }, errors: ['No.'] },
     },
-  ])('a page has an error if the body has $content', async ({ body }) => {
+  ])('the request fails if the body has $content', async ({ body }) => {
     const { open } = await createApp();
-    const { page, request } = await open(HOME_PAGE);
+    const { page, request, requestRecord } = await open(HOME_PAGE);
     await request.answerWith(body);
-    expect(show(page)).toEqual({ pets: failed });
+    expect(requestRecord).toMatchObject({ state: 'Failure' });
+    expect(show(page)).toEqual({ pets: pending });
   });
 
   test.each([
@@ -312,27 +327,37 @@ describe('the response', () => {
     { problem: 'has data that is null and no errors', body: { data: null } },
     { problem: 'is null', body: null },
     { problem: 'is not an object', body: 'Bad gateway' },
-  ])('a page has an error if the body $problem', async ({ body }) => {
+  ])('the request fails if the body $problem', async ({ body }) => {
     const { open } = await createApp();
-    const { page, request } = await open(HOME_PAGE);
+    const { page, request, requestRecord } = await open(HOME_PAGE);
     await request.answerWith(body);
-    expect(show(page)).toEqual({ pets: failed });
+    expect(requestRecord).toMatchObject({ state: 'Failure' });
+    expect(show(page)).toEqual({ pets: pending });
   });
 
-  test('a field that can be null and is missing in the body is None', async () => {
+  test('a response that omits a selected age leaves the cached age or waits for a later write', async () => {
     const { open } = await createApp();
+    const first = await open(AGE_PAGE);
+    await first.request.answer({ pets: [makayla] });
     const { page, request } = await open(AGE_PAGE);
-    await request.answerWith({ data: { pets: [{ id: '1' }] } });
+    await request.answerWith({ data: { pets: [{ id: '1' }, { id: '2' }] } });
     expect(show(page)).toEqual({
-      pets: ok([{ id: '1', age: ok({ kind: 'Option.None', value: null }) }]),
+      pets: ok([
+        { id: '1', age: ok(some(11)) },
+        { id: '2', age: pending },
+      ]),
     });
+    const later = await open(AGE_PAGE);
+    await later.request.answer({ pets: [makayla, mimi] });
+    expect(show(page)).toEqual(ages(makayla, mimi));
   });
 
-  test('a page has an error if graphqlFetch rejects', async () => {
+  test('a rejected fetch fails its request while the page waits for missing data', async () => {
     const { open } = await createApp();
-    const { page, request } = await open(HOME_PAGE);
+    const { page, request, requestRecord } = await open(HOME_PAGE);
     await request.fail(new Error('No network.'));
-    expect(show(page)).toEqual({ pets: failed });
+    expect(requestRecord).toMatchObject({ state: 'Failure' });
+    expect(show(page)).toEqual({ pets: pending });
   });
 
   test('an error that graphqlFetch throws before it returns reaches the caller of the top-level fn', async () => {
@@ -354,19 +379,19 @@ describe('the response', () => {
     expect(show(second.page)).toEqual(names(makayla));
   });
 
-  test('only the fields without a value have the error of a request', async () => {
+  test('a failed request leaves cached fields ready and missing fields pending', async () => {
     const { open } = await createApp();
     const home = await open(HOME_PAGE);
     await home.request.answer({ pets: [makayla] });
     const { page, request } = await open(AGE_PAGE);
     await request.fail(new Error('No network.'));
     expect(show(page)).toEqual({
-      pets: ok([{ id: '1', age: failed }]),
+      pets: ok([{ id: '1', age: pending }]),
     });
     expect(show(home.page)).toEqual(names(makayla));
   });
 
-  test('a call after a failure waits again, and its response reaches both pages', async () => {
+  test('a successful retry supplies missing fields on both pages', async () => {
     const { open } = await createApp();
     const first = await open(HOME_PAGE);
     await first.request.fail(new Error('No network.'));
@@ -392,18 +417,31 @@ describe('the response', () => {
     expect(show(home.page)).toEqual(names(makayla));
   });
 
-  test('a nested fn on an object that no longer exists has an error, and the page keeps its values', async () => {
+  test('a nested fn waits for a missing age when the server returns a null node', async () => {
     const { open, requests } = await createApp();
     const { page, request } = await open(PET_PAGE, '1');
     await request.answer({ pet: makayla });
     const [age] = loadAgeOf(page)();
     await requests[1]!.answer({ node: null });
-    expect(show(age)).toEqual(failed);
+    expect(show(age)).toEqual(pending);
     expect(show(page)).toEqual(petPage(makayla));
   });
 });
 
 describe('time', () => {
+  test('a missing age stays pending across a failed lookup and a successful null lookup', async () => {
+    const { open, requests } = await createApp();
+    const { page, request } = await open(PET_PAGE, '1');
+    await request.answer({ pet: makayla });
+    const loadAge = loadAgeOf(page);
+    const [age] = loadAge();
+    loadAge();
+    await requests[1]!.fail(new Error('No network.'));
+    expect(show(age)).toEqual(pending);
+    await requests[2]!.answer({ node: null });
+    expect(show(age)).toEqual(pending);
+  });
+
   test('a response that arrives after the cleanup is not in the store', async () => {
     const { open } = await createApp();
     const first = await open(HOME_PAGE);
@@ -500,18 +538,20 @@ describe('time', () => {
     expect(show(second.page)).toEqual(names(makayla));
   });
 
-  test('a page has the error of one request until the response of the other one arrives', async () => {
+  test('a page waits for data when an overlapping request fails', async () => {
     const { open } = await createApp();
     const first = await open(HOME_PAGE);
     const second = await open(HOME_PAGE);
     await second.request.fail(new Error('No network.'));
-    expect(show(first.page)).toEqual({ pets: failed });
+    expect(second.requestRecord).toMatchObject({ state: 'Failure' });
+    expect(first.requestRecord).toMatchObject({ state: 'Pending' });
+    expect(show(first.page)).toEqual({ pets: pending });
     await first.request.answer({ pets: [makayla] });
     expect(show(first.page)).toEqual(names(makayla));
     expect(show(second.page)).toEqual(names(makayla));
   });
 
-  test('a page with an error waits after a second call that is cleaned up before its response', async () => {
+  test('a missing field stays pending after the failed call and the cleanup of its retry', async () => {
     const { open } = await createApp();
     const first = await open(HOME_PAGE);
     await first.request.fail(new Error('No network.'));
