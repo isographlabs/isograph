@@ -6,23 +6,23 @@ import type { SelectProps } from '../component';
 export const MountRushmorePage = iso(`
   field Root.MountRushmorePage @description(
     "Each of the four portraits appears as soon as its request finishes."
-  ) => {
-    washington: Cell* Async* Result* Option* {
+  ) => Cell* {
+    washington: Async* Result* Option* {
       term(TermId(1)) {
         Card
       }
     }
-    jefferson: Cell* Async* Result* Option* {
+    jefferson: Async* Result* Option* {
       term(TermId(3)) {
         Card
       }
     }
-    roosevelt: Cell* Async* Result* Option* {
+    roosevelt: Async* Result* Option* {
       term(TermId(26)) {
         Card
       }
     }
-    lincoln: Cell* Async* Result* Option* {
+    lincoln: Async* Result* Option* {
       term(TermId(16)) {
         Card
       }
@@ -50,12 +50,9 @@ export const MountRushmorePage = iso(`
   }
 `)(({ data }) => {
   log('constructing', 'Root.MountRushmorePage');
-  const { silly, sillyPet } = data;
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
-    const washington = useCell(data.washington);
-    const jefferson = useCell(data.jefferson);
-    const roosevelt = useCell(data.roosevelt);
-    const lincoln = useCell(data.lincoln);
+    const { washington, jefferson, roosevelt, lincoln, silly, sillyPet } =
+      useCell(data);
     const faces = [washington, jefferson, roosevelt, lincoln];
     const face = (term: (typeof faces)[number]) => {
       if (term.kind === 'Async.Pending') {

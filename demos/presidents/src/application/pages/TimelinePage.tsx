@@ -4,28 +4,27 @@ import {
   type UsePaginationReturnValue,
 } from '@isograph/react';
 import { mapCell } from '@isograph/runtime';
-import { type JSX, useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { iso } from '../../__isograph/iso';
-import type { Cursor, Option, TermId } from '../../__isograph/types';
+import type { Root__TimelinePage__param } from '../../__isograph/entities/Root/fields/TimelinePage/param_type';
+import type { Cursor, Option } from '../../__isograph/types';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 
 export const TimelinePage = iso(`
   field Root.TimelinePage(pageSize: Number) @description(
     "Cleveland appears twice, as the 22nd and the 24th president."
-  ) => {
-    firstPage: Cell* Async* Result* {
-      presidentsConnection(pageSize, Option.None) {
-        edges {
-          node {
-            id
-            TimelineRow
-          }
+  ) => Cell* Async* Result* {
+    presidentsConnection(pageSize, Option.None) {
+      edges {
+        node {
+          id
+          TimelineRow
         }
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
       }
     }
     loadMoreTerms: fn(after: Option<Cursor>) => Cell* {
@@ -53,28 +52,26 @@ export const TimelinePage = iso(`
   log('constructing', `Root.TimelinePage(${pageSize})`);
 
   function FirstPage({ onSelect }: SelectProps) {
-    const firstPage = useCell(data.firstPage);
-    if (firstPage.kind === 'Async.Pending') {
+    const page = useCell(data);
+    if (page.kind === 'Async.Pending') {
       return <p className="next-page">Loading…</p>;
     }
-    if (firstPage.value.kind === 'Result.Err') {
+    if (page.value.kind === 'Result.Err') {
       return <p className="next-page">The page did not load.</p>;
     }
-    return (
-      <TermList
-        firstPage={firstPage.value.value.presidentsConnection}
-        onSelect={onSelect}
-      />
-    );
+    return <TermList page={page.value.value} onSelect={onSelect} />;
   }
 
-  function TermList({ firstPage, onSelect }: TermListProps) {
-    const { loadMoreTerms } = data;
+  function TermList({ page: firstPage, onSelect }: TermListProps) {
+    const { loadMoreTerms } = firstPage;
     const loadPage = useCallback(
       (_first: number, after: Option<Cursor>) => {
-        const [page, cleanup] = loadMoreTerms(after);
+        const [loadedPage, cleanup] = loadMoreTerms(after);
         return [
-          mapCell(page, ({ presidentsConnection }) => presidentsConnection),
+          mapCell(
+            loadedPage,
+            ({ presidentsConnection }) => presidentsConnection,
+          ),
           cleanup,
         ] as const;
       },
@@ -82,7 +79,7 @@ export const TimelinePage = iso(`
     );
     const { results, latest } = useConnectionSpecPagination(
       loadPage,
-      firstPage,
+      firstPage.presidentsConnection,
     );
     return (
       <>
@@ -108,20 +105,15 @@ export const TimelinePage = iso(`
   };
 });
 
-type TermListProps = SelectProps & {
-  readonly firstPage: {
-    readonly edges: ReadonlyArray<{
-      readonly node: {
-        readonly id: TermId;
-        readonly TimelineRow: (props: SelectProps) => JSX.Element;
-      };
-    }>;
-    readonly pageInfo: {
-      readonly hasNextPage: boolean;
-      readonly endCursor: Option<Cursor>;
-    };
-  };
-};
+type LoadedPage = Extract<
+  Extract<
+    ReturnType<Root__TimelinePage__param['data']['getUnsafe']>,
+    { readonly kind: 'Async.Ready' }
+  >['value'],
+  { readonly kind: 'Result.Ok' }
+>['value'];
+
+type TermListProps = SelectProps & { readonly page: LoadedPage };
 
 function NextPage({
   latest,

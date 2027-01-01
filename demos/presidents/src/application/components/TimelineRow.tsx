@@ -6,11 +6,11 @@ import type { SelectProps } from '../component';
 export const TimelineRow = iso(`
   field Term.TimelineRow @description(
     "The card is on the left, and the facts are on the right."
-  ) => Cell* Async* Result* {
+  ) => {
     Card
-    president {
-      fetch {
-        facts: Async* Result* {
+    facts: Cell* Async* Result* {
+      president {
+        fetch {
           facts {
             birthplace
             funFact
@@ -21,16 +21,9 @@ export const TimelineRow = iso(`
   }
 `)(({ data, self }) => {
   log('constructing', `Term(${self}).TimelineRow`);
+  const { Card } = data;
   return function TimelineRowComponent({ onSelect }: SelectProps) {
-    const row = useCell(data);
-    if (row.kind === 'Async.Pending') {
-      return <p className="fun-fact-pending">Loading…</p>;
-    }
-    if (row.value.kind === 'Result.Err') {
-      return <p>The president did not load.</p>;
-    }
-    const { Card, president } = row.value.value;
-    const { facts } = president.fetch;
+    const facts = useCell(data.facts);
     const factList = () => {
       if (facts.kind === 'Async.Pending') {
         return <p className="fun-fact-pending">Loading…</p>;
@@ -38,7 +31,7 @@ export const TimelineRow = iso(`
       if (facts.value.kind === 'Result.Err') {
         return <p>The facts did not load.</p>;
       }
-      const { birthplace, funFact } = facts.value.value.facts;
+      const { birthplace, funFact } = facts.value.value.president.fetch.facts;
       return (
         <dl>
           <dt>Born in</dt>

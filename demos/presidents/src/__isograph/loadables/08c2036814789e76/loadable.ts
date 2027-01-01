@@ -113,44 +113,30 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                           layers: null,
                         },
                         {
-                          alias: 'title' as SelectionName,
+                          alias: 'president' as SelectionName,
                           layers: {
-                            kind: 'Block',
-                            block: {
-                              typesInFront: [
-                                'Async.Ready',
-                                'Result.Ok',
-                              ],
-                              selections: [
-                                {
-                                  alias: 'president' as SelectionName,
-                                  layers: {
-                                    kind: 'Object',
-                                    selections: [
-                                      {
-                                        alias: 'fetch' as SelectionName,
-                                        layers: {
-                                          kind: 'Removed',
-                                          block: 1,
-                                          index: 0,
-                                          payload: {
-                                            kind: 'Removed',
-                                            block: 0,
-                                            index: 0,
-                                            payload: {
-                                              kind: 'Removed',
-                                              block: 0,
-                                              index: 1,
-                                              payload: null,
-                                            },
-                                          },
-                                        },
-                                      },
-                                    ],
+                            kind: 'Object',
+                            selections: [
+                              {
+                                alias: 'fetch' as SelectionName,
+                                layers: {
+                                  kind: 'Removed',
+                                  block: 0,
+                                  index: 0,
+                                  payload: {
+                                    kind: 'Removed',
+                                    block: 0,
+                                    index: 1,
+                                    payload: {
+                                      kind: 'Removed',
+                                      block: 0,
+                                      index: 2,
+                                      payload: null,
+                                    },
                                   },
                                 },
-                              ],
-                            },
+                              },
+                            ],
                           },
                         },
                       ],
@@ -525,18 +511,6 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
         },
       ],
     },
-    {
-      kind: 'ConstructOpaqueField',
-      field: returnData,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'president' as SelectionName,
-          valueIndex: 3 as ValueIndex,
-        },
-      ],
-    },
   ],
   selectionSets: [
     readFields([
@@ -545,8 +519,8 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
         valueIndex: 10 as ValueIndex,
       },
       {
-        alias: 'title' as SelectionName,
-        valueIndex: 11 as ValueIndex,
+        alias: 'president' as SelectionName,
+        valueIndex: 3 as ValueIndex,
       },
     ]),
   ],

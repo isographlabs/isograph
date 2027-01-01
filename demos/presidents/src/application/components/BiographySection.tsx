@@ -19,20 +19,20 @@ export const Biography = iso(`
 export const BiographySection = iso(`
   field President.BiographySection @description(
     "The section shows the panel as soon as its code is there."
-  ) => Cell* Async* Result* {
+  ) => {
     Biography
   }
 `)(({ data, self }) => {
   log('constructing', `President(${self}).BiographySection`);
   return function BiographySectionComponent() {
-    const biography = useCell(data);
+    const biography = useCell(data.Biography);
     if (biography.kind === 'Async.Pending') {
       return <div className="biography">Loading…</div>;
     }
     if (biography.value.kind === 'Result.Err') {
       return <div className="biography">The biography did not load.</div>;
     }
-    const Panel = biography.value.value.Biography;
+    const Panel = biography.value.value;
     return (
       <div className="biography">
         <Panel />

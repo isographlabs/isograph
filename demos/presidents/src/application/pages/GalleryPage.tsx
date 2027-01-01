@@ -8,8 +8,8 @@ import { EmptyFrame, Frame, PendingFrame } from '../components/Frame';
 export const GalleryPage = iso(`
   field Root.GalleryPage(termId: TermId) @description(
     "The previous and next presidents flank the selected portrait."
-  ) => {
-    hero: Cell* Async* Result* Option* {
+  ) => Cell* {
+    hero: Async* Result* Option* {
       term(termId) {
         president {
           fetch {
@@ -22,12 +22,12 @@ export const GalleryPage = iso(`
         Nameplate
       }
     }
-    predecessor: Cell* Async* Result* Option* {
+    predecessor: Async* Result* Option* {
       neighbor(termId, Neighbor.Predecessor) {
         Card
       }
     }
-    successor: Cell* Async* Result* Option* {
+    successor: Async* Result* Option* {
       neighbor(termId, Neighbor.Successor) {
         Card
       }
@@ -36,11 +36,8 @@ export const GalleryPage = iso(`
   }
 `)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.GalleryPage(${termId})`);
-  const { Stepper } = data;
   return function GalleryPageComponent({ onSelect }: SelectProps) {
-    const hero = useCell(data.hero);
-    const predecessor = useCell(data.predecessor);
-    const successor = useCell(data.successor);
+    const { hero, predecessor, successor, Stepper } = useCell(data);
     const neighborCard = (neighbor: typeof predecessor, noneNote: string) => {
       if (neighbor.kind === 'Async.Pending') {
         return (

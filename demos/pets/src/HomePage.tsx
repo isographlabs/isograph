@@ -3,33 +3,33 @@ import type { Root__HomePage__param } from './__isograph/entities/Root/fields/Ho
 import { iso } from './__isograph/iso';
 
 export const HomePage = iso(`
-  field Root.HomePage => {
-    makayla: Cell* Async* Result* Option* {
+  field Root.HomePage => Cell* {
+    makayla: Async* Result* Option* {
       pet("pet-1") {
         PetCard
       }
     }
-    mimi: Cell* Async* Result* Option* {
+    mimi: Async* Result* Option* {
       pet("pet-2") {
         PetCard
       }
     }
-    henry: Cell* Async* Result* Option* {
+    henry: Async* Result* Option* {
       pet("pet-3") {
         PetCard
       }
     }
-    tiberius: Cell* Async* Result* Option* {
+    tiberius: Async* Result* Option* {
       pet("pet-4") {
         PetCard
       }
     }
-    kiki: Cell* Async* Result* Option* {
+    kiki: Async* Result* Option* {
       pet("pet-5") {
         PetCard
       }
     }
-    rezor: Cell* Async* Result* Option* {
+    rezor: Async* Result* Option* {
       pet("pet-6") {
         PetCard
       }
@@ -37,26 +37,26 @@ export const HomePage = iso(`
   }
 `)(({ data }) => {
   return function HomePageComponent() {
+    const pets = useCell(data);
     return (
       <>
         <h1>Pets</h1>
         <div className="cards">
-          <Card pet={data.makayla} />
-          <Card pet={data.mimi} />
-          <Card pet={data.henry} />
-          <Card pet={data.tiberius} />
-          <Card pet={data.kiki} />
-          <Card pet={data.rezor} />
+          <Card pet={pets.makayla} />
+          <Card pet={pets.mimi} />
+          <Card pet={pets.henry} />
+          <Card pet={pets.tiberius} />
+          <Card pet={pets.kiki} />
+          <Card pet={pets.rezor} />
         </div>
       </>
     );
   };
 });
 
-type Pets = Root__HomePage__param['data'];
+type Pets = ReturnType<Root__HomePage__param['data']['getUnsafe']>;
 
-function Card({ pet: cell }: { readonly pet: Pets[keyof Pets] }) {
-  const pet = useCell(cell);
+function Card({ pet }: { readonly pet: Pets[keyof Pets] }) {
   if (pet.kind === 'Async.Pending') {
     return <p>Loading…</p>;
   }

@@ -8,11 +8,9 @@ export const LineagePage = iso(`
     "The list starts with the selected president and ends with Washington."
   ) => Cell* Async* Result* Option* {
     term(termId) {
-      title: Async* Result* {
-        president {
-          fetch {
-            tabTitle
-          }
+      president {
+        fetch {
+          tabTitle
         }
       }
       Lineage
@@ -27,7 +25,7 @@ export const LineagePage = iso(`
         return <li className="lineage-pending">Loading…</li>;
       }
       if (page.value.kind === 'Result.Err') {
-        return <li className="blank">The term did not load.</li>;
+        return <li className="blank">The president did not load.</li>;
       }
       if (page.value.value.kind === 'Option.None') {
         return <li className="blank">No such president.</li>;

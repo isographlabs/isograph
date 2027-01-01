@@ -88,13 +88,13 @@ The literal also adds a field called `PetCard` to the type `Pet`. It exists only
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
-  field Root.HomePage => {
-    makayla: Cell* Async* Result* Option* {
+  field Root.HomePage => Cell* {
+    makayla: Async* Result* Option* {
       pet("pet-1") {
         PetCard
       }
     }
-    mimi: Cell* Async* Result* Option* {
+    mimi: Async* Result* Option* {
       pet("pet-2") {
         PetCard
       }
@@ -103,7 +103,7 @@ export const HomePage = iso(`
 `)(({ data }) => {
 ```
 
-The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. The types `Cell* Async* Result* Option*` in front of the braces of `makayla` remove the cell and these three enums from `pet`, and put them around the braces, which select `PetCard` on the pet. Each pet has a cell of its own, so a card appears when its request ends. The component of `HomePage` reads the cell with `useCell` and checks `Async.Pending`, `Result.Err` and `Option.None` on its value.
+The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. The types `Async* Result* Option*` in front of the braces of `makayla` remove these three enums from `pet`, and put them around the braces, which select `PetCard` on the pet. The component of `HomePage` reads one cell with `useCell(data)` and gets the six pets. `Card` checks `Async.Pending`, `Result.Err` and `Option.None` on the value of each pet.
 
 `HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `pet`.
 

@@ -35,14 +35,14 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
   >;
   onTestFinished(disposePage);
   await vi.runAllTimersAsync();
-  const firstPage = page.firstPage.getUnsafe();
-  assert(
-    firstPage.kind === 'Async.Ready' && firstPage.value.kind === 'Result.Ok',
-  );
-  const first = firstPage.value.value.presidentsConnection;
+  const loaded = page.getUnsafe();
+  assert(loaded.kind === 'Async.Ready' && loaded.value.kind === 'Result.Ok');
+  const first = loaded.value.value.presidentsConnection;
   expect(first.edges.map(({ node }) => node.id)).toEqual([1, 2]);
 
-  const [next, disposeNext] = page.loadMoreTerms(first.pageInfo.endCursor);
+  const [next, disposeNext] = loaded.value.value.loadMoreTerms(
+    first.pageInfo.endCursor,
+  );
   onTestFinished(disposeNext);
   await vi.runAllTimersAsync();
   const second = next.getUnsafe().presidentsConnection;

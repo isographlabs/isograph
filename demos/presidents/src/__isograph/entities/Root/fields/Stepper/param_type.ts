@@ -2,24 +2,22 @@ import type { ReadonlyCell } from '@isograph/runtime';
 import type { Async, Option, Result, TermId } from '../../../../types';
 import type { Root__Stepper__parameters } from './parameters_type';
 
-type Type0__TermId = ReadonlyCell<
-  Async<
-    Result<
-      Option<{
-        /** The demo returns None before Washington and after Nixon. */
-        readonly neighbor: {
-          /** Washington is 1. The two Cleveland presidencies are 22 and 24. */
-          readonly id: TermId;
-        };
-      }>
-    >
+type Type0__TermId = Async<
+  Result<
+    Option<{
+      /** The demo returns None before Washington and after Nixon. */
+      readonly neighbor: {
+        /** Washington is 1. The two Cleveland presidencies are 22 and 24. */
+        readonly id: TermId;
+      };
+    }>
   >
 >;
 export type Root__Stepper__param = {
-  readonly data: {
+  readonly data: ReadonlyCell<{
     readonly next: Type0__TermId;
     readonly previous: Type0__TermId;
-  };
+  }>;
   readonly parameters: Root__Stepper__parameters;
   readonly self: null;
 };

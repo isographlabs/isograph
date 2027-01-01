@@ -4,7 +4,8 @@ import type { Term__TimelineRow__output_type } from '../../../../entities/Term/f
 import type { Async, Cursor, Option, Result, TermId } from '../../../../types';
 import type { Root__TimelinePage__parameters } from './parameters_type';
 
-type Type0__Term = {
+type Type0__Record = Record<PropertyKey, never>;
+type Type1__Term = {
   /** The edges stay in the order of the list. */
   readonly edges: ReadonlyArray<{
     readonly node: {
@@ -21,38 +22,36 @@ type Type0__Term = {
     readonly hasNextPage: boolean;
   };
 };
-type Type1__Record = Record<PropertyKey, never>;
-export type Root__TimelinePage__param = {
-  readonly data: {
-    readonly firstPage: ReadonlyCell<
-      Async<
-        Result<{
+type Type2__Cursor = ReadonlyCell<
+  Async<
+    Result<{
+      readonly loadMoreTerms: (
+        after: Option<Cursor>,
+      ) => ItemCleanupPair<
+        ReadonlyCell<{
           /** The terms after the cursor. None starts with Washington. */
-          readonly presidentsConnection: Type0__Term;
-        }>
-      >
-    >;
-    readonly loadMoreTerms: (
-      after: Option<Cursor>,
-    ) => ItemCleanupPair<
-      ReadonlyCell<{
-        /** The terms after the cursor. None starts with Washington. */
-        readonly presidentsConnection: {
-          readonly kind: 'Async.Pending';
-          readonly value: Type1__Record;
-        } | {
-          readonly kind: 'Async.Ready';
-          readonly value: {
-            readonly kind: 'Result.Err';
-            readonly value: Type1__Record;
+          readonly presidentsConnection: {
+            readonly kind: 'Async.Pending';
+            readonly value: Type0__Record;
           } | {
-            readonly kind: 'Result.Ok';
-            readonly value: Type0__Term;
+            readonly kind: 'Async.Ready';
+            readonly value: {
+              readonly kind: 'Result.Err';
+              readonly value: Type0__Record;
+            } | {
+              readonly kind: 'Result.Ok';
+              readonly value: Type1__Term;
+            };
           };
-        };
-      }>
-    >;
-  };
+        }>
+      >;
+      /** The terms after the cursor. None starts with Washington. */
+      readonly presidentsConnection: Type1__Term;
+    }>
+  >
+>;
+export type Root__TimelinePage__param = {
+  readonly data: Type2__Cursor;
   readonly parameters: Root__TimelinePage__parameters;
   readonly self: null;
 };

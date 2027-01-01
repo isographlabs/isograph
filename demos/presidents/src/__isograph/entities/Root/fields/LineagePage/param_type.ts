@@ -13,18 +13,14 @@ export type Root__LineagePage__param = {
           readonly term: {
             /** Each card loads its predecessor, one at a time, back to Washington. */
             readonly Lineage: Term__Lineage__output_type;
-            readonly title: Async<
-              Result<{
-                /** Cleveland held office as the 22nd and 24th president. */
-                readonly president: {
-                  /** Only an ID sends a request. A record is there at once. */
-                  readonly fetch: {
-                    /** Leaving the page restores the original browser tab title. */
-                    readonly tabTitle: President__tabTitle__output_type;
-                  };
-                };
-              }>
-            >;
+            /** Cleveland held office as the 22nd and 24th president. */
+            readonly president: {
+              /** Only an ID sends a request. A record is there at once. */
+              readonly fetch: {
+                /** Leaving the page restores the original browser tab title. */
+                readonly tabTitle: President__tabTitle__output_type;
+              };
+            };
           };
         }>
       >

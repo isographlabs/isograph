@@ -7,13 +7,13 @@ import type { SelectProps } from '../component';
 export const Stepper = iso(`
   field Root.Stepper(termId: TermId) @description(
     "The left and right arrow keys do the same thing as Previous and Next."
-  ) => {
-    previous: Cell* Async* Result* Option* {
+  ) => Cell* {
+    previous: Async* Result* Option* {
       neighbor(termId, Neighbor.Predecessor) {
         id
       }
     }
-    next: Cell* Async* Result* Option* {
+    next: Async* Result* Option* {
       neighbor(termId, Neighbor.Successor) {
         id
       }
@@ -22,8 +22,7 @@ export const Stepper = iso(`
 `)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.Stepper(${termId})`);
   return function StepperComponent({ onSelect }: SelectProps) {
-    const previous = useCell(data.previous);
-    const next = useCell(data.next);
+    const { previous, next } = useCell(data);
     const stepTo = (neighbor: typeof previous) => {
       if (
         neighbor.kind === 'Async.Pending' ||
