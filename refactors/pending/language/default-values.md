@@ -13,7 +13,7 @@ Today the second form is an error: ``Missing argument `after` for `Root.presiden
 
 ## The rule
 
-Arguments are positional, so a selection can omit only arguments at the end, and the type of each omitted argument must have a default. A parameter with [`@global`](../runtime/global-variables.md) is not counted, because a selection never passes it. The compiler writes the default into the plan as the argument, so both forms above are the same step. The function of the field receives `Option.None` in both cases.
+Arguments are positional, so a selection can omit only arguments at the end, and the type of each omitted argument must have a default. A parameter with [`@global`](../../past/runtime/global-variables.md) is not counted, because a selection never passes it. The compiler writes the default into the plan as the argument, so both forms above are the same step. The function of the field receives `Option.None` in both cases.
 
 The default belongs to the type. One variant without a payload is marked, as with `#[default]` in Rust, and the built-in `Option` has the mark:
 

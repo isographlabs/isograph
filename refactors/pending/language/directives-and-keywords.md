@@ -148,7 +148,7 @@ The costs:
 - Typing mistakes. I ran both forms. `@disposible { … }` gives "`field` declarations do not accept the directive `@disposible`", and the selections are still checked. `disposible { … }` gives "Expected the end of the declaration, found identifier", and they are not. The parser has to report an unknown word in this place, skip it and go on.
 - Completion offers directives after `@` and offers no keyword anywhere. It has to offer `disposable` and `global`. Hover needs a node for each, as `LoadableKeyword` is for `fn`.
 
-`@id` does not decide anything here. [global-variables.md](../runtime/global-variables.md) proposes to delete it. If it stays, it becomes a keyword by the same rule.
+`@id` does not decide anything here. [global-variables.md](../../past/runtime/global-variables.md) proposes to delete it. If it stays, it becomes a keyword by the same rule.
 
 ## What the rule says about other proposals
 
