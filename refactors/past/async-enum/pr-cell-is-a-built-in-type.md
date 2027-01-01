@@ -1,6 +1,6 @@
 # `Cell<T>` is a built-in type with a TypeScript type
 
-This PR declares the entity `Cell<T>` in `built_ins.iso`, next to `Array<T>`, and gives it the TypeScript type `ReadonlyCell<T>` of `@isograph/runtime`. `Cell` is an entity like every other one, so it can be written wherever a type can: after `to`, in the type of a parameter, of a member and of a payload, and as a type argument. `President.funFact` of the presidents demo declares its cell. It is one of the PRs of [declared-type-of-a-field.md](../../pending/async-enum/declared-type-of-a-field.md).
+This PR declares the entity `Cell<T>` in `built_ins.iso`, next to `Array<T>`, and gives it the TypeScript type `ReadonlyCell<T>` of `@isograph/runtime`. `Cell` is an entity like every other one, so it can be written wherever a type can: after `to`, in the type of a parameter, of a member and of a payload, and as a type argument. `President.funFact` of the presidents demo declares its cell. It is PR 2 of [enum-block-prs.md](../../pending/async-enum/enum-block-prs.md).
 
 ```iso
 entity Cell<T> @readonly @provided @description(
@@ -45,7 +45,7 @@ export const funFact = iso(`
 
 - The function of a field with `to Cell<Async<Result<String>>>` returns a `ConstructedField` whose record is the cell. `latestRecord(loaded(…))` is a type error there, because its record is the value in the cell.
 - Braces on a field with `to Cell<Async<Result<Pet>>>` are on the `Cell`, so `friend { name }` is the error "Field `Cell<Async<Result<Pet>>>.name` is not defined." A `match` on it is the error that an opaque entity has no variants to match. Braces that select from the value in the cell, and a message of its own for a `match`, come with [pr-fields-declare-cell.md](../../pending/async-enum/pr-fields-declare-cell.md).
-- For a member of a struct, as in `struct Kennel { favorite: Cell<Pet> }`, a later PR makes braces that select from the value in the cell valid. Without braces, the reader gets the value of the member, which is a `ReadonlyCell<Pet>`.
+- For a member of a struct, as in `struct Kennel { favorite: Cell<Pet> }`, a later PR, [pr-member-braces-go-through-cells-and-lists.md](../../pending/async-enum/pr-member-braces-go-through-cells-and-lists.md), makes braces that select from the value in the cell valid. Without braces, the reader gets the value of the member, which is a `ReadonlyCell<Pet>`.
 - A field can be declared on `Cell<T>`, as on every entity, and braces on a field of the type `Cell<Pet>` can select it.
 - `to Cell<_>` and `to Cell<Async<Result<_>>>` infer the exact type at the `_`. With `to Cell<_>`, a cell with `set` reaches the reader as a `ReadonlyCell`, without `set`. So `President.isFavorite` and `President.zoom`, whose readers call `set`, have no `to`.
 - No value that iso can write is a cell, so an argument for a parameter of the type `Cell<String>` is a variable of that type.

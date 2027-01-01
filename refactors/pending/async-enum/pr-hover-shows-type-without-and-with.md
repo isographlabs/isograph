@@ -4,8 +4,6 @@ not behavior-preserving
 
 Only hover changes. Three hovers of [pr-hover-explains-types-in-front-and-entries.md](./pr-hover-explains-types-in-front-and-entries.md) keep their text and get a block of the host language below it. No error, no generated file and no run-time behavior changes. Nothing in this file is built, and nothing has run.
 
-This file uses the names `TypeInFront`, `types_in_front`, `EnclosingType`, `enclosing_types` and `TypeOfBlock`, as that file does. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) changes while this file is written, so this file says what it reads of that PR and links it for the names.
-
 ## What
 
 ### The texts
@@ -109,7 +107,7 @@ The cursor is on `Async` in `Async(*await)`.
 
 ## Why
 
-The text of the first PR says which layer an entry is for. It does not say what the component gets, and the type of `data` is in a generated file that the author has to open. [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#hover) states that hover shows the type without and with the item under the cursor. Both types come from the function that writes the generated type, so the hover and the generated file agree.
+The text of the first PR says which layer an entry is for. It does not say what the component gets, and the type of `data` is in a generated file that the author has to open. This PR shows the type without and with the item under the cursor. Both types come from the function that writes the generated type, so the hover and the generated file agree.
 
 ## Changes
 
@@ -157,14 +155,14 @@ The owner approves it, after a subagent that did not write the PR has reviewed i
 
 ### The owner decides
 
-1. Does the text of the first PR stay above the two types? This file is written with it. [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#hover) shows only the two types. Without the text, each arm of change 5 returns the fence alone where it has one, and the text of the first PR where it has none.
-2. How is a type printed? This file is written with the text that the compiler generates, with `readonly`, with the keys ordered by name and with the names of generated types. [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#hover) shows the keys in written order, without `readonly`, and with the names of the types of the iso language. That form needs a printer of its own in place of changes 1 and 2, and the hover and the generated file can then differ.
+1. Does the text of the first PR stay above the two types? This file is written with it. Without the text, each arm of change 5 returns the fence alone where it has one, and the text of the first PR where it has none.
+2. How is a type printed? This file is written with the text that the compiler generates, with `readonly`, with the keys ordered by name and with the names of generated types. [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#the-type-of-a-selection-set) writes its types with the keys in written order and without `readonly`. That form needs a printer of its own in place of changes 1 and 2, and the hover and the generated file can then differ.
 
 ### Built as written
 
 - The introduced name shows the two types of its type in front, because the name cannot be taken away without the type. The other option keeps only the text of the first PR there.
 - The hover reads the reader selection set of the whole declaration and shows no fenced block while one selection of the declaration has an error. The other option is a memo that returns the reader item of one block, which `reader_selection_set` does not offer today.
-- The type without a type in front is printed from the copy also where the literal without that type has an error. Without `Cell*`, a layer inside the cell can be removed there, which rule 8 of [pr-entry-validation.md](./pr-entry-validation.md) forbids.
+- The type without a type in front is printed from the copy also where the literal without that type has an error. Without `Cell*`, a layer inside the cell can be removed there, which rules 6 and 7 of [pr-entry-validation.md](./pr-entry-validation.md) forbid.
 - The two lines `// without …` and `// with …` are comments of TypeScript inside the fence. The other option is a line of Markdown before each of two fences, which is right for every host language.
 - `TestHostLanguage` and `InHost` return an empty string, so their hover has an empty fence, as it has for a top-level `fn`.
 - The PR adds no fixture and changes the one of the first PR.

@@ -215,7 +215,7 @@ With `*catch *await name`, the field has no error.
 
 ## Why
 
-After the two PRs before it, a name that no type introduces, an entry in the wrong order and an entry too many have no error, and the author learns of them only when [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) removes other layers than the ones that were meant. `entry_layers` is the one function that says which type in front of a selection set removes which layer of a field, and the check, the types and the hover read it. The rules are those of the sections "A starred enum", "Names" and "Which block removes a layer" of [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md), which this file calls the main doc, and of "`Cell` and the enums of one block" of [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md). Rule 3 differs from the main doc, as "Built as written" says.
+After the two PRs before it, a name that no type introduces, an entry in the wrong order and an entry too many have no error, and the author learns of them only when [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) removes other layers than the ones that were meant. `entry_layers` is the one function that says which type in front of a selection set removes which layer of a field, and the check, the types and the hover read it. The rules are those of the sections ["What a block removes"](./enum-layers-in-selection-sets.md#what-a-block-removes), "A starred type", "Entries" and "Which block removes a layer" of [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md), which this file calls the main doc. The main doc states rule 3 in its section "Entries" and links this file for it.
 
 ## Changes
 
@@ -271,10 +271,10 @@ pnpm --filter pets-demo typecheck && pnpm --filter pets-demo test && pnpm --filt
 
 ## Depends on
 
-- [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), which is not on `i2`. This PR reads its `Block`, `TypeInFront`, `TypeInFrontForm`, `SelectableDeclaration.types_in_front`, `Selection.entries` and `LayerEntry`.
+- [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), which is on `i2`. This PR reads its `Block`, `TypeInFront`, `TypeInFrontForm`, `SelectableDeclaration.types_in_front`, `Selection.entries` and `LayerEntry`.
 - [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md), for its rule that a name is introduced once, and for the file `types_in_front.rs` of the tests.
 - [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), for the entity `Cell` of `built_ins.iso` and for `OpaqueBuiltIn::Cell`. A type with a `Cell` layer can be declared only after it, so rules 6 and 7 need it. Changes 1 and 2 do not.
-- It depends on no PR for `_`. This file is written with the types that are on `i2`. There, the type of a field is an `IsoType`, and a field without `to` has none. If [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md) lands first, `type_layers` and `entry_layers` take the type that it gives a field, and the walk also ends at a `_`.
+- The PR for `_`, [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md), is on `i2`. This file is written with the types of the commit before it, in which the type of a field is an `IsoType` and a field without `to` has none. The declared type of a field is a `FieldType` now, and a field without `to` has the type `_`. `type_layers` and `entry_layers` take that type, and the walk also ends at a `_`.
 - Each field of the GraphQL plugin is an `Async<Result<…>>` since commit 11962750b3, which is on `i2`.
 
 ## Approval
@@ -289,17 +289,16 @@ No question of this PR needs the owner before the build.
 
 ### Built as written
 
-- Rule 3 has three parts. The owner decided the first one: if a type stands in front of one selection set starred and with a name, an entry with the name is for a layer of the type, and the star removes the layers of the type without an entry. The second part is a choice: the same holds if the starred type stands in front of a nearer selection set than the type that introduces the name, as in `=> Async(*await) { later: Async* { *await name } }`. The other option is an error at the entry, as rule 2 of "Which block removes a layer" in the main doc states it. The third part follows from the entries being for the layers from the outside in: an entry is for the outermost layer that it can be for.
+- Rule 3 has three parts. The owner decided the first one: if a type stands in front of one selection set starred and with a name, an entry with the name is for a layer of the type, and the star removes the layers of the type without an entry. The second part is a choice: the same holds if the starred type stands in front of a nearer selection set than the type that introduces the name, as in `=> Async(*await) { later: Async* { *await name } }`. The other option is an error at the entry. The third part follows from the entries being for the layers from the outside in: an entry is for the outermost layer that it can be for.
 - A `*_` is for a layer with a star, and the layer stays at its field. This follows from the owner's rule that an entry wins over a star, and the owner has not stated it for `*_`. The other option passes over a layer with a star, so that no entry can keep such a layer at one field.
-- The sentence about a `Cell` inside a `Cell` in rule 6 can be overruled. Item 2 of "Not decided" in [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) has the other option.
-- The owner can overrule the place of the error of rule 7. [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) gives the place of the error only for an entry.
+- The owner can overrule the place of the error of rule 7, which is the name of the field.
 - A literal with an error of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) gets no error of this PR. The other option checks the entries of such a literal and reports errors that follow from the first one.
 - The message of rules 6 and 7 gives no advice to write `Cell*`, because in `=> Cell* Async(*await) { *await *_ name }` the `Cell*` is there and the `*_` keeps the cell.
 - The message of rule 5 does not say that the entry nearest to the field is for its outermost layer, because after a star that is false.
 - A `match` on a layer that a type in front of a selection set removes is not reported. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) reports it, because nothing is removed before it.
 - A layer of another enum than `Async`, `Result` and `Option`, such as `Access`, is a `Layer::Enum`, and an entry with a name at it breaks rule 5.
 - The walk of `type_layers` ends at an enum with more than one type argument, and at a type parameter that is left in the type, such as `T` in `field<T> Page<T>.First`.
-- The message of rule 4 has one sentence also for a field without `to`. [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md) gives it a second sentence there, which needs `field_writes_to`.
+- The message of rule 4 has one sentence also for a field without `to`. [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md) gives it a second sentence there, which needs `target_clause`.
 - `Layer` has a second type parameter for what a `Cell` layer holds, and `CellLayer` and `EnumLayer` repeat `entry` and `removed_by`.
 - The messages say "block" for a selection set with types in front of it, as [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) does.
 - The names of the types, the functions and the variants and the texts of the messages are proposals.

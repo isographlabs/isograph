@@ -4,7 +4,7 @@ not behavior-preserving
 
 ## What
 
-This PR removes the cell that `runPlan` puts around the `data` of every field. The function of a field receives the object of its selection set, and each field in that object keeps its cells. [data-as-one-cell.md](./data-as-one-cell.md#data-has-no-cell-around-it) has the design, and this is its PR 3. Nothing in this doc is built, and nothing has run. The line numbers are those of commit 9cda7d7d11 on `i2`.
+This PR removes the cell that `runPlan` puts around the `data` of every field. The function of a field receives the object of its selection set, and each field in that object keeps its cells. The section ["The type of a selection set"](./enum-layers-in-selection-sets.md#the-type-of-a-selection-set) of enum-layers-in-selection-sets.md has the design, and this is PR 8 of [enum-block-prs.md](./enum-block-prs.md). Nothing in this doc is built, and nothing has run. The line numbers are those of commit 9cda7d7d11 on `i2`.
 
 ```ts
 // libs/isograph-runtime/src/executionPlan.ts
@@ -79,7 +79,7 @@ The cell around `data` never held a second value, so no component renders at ano
 
 ## Why
 
-`runPlan` is the only caller of `createConstantCell`, and the cell that it builds holds one object for its whole life. Every reader calls `useCell(data)` or `data.getUnsafe()` to get that object, and `President.tabTitle` subscribes to a cell whose listener is never called. After this PR, `data` is a cell exactly if `Cell` is the first item in front of the selection set ([cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md)), and the executor builds no cell.
+`runPlan` is the only caller of `createConstantCell`, and the cell that it builds holds one object for its whole life. Every reader calls `useCell(data)` or `data.getUnsafe()` to get that object, and `President.tabTitle` subscribes to a cell whose listener is never called. After this PR, `data` is a cell exactly if `Cell` is the first type in front of the selection set ([enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#what-a-block-removes)), and the executor builds no cell.
 
 ## Changes
 

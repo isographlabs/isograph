@@ -1,6 +1,6 @@
 # `_` is the opaque type in the declared type of a field
 
-This PR adds `_` to the type after `to` of a field. A field writes `_` for the part of its value whose type only TypeScript knows, as in `to Async<Result<_>>`, and a field without `to` has the type `_`. It is PR 1 of [declared-type-of-a-field.md](../../pending/async-enum/declared-type-of-a-field.md), and the first PR of the series that builds [enum-layers-in-selection-sets.md](../../pending/async-enum/enum-layers-in-selection-sets.md). It changes the iso syntax. It changes no behavior of an existing declaration, because the value of a field without `to` is passed on as its function returns it.
+This PR adds `_` to the type after `to` of a field. A field writes `_` for the part of its value whose type only TypeScript knows, as in `to Async<Result<_>>`, and a field without `to` has the type `_`. It is the first PR of the series that builds [enum-layers-in-selection-sets.md](../../pending/async-enum/enum-layers-in-selection-sets.md), whose section "Types" has the rules of `_`. It changes the iso syntax. It changes no behavior of an existing declaration, because the value of a field without `to` is passed on as its function returns it.
 
 ## The syntax
 

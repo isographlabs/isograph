@@ -1,6 +1,6 @@
 # The parser accepts `Type*` and `Type(*name)` in front of a selection set and `*name` before a field, and nothing reads them yet
 
-This PR adds three forms to the iso syntax. The compiler produces the same reader items, types and plans with them as without them. [enum-layers-in-selection-sets.md](../../pending/async-enum/enum-layers-in-selection-sets.md) says what the forms mean, with [cell-in-front-of-a-selection-set.md](../../pending/async-enum/cell-in-front-of-a-selection-set.md) for `Cell` and [pr-stays-entry.md](../../pending/async-enum/pr-stays-entry.md) for `*_`.
+This PR adds three forms to the iso syntax. The compiler produces the same reader items, types and plans with them as without them. [enum-layers-in-selection-sets.md](../../pending/async-enum/enum-layers-in-selection-sets.md) says what the forms mean, also for `Cell`, and [pr-stays-entry.md](../../pending/async-enum/pr-stays-entry.md) has `*_`.
 
 ## The syntax
 
@@ -163,6 +163,6 @@ export const PetDetails = iso(`
 
 ## What follows
 
-- The types in front and the entries get no validation. [pr-enum-in-front-validation.md](../../pending/async-enum/pr-enum-in-front-validation.md) validates a type in front, and [pr-entry-validation.md](../../pending/async-enum/pr-entry-validation.md) validates an entry.
-- Find references and rename do not include the identifier of a type in front. [pr-enum-in-front-validation.md](../../pending/async-enum/pr-enum-in-front-validation.md) adds it.
+- The types in front and the entries get no validation. [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) validates a type in front, and [pr-entry-validation.md](../../pending/async-enum/pr-entry-validation.md) validates an entry.
+- Find references and rename do not include the identifier of a type in front. [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) adds it.
 - [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md) makes the types in front and the entries change the type and the plan.

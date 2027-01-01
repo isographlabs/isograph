@@ -36,7 +36,7 @@ Upstream writes nothing into its store for a failed request and keeps the error 
 
 ## Why
 
-[data-as-one-cell.md](./data-as-one-cell.md) says that a store caches an error like any other value and knows nothing about results. Today the store has two functions only for errors, and `clearError` changes the store before a response exists. A call that is cleaned up before its response therefore leaves a page that showed an error pending until another call, which is gap (1) of line 101 of `known-bugs.md`. After this PR, a call changes the store only when its response arrives.
+A store caches an error like any other value and knows nothing about results. Today the store has two functions only for errors, and `clearError` changes the store before a response exists. A call that is cleaned up before its response therefore leaves a page that showed an error pending until another call, which is gap (1) of line 101 of `known-bugs.md`. After this PR, a call changes the store only when its response arrives.
 
 ## Changes
 
@@ -75,7 +75,7 @@ After these commands and the ones of change 7, `git status` shows no file that t
 ## Depends on
 
 - PR 4 of [async-enum-prs.md](./async-enum-prs.md), "Each GraphQL field is an `Async<Result<…>>`". It is on `i2` as commit 11962750b3, and `store.ts` has `Async<Result<unknown>>` since then.
-- The work of cell-in-front-of-a-selection-set.md does not need this PR. Only `fetch.ts` calls `write`, `writeError` and `clearError` (lines 86, 96, 125 and 153). `readField.ts` and `readLinks.ts` call `getUnsafe` and `subscribe` of the cell and nothing else.
+- No PR of the minimum in [enum-block-prs.md](./enum-block-prs.md) needs this PR. Only `fetch.ts` calls `write`, `writeError` and `clearError` (lines 86, 96, 125 and 153). `readField.ts` and `readLinks.ts` call `getUnsafe` and `subscribe` of the cell and nothing else.
 
 ## Approval
 
@@ -85,11 +85,11 @@ The owner approves it. It is not a core library and it does not grow the plan, t
 
 The owner decides:
 
-- What does a call of a `fn` do with a field that has an error, before its response arrives? [data-as-one-cell.md](./data-as-one-cell.md) does not say it, and [graphql-store.md](../graphql-store.md#L139) says the second option. This question blocks the PR.
-  - The call does nothing with the field. The text of data-as-one-cell.md builds this option, with `write` and no other function, and this file is written with it.
+- What does a call of a `fn` do with a field that has an error, before its response arrives? [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#run-time) does not say it, and [graphql-store.md](../graphql-store.md#L139) says the second option. This question blocks the PR.
+  - The call does nothing with the field. This file is written with this option, with `write` and no other function.
   - The call makes the field pending again, as `clearError` does today. Then `write` takes the whole value of the cell, `Async<Result<unknown>>`, and `fetch.ts` builds `Async.Ready` too. Line 125 of `fetch.ts` writes `Async.Pending` through `visitCellsWithoutValue`. Changes 3, 6, 9 (lines 139 and 140), 10 and the `run.expected` of change 7 are not made, and change 5 only replaces `cell.writeError()` in line 79. The sentences in lines 278 and 383 of `graphql-reference.md` stay, and the label of the PR is `behavior-preserving refactor`.
 
 Built as written:
 
-- A cell of the GraphQL store holds `Async.Pending` before its first write, as today. If `cell` takes the first value as an argument instead, `GraphQLStore.cell` has a fifth parameter, which [cellOf.ts](../../../crates/graphql_plugin/src/cellOf.ts#L15), [fetch.ts](../../../crates/graphql_plugin/src/fetch.ts#L63-L71) and each call in the tests of the pets demo pass, `write` takes the whole value of the cell, and `store.ts` imports neither `Async` nor `Result`. This is an item of "Not decided" in [data-as-one-cell.md](./data-as-one-cell.md#not-decided).
-- The response cache of the presidents demo is not a store in this sense, and the PR does not change it. If it is one, [fetchCache.ts](../../../demos/presidents/src/data-layer/fetchCache.ts#L23-L36) keeps a failed response, so line 36 and the second sentence of the comment in lines 23 to 26 are deleted. "Try again" in `RevealFunFact` then gets the same error while the fetch cache is on, and the title of the PR says "stores". This is an item of "Not decided" in [data-as-one-cell.md](./data-as-one-cell.md#not-decided).
+- A cell of the GraphQL store holds `Async.Pending` before its first write, as today. If `cell` takes the first value as an argument instead, `GraphQLStore.cell` has a fifth parameter, which [cellOf.ts](../../../crates/graphql_plugin/src/cellOf.ts#L15), [fetch.ts](../../../crates/graphql_plugin/src/fetch.ts#L63-L71) and each call in the tests of the pets demo pass, `write` takes the whole value of the cell, and `store.ts` imports neither `Async` nor `Result`.
+- The response cache of the presidents demo is not a store in this sense, and the PR does not change it. If it is one, [fetchCache.ts](../../../demos/presidents/src/data-layer/fetchCache.ts#L23-L36) keeps a failed response, so line 36 and the second sentence of the comment in lines 23 to 26 are deleted. "Try again" in `RevealFunFact` then gets the same error while the fetch cache is on, and the title of the PR says "stores".
