@@ -2,12 +2,15 @@ import { joinCleanups, type ItemCleanupPair } from '@isograph/disposable-types';
 import { beforeEach, describe, expect, expectTypeOf, test } from 'vitest';
 import {
   applyDirectly,
+  createCell,
   execute as executeWithGlobals,
   getPromiseState,
   readFields,
   readMatch,
   readRecord,
+  readValue,
   returnData,
+  selectCellValue,
   selectListMember,
   selectMember,
   selectVariant,
@@ -17,6 +20,7 @@ import {
   type ArgumentName,
   type NestedPlan,
   type PromiseWrapper,
+  type ReadonlyCell,
   type SelectionName,
   type ValueIndex,
   type VariableIndex,
@@ -691,6 +695,88 @@ describe('execute', () => {
       expect(log).toEqual(['construct child']);
       dispose();
       expect(log).toEqual(['construct child', 'dispose child']);
+    });
+  });
+
+  describe('the value of a cell', () => {
+    const cellSteps: ExecutionPlan = [
+      {
+        kind: 'ConstructField',
+        field: selectCellValue,
+        selfKey: null,
+        args: [],
+        data: null,
+        nested: () => ({
+          steps: [
+            {
+              kind: 'ConstructDisposableOpaqueField',
+              field: (input: Input) =>
+                disposableOpaque(
+                  `card of ${input.self}`,
+                  ({ self }) => self,
+                )(input),
+              selfKey: null,
+              args: [],
+              data: null,
+            },
+          ],
+          selectionSets: [readFields([select('card', 0)])],
+        }),
+      },
+    ];
+
+    test('a set of the cell constructs the fields on the new value and then disposes the ones on the previous value', () => {
+      const name = createCell('Makayla');
+      const value = execute(cellSteps, [], name)[0] as ReadonlyCell<unknown>;
+      expect(value.getUnsafe()).toEqual({ card: 'Makayla' });
+      name.set('Mimi');
+      expect(value.getUnsafe()).toEqual({ card: 'Mimi' });
+      expect(log).toEqual([
+        'construct card of Makayla',
+        'construct card of Mimi',
+        'dispose card of Makayla',
+      ]);
+    });
+
+    test('a set of the cell with the identical object constructs nothing, and one with a new object around the same record constructs again', () => {
+      const record = { name: 'Makayla' };
+      const ready = { kind: 'Async.Ready', value: record };
+      const pet = createCell(ready);
+      execute(cellSteps, [], pet);
+      pet.set(ready);
+      expect(log).toHaveLength(1);
+      pet.set({ kind: 'Async.Ready', value: record });
+      expect(log).toHaveLength(3);
+    });
+
+    test('a reader without braces receives the cell itself, next to a reader of its value', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: ({ self }: Input) => applyDirectly(self),
+          selfKey: null,
+          args: [],
+          data: null,
+          nested: () => ({
+            steps: cellSteps,
+            selectionSets: [readRecord, readValue(0 as ValueIndex)],
+          }),
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: selected,
+          selfKey: null,
+          args: [],
+          data: [select('name', 0), select('pet', 1)],
+        },
+      ];
+      const name = createCell('Makayla');
+      const data = execute(plan, [], name)[0] as {
+        readonly name: unknown;
+        readonly pet: ReadonlyCell<unknown>;
+      };
+      expect(data.name).toBe(name);
+      expect(data.pet.getUnsafe()).toEqual({ card: 'Makayla' });
     });
   });
 

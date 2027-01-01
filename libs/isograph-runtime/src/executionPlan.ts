@@ -3,6 +3,7 @@ import {
   type ItemCleanupPair,
   joinCleanupsOfArray,
 } from '@isograph/disposable-types';
+import { constructLatest, mapCell, type ReadonlyCell } from './cell';
 
 /**
  * Steps that run in order on one record. Each step appends its results to one
@@ -222,6 +223,23 @@ export function selectVariant(kind: `${string}.${string}`) {
     self.kind === kind ? applyDirectly(self.value) : inactiveVariant;
 }
 
+export function selectCellValue({
+  self,
+}: {
+  readonly self: ReadonlyCell<unknown>;
+}) {
+  return {
+    mergedSelectionSet: <C>(
+      constructRecord: (record: unknown) => ItemCleanupPair<C>,
+    ): ItemCleanupPair<ReadonlyCell<C>> =>
+      constructLatest(self, constructRecord),
+    readerSelectionSet: <C, T>(
+      constructed: ReadonlyCell<C>,
+      read: (constructedRecord: C) => T,
+    ): ReadonlyCell<T> => mapCell(constructed, read),
+  };
+}
+
 export const selectMember =
   <Name extends string>(name: Name) =>
   ({ self }: { readonly self: { readonly [member in Name]: unknown } }) =>
@@ -262,6 +280,10 @@ export function readMatch(arms: ReadonlyArray<MatchArm>): Reader {
     }
     throw new Error('The record did not match any declared variant.');
   };
+}
+
+export function readValue(valueIndex: ValueIndex): Reader {
+  return ({ values }) => values[valueIndex];
 }
 
 // A step stores its field as one of these types with `never` as the input type,
