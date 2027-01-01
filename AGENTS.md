@@ -48,11 +48,10 @@ This is about the design. What gets built is still only what the owner asked for
 
 ## Landing
 
-- Demos, tests, docs and this file: no PR and no approval. Read the diff, run the checks, push to `i2`.
-- Moved code, removed unused code and other trivial changes that change no behavior: no approval.
-- A change that is not core and not particularly complicated, such as a better error message: a PR that a subagent reviews, and no approval. Land it and say so. Ask the owner to review it only if there is a specific need.
-- The core libraries that do not depend on Isograph have a higher bar: `pico`, `pico_macros`, `pico-js`, the React hooks and disposable state, `reference-counted-pointer`, `prelude`, `resolve_position`, `scoped_stack` and similar ones. The owner approves every change to their code, also a cleanup, a small fix or one that changes no behavior. The two rules above do not apply to them.
-- Everything else: a PR with one commit, as small as possible. A subagent that did not write it reviews it. The owner approves it, unless it only adds a panic for a state that cannot occur.
+- Demos, tests, docs and this file can go directly to `i2` after a diff review and checks.
+- All other changes require a PR. Each PR contains one commit and is as small as possible. A subagent that did not write the PR reviews it.
+- The owner approves each PR before it lands. Only a strictly trivial and uncontroversial PR can land without owner approval.
+- The owner approves every code change to the core libraries that do not depend on Isograph, including trivial changes. These include `pico`, `pico_macros`, `pico-js`, the React hooks and disposable state, `reference-counted-pointer`, `prelude`, `resolve_position`, `scoped_stack` and similar libraries.
 - "LGTM" or a checked box is the approval. Land it without asking again. "I won't review it" means that the owner is away, and the PR waits.
 - The session in the tmux pane `i2:gg1` lands the PRs. The one in `i2:gg2` does not.
 - If you think that a PR is bad, close it and say so. Do not ask first.
