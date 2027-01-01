@@ -9,15 +9,16 @@ use resolve_position_macros::ResolvePosition;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
+use crate::layout::{Group, Layout};
 use crate::parse_iso_literal::parse_fn;
 use crate::types::consume_type_argument_list;
 use crate::{
     ArgumentList, BracketKind, ChunkContentItem, CloseBracket, DeclarationKeyword,
     DeclarationOrReference, EntityNameWrapper, Expectation, IsographFieldDirectiveList,
     IsographResolutionNode, IsographSemanticToken, LoadableDeclaration, LoadableDeclarationParent,
-    LoadableDeclarationPath, LoadableKeyword, NonBracketToken, NonBracketTokenKind, Slot,
-    TypeArgumentList, UnparsedChunkItems, VariantNameWrapper, consume_argument_list,
-    consume_directives, items_that_parsed, require_interned_identifier,
+    LoadableDeclarationPath, LoadableKeyword, NonBracketToken, NonBracketTokenKind, RecordedToken,
+    Slot, TypeArgumentList, UnparsedChunkItems, VariantNameWrapper, VariantNameWrapperParent,
+    consume_argument_list, consume_directives, items_that_parsed, require_interned_identifier,
 };
 
 const MATCH: &str = "match";
@@ -38,20 +39,7 @@ impl SelectionSet {
 
     pub fn fields_on_record(&self) -> Box<dyn Iterator<Item = &Selection> + '_> {
         items_that_parsed(self.0.reference())
-            .flat_map(|selection| match selection.item.item.item.reference() {
-                SelectionItem::SelectionSet(set) => set.fields_on_record(),
-                SelectionItem::UnwrappedSelectionSet(unwrapped) => unwrapped
-                    .selection_set
-                    .iter()
-                    .flat_map(|set| set.item.fields_on_record())
-                    .boxed(),
-                SelectionItem::Field(field) => std::iter::once(field).boxed(),
-                // The payload of a variant is another record. A `fn` runs
-                // later, when somebody calls the function.
-                SelectionItem::Variant(_) | SelectionItem::Loadable(_) => {
-                    std::iter::empty().boxed()
-                }
-            })
+            .flat_map(|selection| selection.item.item.item.fields_on_record())
             .boxed()
     }
 
@@ -86,11 +74,26 @@ pub enum SelectionItem {
     Variant(VariantSelection),
     /// Its selections read the record that the item reads.
     SelectionSet(#[parent_variant(Item)] SelectionSet),
-    UnwrappedSelectionSet(UnwrappedSelectionSet),
+    Unwrapped(UnwrappedSelection),
     Loadable(#[parent_variant(Selection)] LoadableDeclaration),
 }
 
 impl SelectionItem {
+    fn fields_on_record(&self) -> Box<dyn Iterator<Item = &Selection> + '_> {
+        match self {
+            Self::SelectionSet(set) => set.fields_on_record(),
+            Self::Unwrapped(unwrapped) => unwrapped
+                .selection
+                .iter()
+                .flat_map(|selection| selection.item.fields_on_record())
+                .boxed(),
+            Self::Field(field) => std::iter::once(field).boxed(),
+            // The payload of a variant is another record. A `fn` runs later,
+            // when somebody calls the function.
+            Self::Variant(_) | Self::Loadable(_) => std::iter::empty().boxed(),
+        }
+    }
+
     fn with_nested_items(&self) -> Box<dyn Iterator<Item = &Self> + '_> {
         let nested: Box<dyn Iterator<Item = &Self>> = match self {
             Self::Field(field) => field
@@ -105,10 +108,10 @@ impl SelectionItem {
                 .flat_map(|set| set.item.nested_items())
                 .boxed(),
             Self::SelectionSet(set) => set.nested_items().boxed(),
-            Self::UnwrappedSelectionSet(unwrapped) => unwrapped
-                .selection_set
+            Self::Unwrapped(unwrapped) => unwrapped
+                .selection
                 .iter()
-                .flat_map(|set| set.item.nested_items())
+                .flat_map(|selection| selection.item.with_nested_items())
                 .boxed(),
             Self::Loadable(loadable) => loadable.nested_items().boxed(),
         };
@@ -119,11 +122,12 @@ impl SelectionItem {
         match self {
             Self::Field(field) => field.name.wrap_some(),
             Self::Loadable(loadable) => loadable.selection.as_ref().ok()?.item.default_name(),
+            Self::Unwrapped(unwrapped) => unwrapped.selection.as_ref().ok()?.item.default_name(),
             Self::Variant(variant) => variant
                 .name
                 .map(|name| SelectionNameWrapper(name.0.unchecked_conversion()))
                 .wrap_some(),
-            Self::SelectionSet(_) | Self::UnwrappedSelectionSet(_) => None,
+            Self::SelectionSet(_) => None,
         }
     }
 
@@ -131,44 +135,67 @@ impl SelectionItem {
         match self {
             Self::Field(field) => field.directive_set.as_ref(),
             Self::Loadable(loadable) => loadable.selection.as_ref().ok()?.item.directive_set(),
+            Self::Unwrapped(unwrapped) => unwrapped.selection.as_ref().ok()?.item.directive_set(),
             Self::Variant(variant) => variant.directive_set.as_ref(),
-            Self::SelectionSet(_) | Self::UnwrappedSelectionSet(_) => None,
+            Self::SelectionSet(_) => None,
         }
     }
 
-    pub fn selected_field(&self) -> Option<&Selection> {
-        match self {
-            Self::Field(field) => field.wrap_some(),
-            Self::Loadable(loadable) => loadable.selection.as_ref().ok()?.item.selected_field(),
-            Self::Variant(_) | Self::SelectionSet(_) | Self::UnwrappedSelectionSet(_) => None,
-        }
+    pub(crate) fn outer_group(&self) -> Group {
+        let selection = match self {
+            Self::Field(Selection {
+                selection_set: Some(Ok(_)),
+                ..
+            })
+            | Self::Variant(VariantSelection {
+                selection_set: Ok(_),
+                ..
+            })
+            | Self::SelectionSet(_) => return Group::Block,
+            Self::Field(_) | Self::Variant(_) => return Group::Compact,
+            Self::Unwrapped(unwrapped) => unwrapped.selection.as_ref(),
+            Self::Loadable(loadable) => loadable.selection.as_ref(),
+        };
+        selection.map_or(Group::Compact, |selection| selection.item.outer_group())
     }
 }
 
-pub fn selected_field_path<'a>(
+/// The name of the field or of the variant that the alias is for. It can be
+/// inside unwraps and nested `fn`s. `None` for a selection set.
+pub fn aliased_name<'a>(
     selection: &'a AliasedSelectionPath<'a>,
-) -> Option<SelectionPath<'a>> {
+) -> Option<IsographResolutionNode<'a>> {
     let parent = SelectionItemParent::AliasedSelection(PathLink::Borrowed(selection));
-    field_path(selection.inner.item.item.reference(), parent)
+    name_of_item(selection.inner.item.item.reference(), parent)
 }
 
-fn field_path<'a>(
+fn name_of_item<'a>(
     item: &'a SelectionItem,
     parent: SelectionItemParent<'a>,
-) -> Option<SelectionPath<'a>> {
+) -> Option<IsographResolutionNode<'a>> {
     match item {
-        SelectionItem::Field(field) => field.path(parent).wrap_some(),
+        SelectionItem::Field(field) => {
+            let parent = SelectionNameWrapperParent::Selection(field.path(parent));
+            IsographResolutionNode::SelectionNameWrapper(field.name.item.path(parent)).wrap_some()
+        }
+        SelectionItem::Variant(variant) => {
+            let parent = VariantNameWrapperParent::Selection(variant.path(parent));
+            IsographResolutionNode::VariantNameWrapper(variant.name.item.path(parent)).wrap_some()
+        }
         SelectionItem::Loadable(loadable) => {
             let selection = loadable.selection.as_ref().ok()?.item.reference();
             let path = LoadableDeclarationPath {
                 inner: loadable,
                 parent: LoadableDeclarationParent::Selection(parent),
             };
-            field_path(selection, SelectionItemParent::Loadable(path.to()))
+            name_of_item(selection, SelectionItemParent::Loadable(path.to()))
         }
-        SelectionItem::Variant(_)
-        | SelectionItem::SelectionSet(_)
-        | SelectionItem::UnwrappedSelectionSet(_) => None,
+        SelectionItem::Unwrapped(unwrapped) => {
+            let selection = unwrapped.selection.as_ref().ok()?.item.reference();
+            let path = unwrapped.path(parent);
+            name_of_item(selection, SelectionItemParent::Unwrapped(path.to()))
+        }
+        SelectionItem::SelectionSet(_) => None,
     }
 }
 
@@ -283,13 +310,13 @@ pub struct SelectionNameWrapper(pub SelectionName);
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionItemParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct UnwrappedSelectionSet {
+pub struct UnwrappedSelection {
     #[resolve_field]
-    #[parent_variant(UnwrappedSelectionSet)]
+    #[parent_variant(UnwrappedSelection)]
     pub unwraps: NonEmpty<WithSpan<Unwrap>>,
     #[resolve_field(ok)]
-    #[parent_variant(UnwrappedSelectionSet, recursive)]
-    pub selection_set: Result<WithSpan<SelectionSet>, ()>,
+    #[parent_variant(Unwrapped, recursive)]
+    pub selection: Result<WithSpan<Box<SelectionItem>>, ()>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -346,12 +373,11 @@ pub enum SelectionSetParent<'a> {
     Selection(SelectionBodyParent<'a>),
     VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
     Item(SelectionItemParent<'a>),
-    UnwrappedSelectionSet(PathLink<'a, UnwrappedSelectionSetPath<'a>>),
 }
 
 #[derive(Debug)]
 pub enum UnwrapParent<'a> {
-    UnwrappedSelectionSet(UnwrappedSelectionSetPath<'a>),
+    UnwrappedSelection(UnwrappedSelectionPath<'a>),
     SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
 }
 
@@ -380,6 +406,7 @@ pub type AliasedSelectionPath<'a> =
 pub enum SelectionItemParent<'a> {
     AliasedSelection(PathLink<'a, AliasedSelectionPath<'a>>),
     Loadable(PathLink<'a, LoadableDeclarationPath<'a>>),
+    Unwrapped(PathLink<'a, UnwrappedSelectionPath<'a>>),
 }
 
 impl<'a> SelectionItemParent<'a> {
@@ -391,6 +418,7 @@ impl<'a> SelectionItemParent<'a> {
                 LoadableDeclarationParent::Selection(parent) => parent.enclosing_item(),
                 LoadableDeclarationParent::Literal(_) => loadable.inner.wrap_err(),
             },
+            Self::Unwrapped(unwrapped) => unwrapped.parent.enclosing_item(),
         }
     }
 }
@@ -403,8 +431,8 @@ pub type VariantSelectionPath<'a> =
 pub type SelectionNameWrapperPath<'a> =
     PositionResolutionPath<&'a SelectionNameWrapper, SelectionNameWrapperParent<'a>>;
 
-pub type UnwrappedSelectionSetPath<'a> =
-    PositionResolutionPath<&'a UnwrappedSelectionSet, SelectionItemParent<'a>>;
+pub type UnwrappedSelectionPath<'a> =
+    PositionResolutionPath<&'a UnwrappedSelection, SelectionItemParent<'a>>;
 pub type UnwrapPath<'a> = PositionResolutionPath<&'a Unwrap, UnwrapParent<'a>>;
 pub type StarredPath<'a> = PositionResolutionPath<&'a Starred, UnwrapPath<'a>>;
 pub type IntroducedNamesPath<'a> = PositionResolutionPath<&'a IntroducedNames, UnwrapPath<'a>>;
@@ -528,14 +556,10 @@ pub(crate) fn parse_selection_item(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<SelectionItem, Diagnostic<LiteralSpan>> {
     if let Some(unwraps) = NonEmpty::from_vec(consume_unwraps(cursor)) {
-        let selection_set = consume_selection_set(cursor)
-            .ok_or_else(|| cursor.expected(Expectation::SelectionSet))
+        let selection = cursor
+            .spanning(|cursor| parse_selection_item(cursor).map(Box::new))
             .map_err(|error| cursor.report_error(error));
-        return SelectionItem::UnwrappedSelectionSet(UnwrappedSelectionSet {
-            unwraps,
-            selection_set,
-        })
-        .wrap_ok();
+        return SelectionItem::Unwrapped(UnwrappedSelection { unwraps, selection }).wrap_ok();
     }
     if let Some(selection_set) = consume_selection_set(cursor) {
         return SelectionItem::SelectionSet(selection_set.item).wrap_ok();
@@ -584,9 +608,8 @@ fn consume_unwrap(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Unwrap>> {
         )?
         .interned()
         .map(EntityNameWrapper);
-    let form = match cursor.consume_token_if(NonBracketTokenKind::Star, IsographSemanticToken::Star)
-    {
-        Some(star) => UnwrapForm::Starred(Starred).with_span(star.location),
+    let form = match consume_star_of_unwrap(cursor) {
+        Some(star) => UnwrapForm::Starred(Starred).with_span(star),
         None => cursor.consume_list_if(
             GroupKind::Parenthesis,
             |cursor| parse_layer_name(cursor, DeclarationOrReference::Declaration),
@@ -595,6 +618,18 @@ fn consume_unwrap(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<Unwrap>> {
     };
     let span = Span::join(name.location, form.location);
     Unwrap { name, form }.with_span(span).wrap_some()
+}
+
+fn consume_star_of_unwrap(cursor: &mut ItemCursor<'_>) -> Option<Span> {
+    let peek = cursor.peek()?;
+    token_of_kind(peek.view().item.reference(), NonBracketTokenKind::Star)?;
+    let location = peek.advance().location;
+    cursor.tokens().push(RecordedToken::with_layout(
+        IsographSemanticToken::Star,
+        location,
+        Layout::SpaceAfter,
+    ));
+    location.wrap_some()
 }
 
 fn parse_layer_name(
@@ -745,14 +780,12 @@ mod tests {
     }
 
     #[test]
-    fn a_selection_set_has_its_unwraps_and_a_field_has_its_entries() {
+    fn a_selection_has_its_unwraps_and_a_field_has_its_entries() {
         use DeclarationOrReference::{Declaration, Reference};
-        use IsographSemanticToken::{Brace, Colon, FieldName, LayerName, Parenthesis, Star, Type};
+        use IsographSemanticToken::{FieldName, LayerName, Parenthesis, Star, Type};
         let (items, errors) = parsed_selections(
-            "later: Async(*await) Cell* { *await *_ name }",
+            "Async(*await) Cell* *await *_ name",
             &[
-                (FieldName(Declaration), "later"),
-                (Colon, ":"),
                 (Type(Reference), "Async"),
                 (Parenthesis, "("),
                 (Star, "*"),
@@ -760,21 +793,18 @@ mod tests {
                 (Parenthesis, ")"),
                 (Type(Reference), "Cell"),
                 (Star, "*"),
-                (Brace, "{"),
                 (Star, "*"),
                 (LayerName(Reference), "await"),
                 (Star, "*"),
                 (LayerName(Reference), "_"),
                 (FieldName(Reference), "name"),
-                (Brace, "}"),
             ],
         );
         assert_eq!(errors, vec![]);
         let await_ = LayerNameWrapper("await".intern().to());
         let selection = as_parsed(items[0].item.reference()).item.item.reference();
-        let SelectionItem::UnwrappedSelectionSet(unwrapped) = selection.item.item.reference()
-        else {
-            panic!("expected an unwrapped selection set, got {selection:?}");
+        let SelectionItem::Unwrapped(unwrapped) = selection.item.item.reference() else {
+            panic!("expected an unwrapped selection, got {selection:?}");
         };
         let named = unwrapped.unwraps.first().item.reference();
         assert_eq!(named.name.item, EntityNameWrapper("Async".intern().to()));
@@ -785,14 +815,57 @@ mod tests {
         let starred = unwrapped.unwraps.last().item.reference();
         assert_eq!(starred.name.item, EntityNameWrapper("Cell".intern().to()));
         assert_eq!(starred.form.item, UnwrapForm::Starred(Starred));
-        let set = unwrapped
-            .selection_set
-            .as_ref()
-            .expect("the selection set parsed");
-        let entries = as_selection(set.item.0[0].item.reference()).entries.iter();
+        let inner = unwrapped.selection.as_ref();
+        let SelectionItem::Field(field) = inner.expect("a field follows").item.as_ref() else {
+            panic!("expected a field, got {selection:?}");
+        };
+        let entries = field.entries.iter().map(|entry| entry.item.clone());
         assert_eq!(
-            entries.map(|entry| entry.item.clone()).collect::<Vec<_>>(),
+            entries.collect::<Vec<_>>(),
             [LayerEntry::Name(await_), LayerEntry::Stays(Stays)]
+        );
+    }
+
+    #[test]
+    fn unwraps_stand_before_a_selection_of_any_kind() {
+        for text in [
+            "{ Cell* name }",
+            "{ other: Cell* Async(*await) name<T>(id) @foo { a } }",
+            "{ Cell* match name { _ => {} } }",
+            "{ Cell* when Some { name } }",
+            "{ Cell* fn() => Async* name }",
+            "{ other: Cell* { name } }",
+        ] {
+            let (item, errors) = first_item_and_error_count(text);
+            assert!(
+                matches!(item, SelectionItem::Unwrapped(_)) && errors == 0,
+                "{text}: {item:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_field_with_the_name_of_a_type_is_not_an_unwrap() {
+        for text in [
+            "{ Async }",
+            "{ Async\n Cell* name }",
+            "{ Async(1) }",
+            "{ Async() }",
+            "{ Async { name } }",
+        ] {
+            let (item, errors) = first_item_and_error_count(text);
+            assert!(
+                matches!(item, SelectionItem::Field(_)) && errors == 0,
+                "{text}: {item:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unwraps_without_a_selection_are_an_error() {
+        assert_eq!(
+            error_messages("field Foo.bar => { Cell* Async(*await) }"),
+            ["Expected a selection, found nothing more."]
         );
     }
 

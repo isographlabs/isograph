@@ -85,6 +85,7 @@ fn a_name_that_is_introduced_a_second_time_is_an_error_at_the_second_one() {
         "field Pet.PetCard => Async(*x) Result(^*x^) { name }",
         "field Pet.PetCard => Async(*x) { later: Result(^*x^) { name } }",
         "field Pet.PetCard => Async(*x) { load: fn() => Result(^*x^) { name } }",
+        "field Pet.PetCard => Async(*x) { Result(^*x^) name }",
         "field Pet.PetCard => { a: Async(*x) { name }, b: Result(*x) { name } }",
     ] {
         let literals = file(&["struct Pet { name: String }", literal]);
@@ -153,6 +154,17 @@ fn a_name_that_is_not_in_scope_is_the_only_error_at_its_selection() {
 }
 
 #[test]
+fn a_name_is_in_scope_for_the_selection_after_its_unwrap_and_not_beside_it() {
+    assert_eq!(
+        errors_of_selection(
+            "Async<String>",
+            "{ Async(*await) *await name, other: *await name }"
+        ),
+        [error("*await", "The name `*await` is not in scope.")]
+    );
+}
+
+#[test]
 fn a_cell_inside_the_enum_of_a_field_around_the_selection_is_not_around_it() {
     for selections in [
         "Async* { access { describe } }",
@@ -198,6 +210,11 @@ const MATCH_ON_A_CELL: &str = "`pet` has type `Cell<Async<Result<Option<Pet>>>>`
 fn braces_and_a_match_are_on_the_type_without_the_layers_that_an_unwrap_removes() {
     for (selections, errors) in [
         ("Cell* Async* Result* Option* { pet(id) { name } }", vec![]),
+        ("{ Cell* Async* Result* Option* pet(id) { name } }", vec![]),
+        (
+            "{ Cell* match pet(id) { Pending => {}, Ready => {} } }",
+            vec![],
+        ),
         (
             "Cell* Async* { match pet(id) { Err => {}, Ok => {} } }",
             vec![],

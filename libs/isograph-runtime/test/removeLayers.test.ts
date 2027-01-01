@@ -189,13 +189,35 @@ test('the cleanup of the cell of a selection set ends every subscription', () =>
   expect(subscriptions).toBe(0);
 });
 
-test('the value of an inactive `when` stays null', () => {
+test('the value of an inactive `when` is null inside the layers of the unwraps', () => {
   const layers = object([select('number', removed(0, 0))]);
+  const data = { Boarding: null };
   expect(
-    valueOf(unwrapped(['Async.Ready'], object([select('Boarding', layers)])), {
-      Boarding: null,
-    }),
+    valueOf(
+      unwrapped(['Async.Ready'], object([select('Boarding', layers)])),
+      data,
+    ),
   ).toEqual(ready({ Boarding: null }));
+  expect(
+    valueOf(
+      object([select('Boarding', unwrapped(['Async.Ready'], layers))]),
+      data,
+    ),
+  ).toEqual({ Boarding: ready(null) });
+});
+
+test('the unwraps before a field put their layers around its value', () => {
+  // Cell* Async* age
+  const layers = removed(0, 0, removed(0, 1));
+  const age = createCell<unknown>(pending);
+  const data = valueOf(
+    object([select('age', unwrapped(['Cell', 'Async.Ready'], layers))]),
+    { age },
+  ) as { readonly age: ReadonlyCell<unknown> };
+  expect(data.age.getUnsafe()).toEqual(pending);
+
+  age.set(ready(3));
+  expect(data.age.getUnsafe()).toEqual(ready(3));
 });
 
 test('the function of the field gets the other keys of the input', () => {

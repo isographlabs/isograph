@@ -11,3 +11,8 @@ export const Starred = iso(`
     name
   }
 `)(f);
+export const Before = iso(`
+  field Root.Before => {
+    Async(*await) *await name
+  }
+`)(f);

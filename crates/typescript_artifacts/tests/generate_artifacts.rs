@@ -2438,6 +2438,37 @@ fn unwraps_of_the_braces_of_a_fn_put_the_layers_around_the_value_of_a_call() {
 }
 
 #[test]
+fn unwraps_before_a_field_put_the_layers_around_its_value() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Pet { weight: Async<Number> }`);
+            export const pet = iso(`field Root.pet to Cell<Async<Option<Pet>>>`)(get);
+            export const Page = iso(`field Root.Page => { Cell* Async* Option(*nonNull) *nonNull pet { weight } }`)(read);
+            iso(`fn() => Page`);
+        ",
+    )]);
+    let type_ = param_type(artifacts.as_slice(), "Page");
+    assert!(
+        type_.contains("readonlypet:ReadonlyCell<Async<Option<{readonlyweight:number;}>>>;"),
+        "{type_}"
+    );
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
+    assert!(
+        plan.contains(
+            "removeLayers({kind:'Object',selections:[{alias:'pet'asSelectionName,\
+                layers:{kind:'Unwrapped',unwraps:['Cell','Async.Ready','Option.Some',],\
+                    payload:{kind:'Removed',unwrapped:0,index:0,\
+                        payload:{kind:'Removed',unwrapped:0,index:1,\
+                            payload:{kind:'Removed',unwrapped:0,index:2,\
+                                payload:{kind:'Object',selections:[{alias:'weight'asSelectionName,\
+                                    layers:{kind:'Removed',unwrapped:0,index:1,payload:null,},},],},},},},},},],},"
+        ),
+        "{plan}"
+    );
+}
+
+#[test]
 fn a_selection_set_under_a_field_or_a_variant_has_the_same_type() {
     for page in [
         "friend { details: { name } }",

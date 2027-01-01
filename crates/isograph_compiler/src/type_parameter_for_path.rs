@@ -359,12 +359,12 @@ fn declaration_around_item<'p, 'a>(
                     declaration_around_item(variant.parent.reference())
                 }
                 SelectionSetParent::Item(parent) => declaration_around_item(parent),
-                SelectionSetParent::UnwrappedSelectionSet(unwrapped) => {
-                    declaration_around_item(unwrapped.parent.reference())
-                }
             }
         }
         SelectionItemParent::Loadable(loadable) => SelectingDeclaration::Loadable(loadable),
+        SelectionItemParent::Unwrapped(unwrapped) => {
+            declaration_around_item(unwrapped.parent.reference())
+        }
     }
 }
 

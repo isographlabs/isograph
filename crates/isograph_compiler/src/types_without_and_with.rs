@@ -5,7 +5,8 @@ use indexmap::IndexSet;
 use intern::string_key::Intern;
 use iso_types::{CELL, EntityType, SelectableKey, TypeParameterName, field_key};
 use isograph_parser::{
-    LayerEntry, LayerNameWrapper, SelectionItemParent, SelectionPath, UnwrapParent, UnwrapPath,
+    LayerEntry, LayerNameWrapper, SelectionItemParent, SelectionPath, Unwrap, UnwrapParent,
+    UnwrapPath,
 };
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
@@ -16,7 +17,7 @@ use crate::entity_definition::variants_with_type_argument;
 use crate::entry_layers::{LayerAtSelection, TargetAtSelection};
 use crate::field_declaration::{
     ReaderSelectionItem, argument_definitions, declared_parent, reader_selection,
-    reader_selection_set_with_unwraps,
+    reader_selection_set, reader_unwrapped, reader_with_unwraps,
 };
 use crate::plan_layers::{PlanLayers, UnwrapPosition, UnwrappedLayers, plan_layer};
 use crate::selectable_definition::{SelectableFunction, field_function};
@@ -142,40 +143,37 @@ pub fn types_without_and_with_unwrap<TProfile: CompilationProfile>(
     client: ClientId,
     unwrap: &UnwrapPath<'_>,
 ) -> Option<TypesWithoutAndWith> {
-    let (unwraps, selection_set, scope) = match unwrap.parent.reference() {
+    let ((reader, layers), index, scope) = match unwrap.parent.reference() {
         UnwrapParent::SelectableDeclaration(field) => {
             let field = field.inner;
             let record = declared_parent(db, client, field).ok()?.to();
             let declaration = SelectingDeclaration::Selectable(field);
-            (
-                field.unwraps.iter().collect::<Vec<_>>(),
-                field.selection_set.as_ref()?,
-                ScopeAtPath::new(
-                    db,
-                    client,
-                    &[declaration],
-                    TargetAtSelection::new(record, Vec::new()),
-                ),
-            )
+            let target = TargetAtSelection::new(record, Vec::new());
+            let scope = ScopeAtPath::new(db, client, &[declaration], target);
+            let set = field.selection_set.as_ref()?.item.reference();
+            let unwraps = field.unwraps.iter();
+            let parent = scope.parent.parent(None);
+            let reader = reader_with_unwraps(
+                db,
+                client,
+                scope.scope(),
+                parent,
+                unwraps.clone(),
+                |scope, parent| {
+                    reader_selection_set(db, client, scope, parent, set)
+                        .map(|(reader, layers)| (ReaderSelectionItem::SelectionSet(reader), layers))
+                },
+            );
+            (reader.ok()?, index_of_unwrap(unwraps, unwrap)?, scope)
         }
-        UnwrapParent::UnwrappedSelectionSet(unwrapped) => (
-            unwrapped.inner.unwraps.iter().collect(),
-            unwrapped.inner.selection_set.as_ref().ok()?,
-            ScopeAtPath::of_item(db, client, unwrapped.parent.reference())?,
-        ),
+        UnwrapParent::UnwrappedSelection(unwrapped) => {
+            let scope = ScopeAtPath::of_item(db, client, unwrapped.parent.reference())?;
+            let parent = scope.parent.parent(None);
+            let reader = reader_unwrapped(db, client, scope.scope(), parent, unwrapped.inner);
+            let unwraps = unwrapped.inner.unwraps.iter();
+            (reader.ok()?, index_of_unwrap(unwraps, unwrap)?, scope)
+        }
     };
-    let index = unwraps
-        .iter()
-        .position(|other| std::ptr::eq(other.item.reference(), unwrap.inner))?;
-    let (reader, layers) = reader_selection_set_with_unwraps(
-        db,
-        client,
-        scope.scope(),
-        scope.parent.parent(None),
-        unwraps.into_iter(),
-        selection_set.item.reference(),
-    )
-    .ok()?;
     let with = layers?;
     let PlanLayers::Unwrapped(unwrapped) = with.clone() else {
         return None;
@@ -185,10 +183,17 @@ pub fn types_without_and_with_unwrap<TProfile: CompilationProfile>(
         db,
         client,
         unwrap.inner.name.item.0,
-        ReaderSelectionItem::SelectionSet(reader).reference(),
+        reader.reference(),
         without.reference().wrap_some(),
         with.reference().wrap_some(),
     )
+}
+
+fn index_of_unwrap<'a>(
+    mut unwraps: impl Iterator<Item = &'a WithSpan<Unwrap>>,
+    unwrap: &UnwrapPath<'_>,
+) -> Option<usize> {
+    unwraps.position(|other| std::ptr::eq(other.item.reference(), unwrap.inner))
 }
 
 /// `removed_by` is the unwrap that removes the layer of `entry`.

@@ -6,9 +6,9 @@ use isograph_compiler::{
     variable_for_path, variant_definitions, written_source,
 };
 use isograph_parser::{
-    EntityNameWrapperParent, IsographResolutionNode as Node, SelectionItem,
-    SelectionNameWrapperParent, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
-    VariantNameWrapperParent, VariantNameWrapperPath,
+    EntityNameWrapperParent, IsographResolutionNode as Node, SelectionNameWrapperParent,
+    ValueKeyNameWrapperParent, ValueKeyNameWrapperPath, VariantNameWrapperParent,
+    VariantNameWrapperPath, aliased_name,
 };
 use prelude::Postfix;
 
@@ -110,17 +110,7 @@ fn definitions_of_name<TProfile: CompilationProfile>(
                 references()?.selected_field(selection.inner).map(of_field)
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
-                match selection.inner.item.item.reference() {
-                    SelectionItem::SelectionSet(_) | SelectionItem::UnwrappedSelectionSet(_) => {
-                        None
-                    }
-                    item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => references()?
-                        .selected_field(item.selected_field()?)
-                        .map(of_field),
-                    SelectionItem::Variant(variant) => {
-                        references()?.selected_variant(variant).map(of_variant)
-                    }
-                }
+                definitions_of_name(db, literal, aliased_name(selection)?.reference())
             }
         },
         Node::VariantNameWrapper(name) => {

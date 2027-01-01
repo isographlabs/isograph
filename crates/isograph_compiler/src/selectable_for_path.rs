@@ -124,21 +124,6 @@ pub fn item_context_with<TProfile: CompilationProfile>(
     item_record(db, client, parent, &mut LiteralRecords::new(), visit).map(|record| record.type_)
 }
 
-pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    selection_set_path: &SelectionSetPath<'_>,
-) -> DiagnosticResult<FieldType> {
-    selection_set_record(
-        db,
-        client,
-        selection_set_path,
-        &mut LiteralRecords::new(),
-        &mut |_| {},
-    )
-    .map(|record| record.type_)
-}
-
 pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -226,6 +211,10 @@ pub(crate) fn item_record<TProfile: CompilationProfile>(
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
 ) -> DiagnosticResult<TargetAtSelection> {
+    if let SelectionItemParent::Unwrapped(unwrapped) = parent {
+        return item_record(db, client, unwrapped.parent.reference(), records, visit)
+            .map(TargetAtSelection::inside_unwraps);
+    }
     match parent.enclosing_item() {
         Ok(selection) => {
             let set = selection.parent.parent.reference();
@@ -270,10 +259,6 @@ fn new_selection_set_record<TProfile: CompilationProfile>(
             require_payload(db, client, parent.reference(), name)?
         }
         SelectionSetParent::Item(parent) => return item_record(db, client, parent, records, visit),
-        SelectionSetParent::UnwrappedSelectionSet(unwrapped) => {
-            return item_record(db, client, unwrapped.parent.reference(), records, visit)
-                .map(TargetAtSelection::inside_unwraps);
-        }
         SelectionSetParent::Selection(body) => {
             return body_record(db, client, body, records, visit);
         }

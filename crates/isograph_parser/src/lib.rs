@@ -75,9 +75,9 @@ pub use selections::{
     Selection, SelectionBody, SelectionBodyParent, SelectionItem, SelectionItemParent,
     SelectionNameWrapper, SelectionNameWrapperParent, SelectionNameWrapperPath, SelectionPath,
     SelectionSet, SelectionSetParent, SelectionSetPath, SelectionSlotPath, Starred, StarredPath,
-    Stays, StaysPath, Unwrap, UnwrapForm, UnwrapParent, UnwrapPath, UnwrappedSelectionSet,
-    UnwrappedSelectionSetPath, VariantSelection, VariantSelectionPath, Wildcard, WildcardPath,
-    selected_field_path,
+    Stays, StaysPath, Unwrap, UnwrapForm, UnwrapParent, UnwrapPath, UnwrappedSelection,
+    UnwrappedSelectionPath, VariantSelection, VariantSelectionPath, Wildcard, WildcardPath,
+    aliased_name,
 };
 pub(crate) use semantic_token::leftover_token;
 pub use semantic_token::{

@@ -9,6 +9,7 @@ export const view = iso(`
 `)(show);
 export const set = iso(`field String.set(mode: Mode<String>)`)(save);
 export const enable = iso(`field String.enable => { set(Mode.On("ok")) }`)(start);
+export const kept = iso(`field Mode<String>.kept => { active: Cell* when On {} }`)(show);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":17}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":4}}}
@@ -18,3 +19,6 @@ export const enable = iso(`field String.enable => { set(Mode.On("ok")) }`)(start
 {"jsonrpc":"2.0","id":6,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/mode.iso"},"position":{"line":2,"character":2},"context":{"includeDeclaration":false}}}
 {"jsonrpc":"2.0","id":7,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}
 {"jsonrpc":"2.0","id":8,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}
+{"jsonrpc":"2.0","id":9,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":11,"character":54}}}
+{"jsonrpc":"2.0","id":10,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":11,"character":54}}}
+{"jsonrpc":"2.0","id":11,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":11,"character":54},"context":{"includeDeclaration":true}}}

@@ -573,9 +573,9 @@ fn check_unwraps<TProfile: CompilationProfile>(
             return;
         }
         let end_of_scope = match unwrap.parent.reference() {
-            UnwrapParent::UnwrappedSelectionSet(unwrapped) => {
-                match unwrapped.inner.selection_set.as_ref() {
-                    Ok(selection_set) => selection_set.location.end,
+            UnwrapParent::UnwrappedSelection(unwrapped) => {
+                match unwrapped.inner.selection.as_ref() {
+                    Ok(selection) => selection.location.end,
                     Err(()) => unwrapped.inner.unwraps.last().location.end,
                 }
             }
@@ -963,14 +963,7 @@ fn repeated_name_errors(
         if first == name.location {
             return;
         }
-        let example = match selection.item.item.item.reference() {
-            SelectionItem::Field(field) => field.name.item.0.to_string(),
-            SelectionItem::Variant(variant) => format!("when {} {{ … }}", variant.name.item.0),
-            SelectionItem::SelectionSet(_) | SelectionItem::UnwrappedSelectionSet(_) => {
-                "{ … }".to_owned()
-            }
-            SelectionItem::Loadable(_) => "fn(…) => …".to_owned(),
-        };
+        let example = example_of_item(selection.item.item.item.reference());
         report(Diagnostic {
             related_information: RelatedInformation {
                 message: "The first selection.",
@@ -986,6 +979,19 @@ fn repeated_name_errors(
             )
         });
     });
+}
+
+fn example_of_item(item: &SelectionItem) -> String {
+    match item {
+        SelectionItem::Field(field) => field.name.item.0.to_string(),
+        SelectionItem::Variant(variant) => format!("when {} {{ … }}", variant.name.item.0),
+        SelectionItem::SelectionSet(_) => "{ … }".to_owned(),
+        SelectionItem::Loadable(_) => "fn(…) => …".to_owned(),
+        SelectionItem::Unwrapped(unwrapped) => unwrapped.selection.as_ref().map_or_else(
+            |()| "…".to_owned(),
+            |selection| example_of_item(selection.item.reference()),
+        ),
+    }
 }
 
 fn check_names_in_body<TProfile: CompilationProfile>(
@@ -1027,9 +1033,9 @@ fn check_names_in_item<TProfile: CompilationProfile>(
     match item {
         SelectionItem::Field(_) => {}
         SelectionItem::SelectionSet(set) => check_names_in_set(db, literal, set, report),
-        SelectionItem::UnwrappedSelectionSet(unwrapped) => {
-            if let Ok(set) = unwrapped.selection_set.as_ref() {
-                check_names_in_set(db, literal, set.item.reference(), report);
+        SelectionItem::Unwrapped(unwrapped) => {
+            if let Ok(selection) = unwrapped.selection.as_ref() {
+                check_names_in_item(db, literal, selection.item.reference(), report);
             }
         }
         SelectionItem::Variant(variant) => {
@@ -1072,13 +1078,9 @@ fn check_alias_and_directives<TProfile: CompilationProfile>(
 fn selected_set(item: &SelectionItem) -> Option<&SelectionSet> {
     match item {
         SelectionItem::SelectionSet(set) => set.wrap_some(),
-        SelectionItem::UnwrappedSelectionSet(unwrapped) => unwrapped
-            .selection_set
-            .as_ref()
-            .ok()?
-            .item
-            .reference()
-            .wrap_some(),
+        SelectionItem::Unwrapped(unwrapped) => {
+            selected_set(unwrapped.selection.as_ref().ok()?.item.reference())
+        }
         SelectionItem::Loadable(loadable) => {
             selected_set(loadable.selection.as_ref().ok()?.item.reference())
         }
@@ -1140,16 +1142,16 @@ fn validate_item<TProfile: CompilationProfile>(
         SelectionItem::SelectionSet(set) => {
             validate_selection_set(db, literal, scope, parent, text, set, report);
         }
-        SelectionItem::UnwrappedSelectionSet(unwrapped) => {
-            if let Ok(set) = unwrapped.selection_set.as_ref() {
+        SelectionItem::Unwrapped(unwrapped) => {
+            if let Ok(selection) = unwrapped.selection.as_ref() {
                 let unwraps = unwrapped.unwraps.iter();
                 let enclosing_types = types_inside_unwraps(unwraps, scope.enclosing_types);
                 let scope = Scope {
                     enclosing_types: enclosing_types.as_slice(),
                     ..scope
                 };
-                let set = set.item.reference();
-                validate_selection_set(db, literal, scope, parent, text, set, report);
+                let selection = selection.as_ref().map(Box::as_ref);
+                validate_item(db, literal, scope, parent, selection, surroundings, report);
             }
         }
         SelectionItem::Loadable(loadable) => {

@@ -7,7 +7,7 @@ src/page.ts:01:40 PetChart
 src/page.ts:01:52 Access
   enum **Access**
   
-  `Access*` unwraps the `Access` of the fields in this selection set, and puts one `Access` around the selection set.
+  `Access*` unwraps the `Access` of the selected fields, and puts one `Access` around the value.
   
   ```ts
   // without Access*

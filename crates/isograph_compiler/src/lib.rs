@@ -136,10 +136,9 @@ pub use selectable_definition::{
     parent_type_parameters, selectable_kind, written_name,
 };
 pub use selectable_for_path::{
-    LiteralRecords, RecordStep, entity_for_match_arms_path, entity_for_selection_set_path,
-    for_each_path_with_records, item_context, item_context_with, parameter_for_argument,
-    selectable_for_selectable_name_path, selection_body_context_with, selection_hover,
-    selection_key, type_of_variant_value,
+    LiteralRecords, RecordStep, entity_for_match_arms_path, for_each_path_with_records,
+    item_context, item_context_with, parameter_for_argument, selectable_for_selectable_name_path,
+    selection_body_context_with, selection_hover, selection_key, type_of_variant_value,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{

@@ -193,7 +193,7 @@ fn entry_point<TProfile: CompilationProfile>(
         SelectionItem::Field(_)
         | SelectionItem::Variant(_)
         | SelectionItem::SelectionSet(_)
-        | SelectionItem::UnwrappedSelectionSet(_)
+        | SelectionItem::Unwrapped(_)
         | SelectionItem::Loadable(_) => EntryPointSelection::Selections(graph_selections(
             db,
             client,
@@ -268,9 +268,6 @@ fn graph_selections<TProfile: CompilationProfile>(
             Node::SelectionSet(set) => {
                 let parent = match set.parent.reference() {
                     SelectionSetParent::Item(parent) => parent.wrap_some(),
-                    SelectionSetParent::UnwrappedSelectionSet(unwrapped) => {
-                        unwrapped.parent.reference().wrap_some()
-                    }
                     SelectionSetParent::SelectableDeclaration(_)
                     | SelectionSetParent::Selection(_)
                     | SelectionSetParent::VariantSelection(_) => None,
@@ -313,6 +310,7 @@ fn value_name(parent: &SelectionItemParent<'_>) -> Option<SelectionName> {
             selection.inner.response_name().map(|name| name.item.0)
         }
         SelectionItemParent::Loadable(_) => None,
+        SelectionItemParent::Unwrapped(unwrapped) => value_name(unwrapped.parent.reference()),
     }
 }
 

@@ -11,16 +11,16 @@ use crate::layout::{Group, Layout};
 use crate::{
     BracketError, BracketKind, ChunkedRoot, Comment, DECLARATION_KEYWORD, DeclarationOrReference,
     Expectation, ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
-    IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordedToken, Selection,
-    SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing, TargetType, TargetTypePath,
-    TypeAnnotation, TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
-    UnparsedChunkItemsParent, Unwrap, UnwrapPath, UnwrappedSelectionSet, VariableDeclaration,
-    VariableDeclarationList, VariantList, VariantSelection, WrappedType, chunk, comments,
-    consume_directives, consume_record_declaration, consume_selection_set,
-    consume_type_parameter_list, consume_unwraps, consume_variable_declaration_list,
-    consume_variant_list, consume_wrapped_type, declaration_keyword, first_token, is_group,
-    items_that_parsed, match_brackets, parse_selection_item, parse_stream, parse_target_type,
-    parse_type_annotation, require_arrow, require_interned_identifier, token_of_kind, tokenize,
+    IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordedToken, SelectionItem,
+    SelectionItemParent, SelectionSet, Slot, Spacing, TargetType, TargetTypePath, TypeAnnotation,
+    TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
+    UnparsedChunkItemsParent, Unwrap, UnwrapPath, VariableDeclaration, VariableDeclarationList,
+    VariantList, WrappedType, chunk, comments, consume_directives, consume_record_declaration,
+    consume_selection_set, consume_type_parameter_list, consume_unwraps,
+    consume_variable_declaration_list, consume_variant_list, consume_wrapped_type,
+    declaration_keyword, first_token, is_group, items_that_parsed, match_brackets,
+    parse_selection_item, parse_stream, parse_target_type, parse_type_annotation, require_arrow,
+    require_interned_identifier, token_of_kind, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -79,36 +79,6 @@ pub struct LoadableDeclaration {
     #[resolve_field(ok)]
     #[parent_variant(Loadable, recursive)]
     pub selection: Result<WithSpan<Box<SelectionItem>>, ()>,
-}
-
-impl LoadableDeclaration {
-    fn outer_group(&self) -> Group {
-        let selection = self.selection.as_ref();
-        match selection.map(|selection| selection.item.as_ref()) {
-            Ok(
-                SelectionItem::Field(Selection {
-                    selection_set: Some(Ok(_)),
-                    ..
-                })
-                | SelectionItem::Variant(VariantSelection {
-                    selection_set: Ok(_),
-                    ..
-                })
-                | SelectionItem::UnwrappedSelectionSet(UnwrappedSelectionSet {
-                    selection_set: Ok(_),
-                    ..
-                })
-                | SelectionItem::SelectionSet(_),
-            ) => Group::Block,
-            Ok(SelectionItem::Loadable(loadable)) => loadable.outer_group(),
-            Ok(
-                SelectionItem::Field(_)
-                | SelectionItem::Variant(_)
-                | SelectionItem::UnwrappedSelectionSet(_),
-            )
-            | Err(()) => Group::Compact,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ResolvePosition)]
@@ -260,7 +230,7 @@ impl ParsedIsoLiteral {
             SelectionItem::Field(_)
             | SelectionItem::Variant(_)
             | SelectionItem::SelectionSet(_)
-            | SelectionItem::UnwrappedSelectionSet(_) => None,
+            | SelectionItem::Unwrapped(_) => None,
         }))
     }
 
@@ -270,7 +240,10 @@ impl ParsedIsoLiteral {
 
     pub(crate) fn outer_group(&self) -> Group {
         match self.declaration() {
-            Some(IsoLiteralItem::Loadable(loadable)) => loadable.outer_group(),
+            Some(IsoLiteralItem::Loadable(loadable)) => loadable
+                .selection
+                .as_ref()
+                .map_or(Group::Compact, |selection| selection.item.outer_group()),
             Some(IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_)) | None => Group::Block,
         }
     }
@@ -667,7 +640,7 @@ mod tests {
     use crate::{
         AliasedSelection, ChunkContentItemParent, DECLARATION_KEYWORD, Expectation, Found,
         IsographDirectiveNameWrapper, IsographFieldDirectiveListParent, IsographResolutionNode,
-        LayerNameWrapperParent, NonBracketTokenKind, OpenBracket, SelectionBody,
+        LayerNameWrapperParent, NonBracketTokenKind, OpenBracket, Selection, SelectionBody,
         SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot,
         TypeName, UnparsedChunkItems, UnparsedChunkItemsParent, UnwrapParent, VariableDeclaration,
         VariableDeclarationList, VariableNameWrapper, VariableNameWrapperParent,

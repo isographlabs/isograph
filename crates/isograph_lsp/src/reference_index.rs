@@ -10,7 +10,7 @@ use isograph_compiler::{
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, Selection, SelectionNameWrapperParent,
     ValueKeyNameWrapperParent, ValueKeyNameWrapperPath, VariantNameWrapperParent,
-    VariantNameWrapperPath, VariantSelection,
+    VariantNameWrapperPath,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -32,13 +32,6 @@ impl LiteralReferences {
             .copied()
     }
 
-    pub(crate) fn selected_variant(
-        &self,
-        selection: &VariantSelection,
-    ) -> Option<(EntityName, VariantName)> {
-        self.variant_at(LiteralSpan(selection.name.location))
-    }
-
     pub(crate) fn variant(
         &self,
         name: &VariantNameWrapperPath<'_>,
@@ -56,7 +49,9 @@ impl LiteralReferences {
                     .expect("`name` is the variant that this value parsed");
                 self.variant_at(LiteralSpan(name.location))
             }
-            VariantNameWrapperParent::Selection(variant) => self.selected_variant(variant.inner),
+            VariantNameWrapperParent::Selection(variant) => {
+                self.variant_at(LiteralSpan(variant.inner.name.location))
+            }
             VariantNameWrapperParent::MatchArm(arm) => {
                 self.variant_at(LiteralSpan(arm.inner.pattern.location))
             }

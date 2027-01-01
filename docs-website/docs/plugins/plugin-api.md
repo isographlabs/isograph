@@ -2154,7 +2154,8 @@ pub enum PlanLayers {
     /// The value is the object of a selection set, with one item for each
     /// alias. `None` for a value that stays as it is.
     Object(BTreeMap<SelectionName, Option<PlanLayers>>),
-    /// The value is the object of a selection set with unwraps.
+    /// The value is of a selection with unwraps before it, or of the selection
+    /// set of a declaration with unwraps.
     Unwrapped(UnwrappedLayers),
 }
 
@@ -2192,9 +2193,9 @@ pub struct PlanVariants {
 }
 ```
 
-With `Pet.name` of the type `Cell<Async<String>>`, the `layers` of `Cell* Async* { name }` are an `Unwrapped` with the `unwraps` `Cell` and `Async` with the variant `Ready`. Its `payload` is an `Object`, which has at `name` a `Removed` with the index 0, whose `payload` is a `Removed` with the index 1.
+With `Pet.name` of the type `Cell<Async<String>>`, the selection `Cell* Async* name` has an `Unwrapped` with the `unwraps` `Cell` and `Async` with the variant `Ready`. Its `payload` is a `Removed` with the index 0, whose `payload` is a `Removed` with the index 1. For `=> Cell* Async* { name }`, the `payload` of the `Unwrapped` is an `Object` with these two `Removed` at `name`.
 
-An aliased selection set with unwraps has no `layers` of its own. What it removes is in the `layers` of the nearest declaration, nested `fn` or list around it. A nested `fn` has its `layers` in the reader of its plan, and a list has them in each reader of its items, also in those of the arms of a `match`.
+A selection inside braces has no `layers` of its own. What its unwraps remove is in the `layers` of the nearest declaration, nested `fn` or list around it. A nested `fn` has its `layers` in the reader of its plan, and a list has them in each reader of its items, also in those of the arms of a `match`.
 
 ### `ArgumentValue`
 

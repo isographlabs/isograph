@@ -27,7 +27,8 @@ pub enum PlanLayers {
     /// The value is the object of a selection set, with one item for each
     /// alias. `None` for a value that stays as it is.
     Object(BTreeMap<SelectionName, Option<PlanLayers>>),
-    /// The value is the object of a selection set with unwraps.
+    /// The value is of a selection with unwraps before it, or of the selection
+    /// set of a declaration with unwraps.
     Unwrapped(UnwrappedLayers),
 }
 

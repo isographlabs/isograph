@@ -617,6 +617,13 @@ fn loadable_scope(loadable: &LoadableDeclarationPath<'_>) -> Option<Span> {
                 .location
                 .wrap_some()
         }
+        LoadableDeclarationParent::Selection(SelectionItemParent::Unwrapped(unwrapped)) => {
+            let selection = unwrapped.inner.selection.as_ref();
+            selection
+                .expect("`loadable` is the selection after the unwraps")
+                .location
+                .wrap_some()
+        }
     }
 }
 

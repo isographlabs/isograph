@@ -150,26 +150,29 @@ export const Banner = iso(`
 
 [Unwrapping fields](./unwrapping.md) is the guide with examples.
 
-- `Async*` in `Async* { ... }` is a starred unwrap. An unwrap removes layers from the fields in the braces.
-- `Async(*await)` in `Async(*await) { ... }` is an unwrap that introduces the name `await`.
+- An unwrap stands before a selection of any kind, as in `Cell* Async* nextVisit { date }`, `Cell* match nextVisit { ... }` and `details: Async* { name }`. It removes layers from this selection and from the fields in its braces.
+- An unwrap also stands before the selection set after the `=>` of a field, and removes layers from the fields in it.
+- `Async*` in `Async* nextVisit` is a starred unwrap.
+- `Async(*await)` in `Async(*await) *await nextVisit` is an unwrap that introduces the name `await`.
 - Only `Cell` and an enum with `@unwrappable` can be an unwrap. `Async`, `Result` and `Option` are enums with `@unwrappable`.
 - The parentheses of an unwrap hold exactly one name. `Async(*await, *now)` is an error.
 - An unwrap cannot introduce the name `_`. `Async(*_)` is an error.
-- A name that an unwrap introduces cannot be introduced again by another unwrap of the same selection set or of one inside it, also not in a nested `fn`.
+- A name that an unwrap introduces cannot be introduced again by another unwrap before the same selection or by one inside this selection, also not in a nested `fn`.
 - `*await name` is the field `name` with an entry before it. An entry is an introduced name or `*_`. A field can have several entries, as in `*catch *await name`.
-- The unwraps of each selection set around a field are in scope, up to the nearest `fn`. An entry with a name that is not in scope is an error.
+- The unwraps before a field and before each selection around it are in scope, up to the nearest `fn`. An entry with a name that is not in scope is an error.
 - The layers of a field are each `Cell`, each enum with one type argument and each list in its type, from the outside in, up to the first other type. `Cell<Async<Array<Pet>>>` has the layers `Cell`, `Async` and `Array`. A field without `to` has no layer. An enum is a layer only if each payload that contains its type parameter is the type parameter itself, as in `Ready(T)`. With `enum Fetched<T> { Failed, Done(Option<T>) }`, `Fetched<Pet>` is not a layer.
 - The entry nearest to the field is for the outermost layer that is no list and that no star removes, and each further entry is for such a layer further in.
 - An entry with a name removes its layer. `*_` keeps its layer.
-- A starred unwrap that is in scope removes each layer of its type that has no entry. If several selection sets around a field have an unwrap of that type, the nearest one decides whether a star removes such a layer.
+- A starred unwrap that is in scope removes each layer of its type that has no entry. If unwraps of that type stand at several places, the nearest place decides whether a star removes such a layer.
 - At a layer whose type is starred, an entry is for the layer only if it has a name that an unwrap of this type introduced. Otherwise the star removes the layer, and the entry, also `*_`, is for a layer further in.
 - An entry without a layer is an error, and an entry with a name at a layer of another type is an error.
-- A layer inside a `Cell` can be removed only if the `Cell` is removed by the same unwrap, as `Cell*` does for `Cell<Cell<String>>`, or by an unwrap that stands before it, on the same selection set or on one further out. For an `Async` inside a `Cell`, write `Cell* Async* { ... }` and not `Async* Cell* { ... }`. It also holds for a `Cell` of a field whose braces are around the selection, if that `Cell` is outside of each enum in the type of the field, and if the unwrap that removes the layer stands outside of these braces.
+- A layer inside a `Cell` can be removed only if the `Cell` is removed by the same unwrap, as `Cell*` does for `Cell<Cell<String>>`, or by an unwrap that stands before it, at the same selection or at one further out. For an `Async` inside a `Cell`, write `Cell* Async* { ... }` and not `Async* Cell* { ... }`. It also holds for a `Cell` of a field whose braces are around the selection, if that `Cell` is outside of each enum in the type of the field, and if the unwrap that removes the layer stands outside of these braces.
 - Braces and a `match` after a field are on its type without the layers at the outside that an unwrap removes, up to the first layer that stays. With `field Root.pet(id: String) to Cell<Async<Result<Pet>>>`, `=> Cell* Result* Async* { pet(id) { name } }` is valid, and the `match` in `=> Cell* Async* { match pet(id) { Err => {}, Ok => { name } } }` is on `Result<Pet>`. With `=> { pet(id) { name } }`, the braces are on the `Cell`, which has no field `name`.
 - The body of a `when` and an arm of a `match` are on the payload in the same way. With `=> Cell* Result* { pet(id) { ... } }`, the braces are on `Async<Result<Pet>>`, and `when Ready { name }` in them is on `Pet`.
 - This removes no layer inside a list, no `Cell` inside an enum and no `Cell` of a member of a struct.
-- One or more unwraps can stand after the `=>` of a field, after the `=>` of a `fn` and after an alias, as in `details: Result(*catch) Async* { *catch name }`. No line break can stand between the alias or the `=>` and the `{`, except inside the parentheses of an unwrap.
-- The value of a selection set with unwraps is its object inside one layer for each unwrap, the first one outside. A field in it has its value without the removed layers. With `=> Cell* Result* Async* { pet(id) { name } }`, `data` is a `ReadonlyCell<Result<Async<{ pet: { name: string } }>>>`. Its value is `{ kind: 'Result.Ok', value: { kind: 'Async.Pending', value: null } }` until the response arrives. `Async* Result*` is also valid and gives `Async<Result<...>>`.
+- Several unwraps can stand at one place, as in `details: Result(*catch) Async* { *catch name }`. No line break can stand between an unwrap and what it stands before, except inside the parentheses of an unwrap.
+- An unwrap does not change the key. `Async* nextVisit` has the key `nextVisit`, and `next: Async* nextVisit` has the key `next`. Braces need an alias, with and without unwraps.
+- The value of a selection with unwraps is its value without the removed layers, inside one layer for each unwrap, the first one outside. `Cell* Async* nextVisit`, with `nextVisit` of the type `Cell<Async<Visit>>`, gives a `ReadonlyCell<Async<Visit>>`. `Cell* match nextVisit { ... }` gives a `ReadonlyCell` of the value of the `match`, and `Cell* fn() => name` a `ReadonlyCell` of the function. With `=> Cell* Result* Async* { pet(id) { name } }`, `data` is a `ReadonlyCell<Result<Async<{ pet: { name: string } }>>>`. Its value is `{ kind: 'Result.Ok', value: { kind: 'Async.Pending', value: null } }` until the response arrives. `Async* Result*` is also valid and gives `Async<Result<...>>`.
 - The `when` in `=> Cell* Result* { pet(id) { when Ready { name } } }` loses the `Result` too. The key `Ready` is the object with `name`, or `null` while the `Async` is `Pending`.
 
 ### `fn` in a selection set

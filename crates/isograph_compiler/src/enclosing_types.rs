@@ -119,7 +119,7 @@ pub fn introducing_unwrap(selection: &SelectionPath<'_>, name: LayerName) -> Opt
     introducing_type(enclosing.as_slice(), name).cloned()
 }
 
-/// The alias of the selection set or of the nested `fn` that has the unwrap.
+/// The key of the selection that has the unwrap.
 /// `None` after the `=>` of a declaration or of a top-level `fn`.
 pub fn alias_at_unwrap(
     selection: &SelectionPath<'_>,
@@ -172,23 +172,23 @@ fn around_item<'p, 'a>(
                     around_item(variant.parent.reference())
                 }
                 SelectionSetParent::Item(parent) => around_item(parent),
-                SelectionSetParent::UnwrappedSelectionSet(unwrapped) => {
-                    let unwraps = Unwraps {
-                        unwraps: unwrapped.inner.unwraps.iter().collect(),
-                        alias: unwrapped
-                            .parent
-                            .enclosing_item()
-                            .ok()
-                            .and_then(|selection| selection.inner.response_name())
-                            .map(|alias| alias.item.0),
-                    };
-                    std::iter::once(Around::Unwraps(unwraps))
-                        .chain(around_item(unwrapped.parent.reference()))
-                        .boxed()
-                }
             }
         }
         SelectionItemParent::Loadable(_) => std::iter::empty().boxed(),
+        SelectionItemParent::Unwrapped(unwrapped) => {
+            let unwraps = Unwraps {
+                unwraps: unwrapped.inner.unwraps.iter().collect(),
+                alias: unwrapped
+                    .parent
+                    .enclosing_item()
+                    .ok()
+                    .and_then(|selection| selection.inner.response_name())
+                    .map(|alias| alias.item.0),
+            };
+            std::iter::once(Around::Unwraps(unwraps))
+                .chain(around_item(unwrapped.parent.reference()))
+                .boxed()
+        }
     }
 }
 

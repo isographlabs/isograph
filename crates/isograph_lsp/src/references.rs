@@ -8,7 +8,7 @@ use isograph_compiler::{
     variant_definitions,
 };
 use isograph_parser::{
-    IsographResolutionNode as Node, SelectionItem, SelectionNameWrapperParent, resolve_offset,
+    IsographResolutionNode as Node, SelectionNameWrapperParent, aliased_name, resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -88,19 +88,7 @@ fn references_of_name<TProfile: CompilationProfile>(
                 selectable_references(db, client, field).clone()
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
-                match selection.inner.item.item.reference() {
-                    SelectionItem::SelectionSet(_) | SelectionItem::UnwrappedSelectionSet(_) => {
-                        None
-                    }
-                    item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => {
-                        let field = references()?.selected_field(item.selected_field()?)?;
-                        selectable_references(db, client, field).clone()
-                    }
-                    SelectionItem::Variant(variant) => {
-                        let (entity, name) = references()?.selected_variant(variant)?;
-                        variant_references(db, client, entity, name).clone()
-                    }
-                }
+                references_of_name(db, literal, aliased_name(selection)?.reference())
             }
         },
         Node::VariantNameWrapper(name) => {

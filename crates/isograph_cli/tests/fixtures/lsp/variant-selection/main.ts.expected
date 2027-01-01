@@ -17,3 +17,8 @@ export const enable = iso(`
     set(Mode.On("ok"))
   }
 `)(start);
+export const kept = iso(`
+  field Mode<String>.kept => {
+    active: Cell* when On {}
+  }
+`)(show);

@@ -15,8 +15,8 @@ use intern::string_key::Intern;
 use iso_types::{EntityType, FieldType, IsoType, SelectableKey, TypeParameterName, field_key};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, SelectableDeclaration, Selection, SelectionBody,
-    SelectionItem, SelectionSet, Unwrap, VariableDeclaration, VariableDeclarationList,
-    canonical_type, complete, every_item, items_that_parsed,
+    SelectionItem, SelectionSet, Unwrap, UnwrappedSelection, VariableDeclaration,
+    VariableDeclarationList, canonical_type, complete, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -454,7 +454,9 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         reader_selection_set(db, client, scope, parent, set)?
     } else {
         let unwraps = item.unwraps.iter();
-        reader_selection_set_with_unwraps(db, client, scope, parent, unwraps, set)?
+        reader_with_unwraps(db, client, scope, parent, unwraps, |scope, parent| {
+            reader_selection_set(db, client, scope, parent, set)
+        })?
     };
     ReaderSelectionSet { layers, ..reader }
         .wrap_some()
@@ -477,7 +479,7 @@ pub(crate) fn unparsed_selection(owner: SelectionOwner<'_>) -> Diagnostic {
 
 type BodyWithLayers = (NestedSelectionSet<VariableName>, Option<PlanLayers>);
 
-fn reader_selection_set<TProfile: CompilationProfile>(
+pub(crate) fn reader_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
@@ -530,14 +532,14 @@ fn reader_selection_set<TProfile: CompilationProfile>(
 /// The layers are not in the returned reader. A `fn` captures the value of a
 /// field only if their readers are equal, and a `Cell` that an unwrap further
 /// out removes can be around a layer that one of `unwraps` removes.
-pub(crate) fn reader_selection_set_with_unwraps<'a, TProfile: CompilationProfile>(
+pub(crate) fn reader_with_unwraps<'a, TProfile: CompilationProfile, TReader>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
     parent: ParentType<'_>,
     unwraps: impl Iterator<Item = &'a WithSpan<Unwrap>>,
-    selection_set: &SelectionSet,
-) -> DiagnosticResult<(ReaderSelectionSet<VariableName>, Option<PlanLayers>)> {
+    read: impl FnOnce(Scope<'_>, ParentType<'_>) -> DiagnosticResult<(TReader, Option<PlanLayers>)>,
+) -> DiagnosticResult<(TReader, Option<PlanLayers>)> {
     let unwraps = unwraps.collect::<Vec<_>>();
     let enclosing_types = types_inside_unwraps(unwraps.iter().copied(), scope.enclosing_types);
     let scope = Scope {
@@ -550,7 +552,7 @@ pub(crate) fn reader_selection_set_with_unwraps<'a, TProfile: CompilationProfile
         enum_layers: enum_layers.as_slice(),
         ..parent
     };
-    let (reader, payload) = reader_selection_set(db, client, scope, parent, selection_set)?;
+    let (reader, payload) = read(scope, parent)?;
     let unwraps = unwraps
         .into_iter()
         .map(|type_| {
@@ -622,16 +624,8 @@ fn reader_item<TProfile: CompilationProfile>(
             let (reader, layers) = reader_selection_set(db, client, scope, parent, set)?;
             (ReaderSelectionItem::SelectionSet(reader), layers)
         }
-        SelectionItem::UnwrappedSelectionSet(unwrapped) => {
-            let set = unwrapped
-                .selection_set
-                .as_ref()
-                .map_err(|()| unparsed_selection(scope.owner))?;
-            let unwraps = unwrapped.unwraps.iter();
-            let set = set.item.reference();
-            let (reader, layers) =
-                reader_selection_set_with_unwraps(db, client, scope, parent, unwraps, set)?;
-            (ReaderSelectionItem::SelectionSet(reader), layers)
+        SelectionItem::Unwrapped(unwrapped) => {
+            reader_unwrapped(db, client, scope, parent, unwrapped)?
         }
         SelectionItem::Loadable(loadable) => {
             let reader = reader_loadable(db, client, scope, parent, loadable)?;
@@ -639,6 +633,23 @@ fn reader_item<TProfile: CompilationProfile>(
         }
     }
     .wrap_ok()
+}
+
+pub(crate) fn reader_unwrapped<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    scope: Scope<'_>,
+    parent: ParentType<'_>,
+    unwrapped: &UnwrappedSelection,
+) -> DiagnosticResult<(ReaderSelectionItem<VariableName>, Option<PlanLayers>)> {
+    let selection = unwrapped
+        .selection
+        .as_ref()
+        .map_err(|()| unparsed_selection(scope.owner))?;
+    let unwraps = unwrapped.unwraps.iter();
+    reader_with_unwraps(db, client, scope, parent, unwraps, |scope, parent| {
+        reader_item(db, client, scope, parent, selection.item.reference())
+    })
 }
 
 fn unresolved_selection(owner: SelectionOwner<'_>, problem: Option<String>) -> Diagnostic {

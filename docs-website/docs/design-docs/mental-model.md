@@ -385,7 +385,7 @@ A list of the parse holds a slot per item, and a slot that did not parse is an e
 
 If `target_type` is `None`, the declaration creates an anonymous entity and a selectable whose target is that entity. If it is `Some(Ok(type))`, the declaration creates a selectable whose target is that type, and one anonymous entity for each `_` in it. It is `Some(Err(()))` if the text after `to` did not parse.
 
-The selection set, when present, selects selectables of the parent. It is what the declaration reads. It does not declare selectables of the target. `unwraps` holds the unwraps of the selection set, such as the `Async*` in `field Pet.PetCard => Async* { name }`. The validation, references and rename read them.
+The selection set, when present, selects selectables of the parent. It is what the declaration reads. It does not declare selectables of the target. `unwraps` holds the unwraps of the selection set, such as the `Async*` in `field Pet.PetCard => Async* { name }`. The unwraps before a selection, such as the `Async*` in `Async* name`, are in the `SelectionItem::Unwrapped` of this selection. The validation, references and rename read both.
 
 An iso selectable declaration with no `to`:
 

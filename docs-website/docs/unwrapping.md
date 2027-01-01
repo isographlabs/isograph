@@ -1,6 +1,6 @@
 # Unwrapping fields
 
-An unwrap is a type before the braces of a selection set, such as `Async*` in `=> Async* { ... }`. It removes this type from the fields in the braces and puts it once around all of them. A component then checks once whether the values of several fields are there.
+An unwrap is a type before a selection, such as `Async*` in `Async* nextVisit { date }` and in `=> Async* { ... }`. It removes this type from the selected fields and puts it once around all of them. A component then checks once whether the values of several fields are there.
 
 The examples use the types from [Types and fields](./fields.md#types) and three fields that send requests:
 
@@ -139,15 +139,91 @@ An unwrap does not delay a request. The requests for `lastWeight` and `nextVisit
 
 ## Where an unwrap stands
 
-An unwrap stands directly before the braces, and there is no line break between the `=>` or the alias and the `{`.
+An unwrap stands before any selection, and before the braces after the `=>` of a field. There is no line break between an unwrap and what it stands before.
 
 ### After the `=>` of a field
 
 `VisitReminder` above has its unwraps there. They are around the whole `data`. Use this place if the component shows nothing until every field is there.
 
-### After an alias
+### Before a field
 
-An alias with unwraps groups fields that wait together. Use it if something next to them shows first. This component shows the name at once:
+Unwraps before a field are for this field and for the fields in its braces. Use this place if something next to the field shows first. This component shows the name at once:
+
+```tsx title="src/pets/NameAndVisit.tsx"
+import { useCell } from '@isograph/react';
+import { iso } from '../__isograph/iso';
+
+export const NameAndVisit = iso(`
+  field Pet.NameAndVisit => {
+    name
+    Cell* Result* Async* Option* nextVisit {
+      date
+    }
+  }
+`)(({ data }) => {
+  // data: {
+  //   name: string;
+  //   nextVisit: ReadonlyCell<Result<Async<Option<{ date: string }>>>>;
+  // }
+  return function NameAndVisitComponent() {
+    const visit = useCell(data.nextVisit).value?.value?.value;
+    return (
+      <>
+        <h2>{data.name}</h2>
+        {visit != null && <p>Next visit: {visit.date}</p>}
+      </>
+    );
+  };
+});
+```
+
+The key in `data` is the name of the field, as it is without an unwrap. Its value is the value of the field with the unwrapped types around it.
+
+`Pending`, `Err` and `None` have the `value` `null`. A component that shows the same for all three can read the value with `?.`.
+
+If a page selects the same field several times, each selection needs an alias. Unwrap `Cell` once after the `=>` and the other types at each selection:
+
+```tsx title="src/pets/Scales.tsx"
+import { useCell } from '@isograph/react';
+import { iso } from '../__isograph/iso';
+
+export const Scales = iso(`
+  field Root.Scales => Cell* {
+    makayla: Result* Async* Option* patient(PetId("p1")) {
+      name
+      lastWeight
+    }
+    mimi: Result* Async* Option* patient(PetId("p2")) {
+      name
+      lastWeight
+    }
+  }
+`)(({ data }) => {
+  // data: ReadonlyCell<{
+  //   makayla: Result<Async<Option<{ lastWeight: number; name: string }>>>;
+  //   mimi: Result<Async<Option<{ lastWeight: number; name: string }>>>;
+  // }>
+  return function ScalesComponent() {
+    const { makayla, mimi } = useCell(data);
+    const line = (selected: typeof makayla) => {
+      const patient = selected.value?.value?.value;
+      return patient == null
+        ? '…'
+        : `${patient.name}: ${patient.lastWeight} kg`;
+    };
+    return (
+      <>
+        <p>{line(makayla)}</p>
+        <p>{line(mimi)}</p>
+      </>
+    );
+  };
+});
+```
+
+### Before braces with an alias
+
+Braces with an alias group fields that wait together. This component shows the name at once, and the weight and the visit together:
 
 ```tsx title="src/pets/PetHealth.tsx"
 import { useCell } from '@isograph/react';
@@ -187,52 +263,6 @@ export const PetHealth = iso(`
 });
 ```
 
-`Pending`, `Err` and `None` have the `value` `null`. A component that shows the same for all three can read the value with `?.`.
-
-If several groups wait separately, unwrap `Cell` once after the `=>` and the other types at each alias:
-
-```tsx title="src/pets/Scales.tsx"
-import { useCell } from '@isograph/react';
-import { iso } from '../__isograph/iso';
-
-export const Scales = iso(`
-  field Root.Scales => Cell* {
-    makayla: Result* Async* Option* {
-      patient(PetId("p1")) {
-        name
-        lastWeight
-      }
-    }
-    mimi: Result* Async* Option* {
-      patient(PetId("p2")) {
-        name
-        lastWeight
-      }
-    }
-  }
-`)(({ data }) => {
-  // data: ReadonlyCell<{
-  //   makayla: Result<Async<Option<{ patient: { lastWeight: number; name: string } }>>>;
-  //   mimi: Result<Async<Option<{ patient: { lastWeight: number; name: string } }>>>;
-  // }>
-  return function ScalesComponent() {
-    const { makayla, mimi } = useCell(data);
-    const line = (group: typeof makayla) => {
-      const patient = group.value?.value?.value?.patient;
-      return patient == null
-        ? '…'
-        : `${patient.name}: ${patient.lastWeight} kg`;
-    };
-    return (
-      <>
-        <p>{line(makayla)}</p>
-        <p>{line(mimi)}</p>
-      </>
-    );
-  };
-});
-```
-
 ### After the `=>` of a `fn`
 
 A nested `fn` [loads fields on demand](./loadable-fields.md). Its call returns a pair of the unwrapped value and a cleanup:
@@ -264,11 +294,9 @@ A top-level `fn` has the same form:
 import { iso } from '../__isograph/iso';
 
 export const loadPatient = iso(`
-  fn(id: PetId) => Cell* Result* Async* Option* {
-    patient(id) {
-      name
-      lastWeight
-    }
+  fn(id: PetId) => Cell* Result* Async* Option* patient(id) {
+    name
+    lastWeight
   }
 `);
 ```
@@ -346,7 +374,7 @@ An unwrap also unwraps the fields in the braces of other fields. In `Scales` abo
 
 It does not change a component that you select. A component has the type `_`, and it shows its own “Loading…”. `patient(id) { VisitReminder }` therefore waits only for `patient`.
 
-If two selection sets around a field unwrap the same type, the nearest one unwraps the field:
+If unwraps at two places around a field are of the same type, the nearest one unwraps the field:
 
 ```ts title="src/pets/separateVisit.ts"
 import { iso } from '../__isograph/iso';
@@ -356,11 +384,9 @@ export const separateVisit = iso(`
     patient(id) {
       name
       lastWeight
-      visit: Async* Option* {
-        nextVisit {
-          date
-          reason
-        }
+      Async* Option* nextVisit {
+        date
+        reason
       }
     }
   }
@@ -369,14 +395,14 @@ export const separateVisit = iso(`
   //   patient: {
   //     lastWeight: number;
   //     name: string;
-  //     visit: Async<Option<{ nextVisit: { date: string; reason: string } }>>;
+  //     nextVisit: Async<Option<{ date: string; reason: string }>>;
   //   };
   // }>>>>
   return data;
 });
 ```
 
-The page waits for `patient` and `lastWeight`, and not for `nextVisit`. `visit` does not unwrap `Result`, so a failed `nextVisit` gives `Result.Err` for the whole page.
+The page waits for `patient` and `lastWeight`, and not for `nextVisit`. `Result*` stands only at the page, so a failed `nextVisit` gives `Result.Err` for the whole page.
 
 ### `match` and `when`
 
@@ -421,7 +447,7 @@ export const WeightAndVisit = iso(`
 
 `when` stands in the braces of the field. `nextVisit { when Some { date } }` gives `{ Some: { date: string } | null }`.
 
-With names, `match` stands before them, as in `match *await nextVisit { ... }`. An unwrap also unwraps the fields in the arms of a `match` and under a `when`.
+Unwraps stand before the `match` or the `when`, as in `Cell* match nextVisit { ... }`, and names stand after the `match`, as in `match *await nextVisit { ... }`. An unwrap also unwraps the fields in the arms of a `match` and under a `when`.
 
 ### A nested `fn`
 
@@ -503,7 +529,9 @@ If one field is `Access.Denied`, the value is this `Access.Denied` with its text
 - `` `*catch` does not fit `Cell<Async<Result<Number>>>`. `` is the error of `=> Cell* Result(*catch) Async(*await) { *catch lastWeight }`. The name next to the field is for the `Async`. Write `*catch *await lastWeight`, or `*catch *_ lastWeight` to keep the `Async`.
 - ``The name `*await` is not in scope.`` means that no unwrap around the field has this name. An unwrap outside of a nested `fn` does not count.
 - ``Expected `Cell` or an enum with `@unwrappable`, found `Stay`.`` is the error of `=> Stay* { ... }`. Use `match` for an enum such as `Stay`.
-- `Expected a selection set, like '{ name }' or '{}'` appears if something other than `{` follows an unwrap, such as a line break or the name of a field.
+- ``This selection needs an alias, like `details: ...`.`` is the error of `=> { Async* { nextVisit } }`. Braces have no name of their own. Write `visit: Async* { nextVisit }`, or `Async* nextVisit`.
+- `Expected a selection, found nothing more.` means that nothing follows an unwrap in the same line.
+- `Expected a selection set, like '{ name }' or '{}'` is the error of `=> Async* nextVisit`. Braces follow the `=>` of a field, as in `=> { Async* nextVisit }`.
 
 [The detailed rules](./isograph-rules.md#unwraps) say exactly which unwrap is for which type.
 

@@ -15,3 +15,6 @@ export const when = iso(`field Root.when to User`)(read);
 export const match = iso(`field Root.match`)(read);
 export const keywords = iso(`field Root.keywords=>{fn,when{name},match,field:fn}`)(read);
 export const unwraps = iso(`field Root.unwraps=>Async*Result(*catch){*catch friend,later:Async(*await,*now){match*await friend{Some=>{*_ name},None=>{}}}}`)(read);
+export const visitor = iso(`field Root.visitor to Async<Option<User>>`)(read);
+export const unwrapsBeforeASelection = iso(`field Root.unwrapsBeforeASelection=>{Async*visitor,a:Async*Option(*nonNull)*nonNull visitor{name},b:Async*match visitor{Some=>{name},None=>{}},friend{Option*when Some{id}},load:fn()=>Async*visitor,c:Async*fn()=>visitor}`)(read);
+export const unwrapsOfAFn = iso(`fn()=>Async*Option*visitor{name}`);

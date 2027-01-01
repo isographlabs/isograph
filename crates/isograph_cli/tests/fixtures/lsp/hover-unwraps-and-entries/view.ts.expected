@@ -54,3 +54,8 @@ export const Twice = iso(`
     }
   }
 `)(f);
+export const Before = iso(`
+  field Pet.Before => {
+    Async(*await) Result* *await name
+  }
+`)(f);
