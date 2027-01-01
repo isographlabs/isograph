@@ -93,101 +93,105 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
+        kind: 'Unwrapped',
         unwraps: [
           'Cell',
         ],
-        selections: [
-          {
-            alias: 'pet' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: {
-                kind: 'Variants',
-                arms: [
-                  {
-                    kind: 'Async.Ready',
-                    payload: {
-                      kind: 'Variants',
-                      arms: [
-                        {
-                          kind: 'Result.Ok',
-                          payload: {
-                            kind: 'Object',
-                            selections: [
-                              {
-                                alias: 'load' as SelectionName,
-                                layers: null,
-                              },
-                              {
-                                alias: 'name' as SelectionName,
-                                layers: {
-                                  kind: 'Removed',
-                                  selectionSet: 0,
-                                  index: 0,
-                                  payload: null,
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'pet' as SelectionName,
+              layers: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: {
+                  kind: 'Variants',
+                  arms: [
+                    {
+                      kind: 'Async.Ready',
+                      payload: {
+                        kind: 'Variants',
+                        arms: [
+                          {
+                            kind: 'Result.Ok',
+                            payload: {
+                              kind: 'Object',
+                              selections: [
+                                {
+                                  alias: 'load' as SelectionName,
+                                  layers: null,
                                 },
-                              },
-                              {
-                                alias: 'owner' as SelectionName,
-                                layers: {
-                                  kind: 'Removed',
-                                  selectionSet: 0,
-                                  index: 0,
-                                  payload: {
-                                    kind: 'Variants',
-                                    arms: [
-                                      {
-                                        kind: 'Async.Ready',
-                                        payload: {
-                                          kind: 'Variants',
-                                          arms: [
-                                            {
-                                              kind: 'Result.Ok',
-                                              payload: {
-                                                kind: 'Object',
-                                                selections: [
-                                                  {
-                                                    alias:
-                                                      'phone' as SelectionName,
-                                                    layers: {
-                                                      kind: 'Removed',
-                                                      selectionSet: 0,
-                                                      index: 0,
-                                                      payload: null,
-                                                    },
-                                                  },
-                                                ],
-                                              },
-                                            },
-                                          ],
-                                        },
-                                      },
-                                    ],
+                                {
+                                  alias: 'name' as SelectionName,
+                                  layers: {
+                                    kind: 'Removed',
+                                    unwrapped: 0,
+                                    index: 0,
+                                    payload: null,
                                   },
                                 },
-                              },
-                            ],
+                                {
+                                  alias: 'owner' as SelectionName,
+                                  layers: {
+                                    kind: 'Removed',
+                                    unwrapped: 0,
+                                    index: 0,
+                                    payload: {
+                                      kind: 'Variants',
+                                      arms: [
+                                        {
+                                          kind: 'Async.Ready',
+                                          payload: {
+                                            kind: 'Variants',
+                                            arms: [
+                                              {
+                                                kind: 'Result.Ok',
+                                                payload: {
+                                                  kind: 'Object',
+                                                  selections: [
+                                                    {
+                                                      alias:
+                                                        'phone' as SelectionName,
+                                                      layers: {
+                                                        kind: 'Removed',
+                                                        unwrapped: 0,
+                                                        index: 0,
+                                                        payload: null,
+                                                      },
+                                                    },
+                                                  ],
+                                                },
+                                              },
+                                            ],
+                                          },
+                                        },
+                                      ],
+                                    },
+                                  },
+                                },
+                              ],
+                            },
                           },
-                        },
-                      ],
+                        ],
+                      },
                     },
-                  },
-                ],
+                  ],
+                },
               },
             },
-          },
-          {
-            alias: 'version' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: null,
+            {
+              alias: 'version' as SelectionName,
+              layers: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: null,
+              },
             },
-          },
-        ],
+          ],
+        },
       }, Root__Page__resolver),
       selfKey: null,
       args: [],

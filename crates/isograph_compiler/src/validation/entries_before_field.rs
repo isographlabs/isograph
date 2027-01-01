@@ -152,27 +152,27 @@ fn type_around_with_cell<TProfile: CompilationProfile>(
     records: &mut LiteralRecords,
 ) -> Option<FieldType> {
     enclosing_fields(parent)
-        .take_while(|around| around.selection_sets_between <= removed_by.selection_set)
+        .take_while(|around| around.unwrapped_between <= removed_by.unwrapped)
         .find_map(|around| {
             let enclosing = enclosing_types_of_item(around.field.parent.reference());
             let (type_, layers) =
                 layers_of_field(db, client, around.field, enclosing.as_slice(), records)?;
             let cells = layers.iter().take_while(|layer| is_cell(layer.entity));
-            a_cell_stays(cells, around.selection_sets_between, removed_by).to_option()?;
+            a_cell_stays(cells, around.unwrapped_between, removed_by).to_option()?;
             type_.wrap_some()
         })
 }
 
 fn a_cell_stays<'a>(
     layers: impl Iterator<Item = &'a EntityLayer<'a>>,
-    selection_sets_between: usize,
+    unwrapped_between: usize,
     removed_by: &EnclosingType,
 ) -> bool {
     layers.filter(|layer| is_cell(layer.entity)).any(|layer| {
         layer.removed_by.is_none_or(|type_| {
-            let selection_set = type_.selection_set + selection_sets_between;
-            selection_set < removed_by.selection_set
-                || (selection_set == removed_by.selection_set && type_.index > removed_by.index)
+            let unwrapped = type_.unwrapped + unwrapped_between;
+            unwrapped < removed_by.unwrapped
+                || (unwrapped == removed_by.unwrapped && type_.index > removed_by.index)
         })
     })
 }

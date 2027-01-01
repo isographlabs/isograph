@@ -7,9 +7,9 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::enclosing_types::{EnclosingType, enclosing_types_of_item};
-use crate::field_declaration::layers_inside_selection_set;
+use crate::field_declaration::layers_inside_unwraps;
+use crate::plan_layers::UnwrapPosition;
 use crate::selectable_definition::{SelectableFunction, field_cells_at_outside, field_function};
-use crate::selection_set_layers::UnwrapPosition;
 use crate::type_layers::type_layers;
 use crate::validation::{ParentType, TypeSource};
 use crate::{ClientId, CompilationProfile, IsographDb};
@@ -46,7 +46,7 @@ fn entity_layer<'a>(
         .collect::<Vec<_>>();
     let star = types
         .iter()
-        .take_while(|type_| type_.selection_set == types[0].selection_set)
+        .take_while(|type_| type_.unwrapped == types[0].unwrapped)
         .find(|type_| type_.introduced.is_none())
         .copied();
     let introducing = match entries.peek().map(|entry| entry.item.reference()) {
@@ -146,7 +146,7 @@ pub(crate) fn layers_at_selection<TProfile: CompilationProfile>(
             LayerAtSelection {
                 type_: type_.clone(),
                 removed_by: layer.removed_by.map(|type_| UnwrapPosition {
-                    selection_set: type_.selection_set,
+                    unwrapped: type_.unwrapped,
                     index: type_.index,
                 }),
             }
@@ -185,9 +185,9 @@ impl TargetAtSelection {
         }
     }
 
-    pub(crate) fn inside_selection_set(self) -> Self {
+    pub(crate) fn inside_unwraps(self) -> Self {
         Self {
-            enum_layers: layers_inside_selection_set(self.enum_layers.as_slice()),
+            enum_layers: layers_inside_unwraps(self.enum_layers.as_slice()),
             ..self
         }
     }
@@ -251,7 +251,7 @@ mod tests {
 
     type EntryAndRemoval = (Option<&'static str>, Option<(usize, usize)>);
 
-    /// The name of the entry of each layer, and the `selection_set` and the
+    /// The name of the entry of each layer, and the `unwrapped` and the
     /// `index` of the unwrap that removes the layer.
     fn layers_of_name(type_: &str, selections: &str) -> Vec<EntryAndRemoval> {
         let types = format!("iso(`struct Pet {{ id: String }}`) iso(`field Pet.name to {type_}`)");
@@ -281,9 +281,7 @@ mod tests {
                     });
                     (
                         entry,
-                        layer
-                            .removed_by
-                            .map(|type_| (type_.selection_set, type_.index)),
+                        layer.removed_by.map(|type_| (type_.unwrapped, type_.index)),
                     )
                 })
                 .collect();

@@ -2014,7 +2014,7 @@ pub enum ExecutionPlanStepTarget {
 - `field` is the field that the step constructs.
 - `self_key` is the member with `@id`.
 - `arguments` has neither names nor globals. [`received_values`](#functions-that-read-the-project) returns the values with both.
-- `data` is the selection set of the field itself, with the position of each value. [`PlanData`](#plandata) also says what the unwraps of the selection set remove.
+- `data` is the selection set of the field itself, with the position of each value. [`PlanData`](#plandata) also says what the unwraps in the selection set remove.
 - `target` is `Opaque` for a field whose type is `_`, such as a field without `to`. It is `To` with the plan of the records for every other field.
 
 ### `SelectableKey`
@@ -2130,20 +2130,8 @@ pub struct ValueIndex(pub usize);
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PlanData {
     pub selection_set: PlanSelectionSet,
-    /// `Some` if the layers that it lists are removed from the values of
-    /// `selection_set`. The layers of its `unwraps` are then put around the
-    /// object.
-    pub selection_set_layers: Option<SelectionSetLayers>,
-}
-
-/// The unwraps of one selection set, and the layers of each value in it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct SelectionSetLayers {
-    /// In written order.
-    pub unwraps: Vec<LayerType>,
-    /// One item for each alias of the selection set. `None` for a value that
-    /// stays as it is.
-    pub selections: BTreeMap<SelectionName, Option<PlanLayers>>,
+    /// Where the unwraps remove layers in the object of `selection_set`.
+    pub layers: Option<PlanLayers>,
 }
 
 /// `Cell`, or an enum with `@unwrappable`.
@@ -2163,11 +2151,19 @@ pub enum PlanLayers {
     Variants(PlanVariants),
     /// The value is a `Cell` that stays. The item is for the value in it.
     Cell(Box<PlanLayers>),
-    /// The value is the object of braces, of a `when` or of an aliased
-    /// selection set without an unwrap.
+    /// The value is the object of a selection set, with one item for each
+    /// alias. `None` for a value that stays as it is.
     Object(BTreeMap<SelectionName, Option<PlanLayers>>),
     /// The value is the object of a selection set with unwraps.
-    UnwrappedSelectionSet(SelectionSetLayers),
+    Unwrapped(UnwrappedLayers),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct UnwrappedLayers {
+    /// In written order.
+    pub unwraps: Vec<LayerType>,
+    /// For the value that the unwraps stand before.
+    pub payload: Option<Box<PlanLayers>>,
 }
 
 /// A `Cell` or an enum that is no longer in the value of a field.
@@ -2181,10 +2177,9 @@ pub struct RemovedLayer {
 /// The place of an unwrap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct UnwrapPosition {
-    /// Counts the selection sets with an unwrap outwards, from the
-    /// `SelectionSetLayers` whose `selections` hold the layer.
-    pub selection_set: usize,
-    /// The index in the `unwraps` of that `SelectionSetLayers`.
+    /// Counts the `PlanLayers::Unwrapped` around the layer outwards.
+    pub unwrapped: usize,
+    /// The index in the `unwraps` of that `UnwrappedLayers`.
     pub index: usize,
 }
 
@@ -2197,9 +2192,9 @@ pub struct PlanVariants {
 }
 ```
 
-With `Pet.name` of the type `Cell<Async<String>>`, the `SelectionSetLayers` of `Cell* Async* { name }` have the `unwraps` `Cell` and `Async` with the variant `Ready`. At `name`, they have a `Removed` with the index 0, whose `payload` is a `Removed` with the index 1.
+With `Pet.name` of the type `Cell<Async<String>>`, the `layers` of `Cell* Async* { name }` are an `Unwrapped` with the `unwraps` `Cell` and `Async` with the variant `Ready`. Its `payload` is an `Object`, which has at `name` a `Removed` with the index 0, whose `payload` is a `Removed` with the index 1.
 
-An aliased selection set with unwraps has no `selection_set_layers` of its own. What it removes is an `UnwrappedSelectionSet` in the `selection_set_layers` of the nearest declaration, nested `fn` or list around it. A nested `fn` has its `selection_set_layers` in the reader of its plan, and a list has them in each reader of its items, also in those of the arms of a `match`. These two never have `unwraps`, and a declaration without unwraps has none either.
+An aliased selection set with unwraps has no `layers` of its own. What it removes is in the `layers` of the nearest declaration, nested `fn` or list around it. A nested `fn` has its `layers` in the reader of its plan, and a list has them in each reader of its items, also in those of the arms of a `match`.
 
 ### `ArgumentValue`
 

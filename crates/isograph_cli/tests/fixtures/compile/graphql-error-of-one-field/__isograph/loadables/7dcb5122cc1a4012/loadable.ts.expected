@@ -90,67 +90,71 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
+        kind: 'Unwrapped',
         unwraps: [
           'Cell',
         ],
-        selections: [
-          {
-            alias: 'count' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: null,
-            },
-          },
-          {
-            alias: 'pet' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: {
-                kind: 'Variants',
-                arms: [
-                  {
-                    kind: 'Async.Ready',
-                    payload: {
-                      kind: 'Variants',
-                      arms: [
-                        {
-                          kind: 'Result.Ok',
-                          payload: {
-                            kind: 'Object',
-                            selections: [
-                              {
-                                alias: 'name' as SelectionName,
-                                layers: {
-                                  kind: 'Removed',
-                                  selectionSet: 0,
-                                  index: 0,
-                                  payload: null,
-                                },
-                              },
-                              {
-                                alias: 'quote' as SelectionName,
-                                layers: {
-                                  kind: 'Removed',
-                                  selectionSet: 0,
-                                  index: 0,
-                                  payload: null,
-                                },
-                              },
-                            ],
-                          },
-                        },
-                      ],
-                    },
-                  },
-                ],
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'count' as SelectionName,
+              layers: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: null,
               },
             },
-          },
-        ],
+            {
+              alias: 'pet' as SelectionName,
+              layers: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: {
+                  kind: 'Variants',
+                  arms: [
+                    {
+                      kind: 'Async.Ready',
+                      payload: {
+                        kind: 'Variants',
+                        arms: [
+                          {
+                            kind: 'Result.Ok',
+                            payload: {
+                              kind: 'Object',
+                              selections: [
+                                {
+                                  alias: 'name' as SelectionName,
+                                  layers: {
+                                    kind: 'Removed',
+                                    unwrapped: 0,
+                                    index: 0,
+                                    payload: null,
+                                  },
+                                },
+                                {
+                                  alias: 'quote' as SelectionName,
+                                  layers: {
+                                    kind: 'Removed',
+                                    unwrapped: 0,
+                                    index: 0,
+                                    payload: null,
+                                  },
+                                },
+                              ],
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
       }, Root__Page__resolver),
       selfKey: null,
       args: [],

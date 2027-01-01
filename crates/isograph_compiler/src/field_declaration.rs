@@ -29,11 +29,12 @@ use crate::declaration::{
     check_type_parameter, invalid_type, resolve_target_type_with, resolve_type_with,
 };
 use crate::directive_set::{is_global, written_description};
-use crate::enclosing_types::types_inside_selection_set;
+use crate::enclosing_types::types_inside_unwraps;
 use crate::entity_definition::{
     entity_body, id_member, record_key_type, variant_payload, variants_with_type_argument,
 };
 use crate::entry_layers::{LayerAtSelection, layers_at_selection, target_at_selection};
+use crate::plan_layers::{LayerType, PlanLayers, UnwrapPosition, UnwrappedLayers, plan_layer};
 use crate::resolve_selection::{
     SelectedField, definition_with_key, enum_variants, payload_is_type_parameter, record_type,
     resolve_selection, resolve_variant,
@@ -43,9 +44,6 @@ use crate::selectable_definition::{
     HeaderPart, ParameterPart, SelectableFunction, definition_of_literal,
     field_argument_definitions, field_function, field_parents, field_target, field_type,
     field_type_parameters, parent_type_parameters,
-};
-use crate::selection_set_layers::{
-    LayerType, PlanLayers, SelectionSetLayers, UnwrapPosition, plan_layer,
 };
 use crate::validation::{EnumSelection, ParentType, SELECTION_ON_OPAQUE_TYPE, TypeSource};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
@@ -120,9 +118,9 @@ pub fn parameter_signatures(list: &VariableDeclarationList) -> Vec<Result<Parame
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelectionSet<TVariable, TTypeArguments = Vec<FieldType>, TRecord = FieldType> {
     /// `Some` only for the selection set of a declaration or of a `fn`, and for
-    /// the braces of a list. What the selection sets inside it remove is in
-    /// these `selection_set_layers` too, up to the next list or `fn`.
-    pub selection_set_layers: Option<SelectionSetLayers>,
+    /// the braces of a list. What the unwraps inside it remove is in these
+    /// `layers` too, up to the next list or `fn`.
+    pub layers: Option<PlanLayers>,
     pub selections:
         BTreeMap<SelectionName, ReaderSelectionItem<TVariable, TTypeArguments, TRecord>>,
 }
@@ -443,7 +441,7 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         variables: field_argument_definitions(db, client, field).clone_err()?,
         enclosing_sets: EnclosingSets::EachIsClosed,
         enclosing_types: &[],
-        selection_sets_in_reach: 0,
+        unwrapped_in_reach: 0,
     };
     let record = FieldType::from(parent.clone());
     let parent = ParentType {
@@ -451,16 +449,16 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         type_source: None,
         enum_layers: &[],
     };
-    let unwraps = item.unwraps.iter();
     let set = selection_set.item.reference();
-    let (reader, selection_set_layers) =
-        reader_selection_set_with_unwraps(db, client, scope, parent, unwraps, set)?;
-    ReaderSelectionSet {
-        selection_set_layers,
-        ..reader
-    }
-    .wrap_some()
-    .wrap_ok()
+    let (reader, layers) = if item.unwraps.is_empty() {
+        reader_selection_set(db, client, scope, parent, set)?
+    } else {
+        let unwraps = item.unwraps.iter();
+        reader_selection_set_with_unwraps(db, client, scope, parent, unwraps, set)?
+    };
+    ReaderSelectionSet { layers, ..reader }
+        .wrap_some()
+        .wrap_ok()
 }
 
 fn unchecked_arguments(owner: SelectionOwner<'_>) -> Diagnostic {
@@ -477,9 +475,6 @@ pub(crate) fn unparsed_selection(owner: SelectionOwner<'_>) -> Diagnostic {
     )
 }
 
-/// Where the unwraps that are in scope remove layers, for each alias.
-type LayersOfSelections = BTreeMap<SelectionName, Option<PlanLayers>>;
-
 type BodyWithLayers = (NestedSelectionSet<VariableName>, Option<PlanLayers>);
 
 fn reader_selection_set<TProfile: CompilationProfile>(
@@ -488,7 +483,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
     scope: Scope<'_>,
     parent: ParentType<'_>,
     selection_set: &SelectionSet,
-) -> DiagnosticResult<(ReaderSelectionSet<VariableName>, LayersOfSelections)> {
+) -> DiagnosticResult<(ReaderSelectionSet<VariableName>, Option<PlanLayers>)> {
     let selections = selection_set
         .0
         .iter()
@@ -526,15 +521,15 @@ fn reader_selection_set<TProfile: CompilationProfile>(
         .map(|(alias, (item, layers))| ((alias, item), (alias, layers)))
         .unzip();
     let reader = ReaderSelectionSet {
-        selection_set_layers: None,
+        layers: None,
         selections,
     };
-    (reader, layers).wrap_ok()
+    (reader, PlanLayers::object(layers)).wrap_ok()
 }
 
-/// The `SelectionSetLayers` are not in the returned reader. A `fn` captures
-/// the value of a field only if their readers are equal, and a `Cell` that an
-/// unwrap further out removes can be around a layer of the selection set.
+/// The layers are not in the returned reader. A `fn` captures the value of a
+/// field only if their readers are equal, and a `Cell` that an unwrap further
+/// out removes can be around a layer that one of `unwraps` removes.
 pub(crate) fn reader_selection_set_with_unwraps<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -542,21 +537,20 @@ pub(crate) fn reader_selection_set_with_unwraps<'a, TProfile: CompilationProfile
     parent: ParentType<'_>,
     unwraps: impl Iterator<Item = &'a WithSpan<Unwrap>>,
     selection_set: &SelectionSet,
-) -> DiagnosticResult<(ReaderSelectionSet<VariableName>, Option<SelectionSetLayers>)> {
+) -> DiagnosticResult<(ReaderSelectionSet<VariableName>, Option<PlanLayers>)> {
     let unwraps = unwraps.collect::<Vec<_>>();
-    let enclosing_types =
-        types_inside_selection_set(unwraps.iter().copied(), scope.enclosing_types);
-    let inside = Scope {
+    let enclosing_types = types_inside_unwraps(unwraps.iter().copied(), scope.enclosing_types);
+    let scope = Scope {
         enclosing_types: enclosing_types.as_slice(),
-        selection_sets_in_reach: scope.selection_sets_in_reach + 1,
+        unwrapped_in_reach: scope.unwrapped_in_reach + 1,
         ..scope
     };
-    let enum_layers = layers_inside_selection_set(parent.enum_layers);
+    let enum_layers = layers_inside_unwraps(parent.enum_layers);
     let parent = ParentType {
         enum_layers: enum_layers.as_slice(),
         ..parent
     };
-    let (reader, selections) = reader_selection_set(db, client, inside, parent, selection_set)?;
+    let (reader, payload) = reader_selection_set(db, client, scope, parent, selection_set)?;
     let unwraps = unwraps
         .into_iter()
         .map(|type_| {
@@ -566,26 +560,21 @@ pub(crate) fn reader_selection_set_with_unwraps<'a, TProfile: CompilationProfile
                 variant: variants_with_type_argument(db, client, entity).next(),
             }
         })
-        .collect::<Vec<_>>();
-    let selection_set_layers = if unwraps.is_empty() {
-        SelectionSetLayers::without_unwraps(selections)
-    } else {
-        SelectionSetLayers {
-            unwraps,
-            selections,
-        }
-        .wrap_some()
-    };
-    (reader, selection_set_layers).wrap_ok()
+        .collect();
+    let layers = PlanLayers::Unwrapped(UnwrappedLayers {
+        unwraps,
+        payload: payload.map(Postfix::boxed),
+    });
+    (reader, layers.wrap_some()).wrap_ok()
 }
 
-pub(crate) fn layers_inside_selection_set(layers: &[LayerAtSelection]) -> Vec<LayerAtSelection> {
+pub(crate) fn layers_inside_unwraps(layers: &[LayerAtSelection]) -> Vec<LayerAtSelection> {
     layers
         .iter()
         .map(|layer| LayerAtSelection {
             type_: layer.type_.clone(),
             removed_by: layer.removed_by.map(|type_| UnwrapPosition {
-                selection_set: type_.selection_set + 1,
+                unwrapped: type_.unwrapped + 1,
                 ..type_
             }),
         })
@@ -618,7 +607,7 @@ fn reader_item<TProfile: CompilationProfile>(
             let parent = payload.parent(TypeSource::Payload(name).wrap_some());
             let (reader, layers) =
                 reader_selection_set(db, client, scope, parent, nested.item.reference())?;
-            let body = (ReaderBody::Fields(reader), PlanLayers::object(layers));
+            let body = (ReaderBody::Fields(reader), layers);
             let removed_layers = payload.removed_layers.as_slice();
             let (selection_set, layers) =
                 inside_removed_layers(db, client, scope, removed_layers, body)?;
@@ -631,10 +620,7 @@ fn reader_item<TProfile: CompilationProfile>(
         }
         SelectionItem::SelectionSet(set) => {
             let (reader, layers) = reader_selection_set(db, client, scope, parent, set)?;
-            (
-                ReaderSelectionItem::SelectionSet(reader),
-                PlanLayers::object(layers),
-            )
+            (ReaderSelectionItem::SelectionSet(reader), layers)
         }
         SelectionItem::UnwrappedSelectionSet(unwrapped) => {
             let set = unwrapped
@@ -643,12 +629,9 @@ fn reader_item<TProfile: CompilationProfile>(
                 .map_err(|()| unparsed_selection(scope.owner))?;
             let unwraps = unwrapped.unwraps.iter();
             let set = set.item.reference();
-            let (reader, selection_set_layers) =
+            let (reader, layers) =
                 reader_selection_set_with_unwraps(db, client, scope, parent, unwraps, set)?;
-            (
-                ReaderSelectionItem::SelectionSet(reader),
-                selection_set_layers.map(PlanLayers::UnwrappedSelectionSet),
-            )
+            (ReaderSelectionItem::SelectionSet(reader), layers)
         }
         SelectionItem::Loadable(loadable) => {
             let reader = reader_loadable(db, client, scope, parent, loadable)?;
@@ -675,7 +658,7 @@ fn reader_body<TProfile: CompilationProfile>(
     let arms = match body {
         SelectionBody::Fields(fields) => {
             let (reader, layers) = reader_selection_set(db, client, scope, target, fields)?;
-            return (ReaderBody::Fields(reader), PlanLayers::object(layers)).wrap_ok();
+            return (ReaderBody::Fields(reader), layers).wrap_ok();
         }
         SelectionBody::Match(arms) => arms,
     };
@@ -734,22 +717,19 @@ fn reader_body<TProfile: CompilationProfile>(
 }
 
 /// `layers` has no removed layer outside the objects of `body`.
-fn body_with_selection_set_layers(
+fn body_with_layers(
     body: NestedSelectionSet<VariableName>,
     layers: Option<PlanLayers>,
 ) -> NestedSelectionSet<VariableName> {
     match (body, layers) {
-        (ReaderBody::Fields(reader), Some(PlanLayers::Object(selections))) => {
-            ReaderBody::Fields(ReaderSelectionSet {
-                selection_set_layers: SelectionSetLayers::without_unwraps(selections),
-                ..reader
-            })
+        (ReaderBody::Fields(reader), layers) => {
+            ReaderBody::Fields(ReaderSelectionSet { layers, ..reader })
         }
         (ReaderBody::Match(matched), Some(PlanLayers::Variants(mut variants))) => {
             let arms = matched.arms.into_iter().map(|(name, arm)| {
                 let arm = match arm {
                     ReaderArm::WholePayload(_) => arm,
-                    ReaderArm::Body(body) => ReaderArm::Body(body_with_selection_set_layers(
+                    ReaderArm::Body(body) => ReaderArm::Body(body_with_layers(
                         body,
                         variants.arms.remove(name.reference()),
                     )),
@@ -776,7 +756,7 @@ fn inside_removed_layers<TProfile: CompilationProfile>(
         .iter()
         .rev()
         .try_fold(body, |(body, inside), layer| {
-            let layers = plan_layer(db, client, scope.selection_sets_in_reach, layer, inside);
+            let layers = plan_layer(db, client, scope.unwrapped_in_reach, layer, inside);
             if layer.is_cell() {
                 return (body, layers).wrap_ok();
             }
@@ -834,7 +814,7 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
     let scope = Scope {
         type_parameters: type_parameters.as_slice(),
         enclosing_types: &[],
-        selection_sets_in_reach: 1,
+        unwrapped_in_reach: 0,
         ..scope
     };
     let declarations = loadable
@@ -854,7 +834,6 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
             (parameter.name, type_.to()).wrap_ok()
         })
         .collect::<DiagnosticResult<(Vec<_>, Vec<_>)>>()?;
-    let enum_layers = layers_inside_selection_set(parent.enum_layers);
     let (selection, layers) = reader_item(
         db,
         client,
@@ -862,10 +841,7 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
             variables: variables.as_slice(),
             ..scope
         },
-        ParentType {
-            enum_layers: enum_layers.as_slice(),
-            ..parent
-        },
+        parent,
         selection.item.reference(),
     )?;
     let captured = variables_in_item(selection.reference())
@@ -1008,7 +984,7 @@ pub(crate) fn reader_selection<TProfile: CompilationProfile>(
             let layers = layers_at_selection(db, client, field, target, enclosing_types, entries)
                 .iter()
                 .rfold(None, |inside, layer| {
-                    plan_layer(db, client, scope.selection_sets_in_reach, layer, inside)
+                    plan_layer(db, client, scope.unwrapped_in_reach, layer, inside)
                 });
             (SelectedTarget::WholeRecord(record), layers)
         }
@@ -1027,15 +1003,12 @@ pub(crate) fn reader_selection<TProfile: CompilationProfile>(
             let is_list = field_function(db, client, field).as_ref().ok()
                 == SelectableFunction::SelectListMember.reference().wrap_some();
             let (body, layers) = if is_list {
-                let enclosing_types =
-                    types_inside_selection_set(std::iter::empty(), enclosing_types);
                 let scope = Scope {
-                    enclosing_types: enclosing_types.as_slice(),
-                    selection_sets_in_reach: 1,
+                    unwrapped_in_reach: 0,
                     ..scope
                 };
                 let (body, layers) = reader_body(db, client, scope, parent, nested)?;
-                (body_with_selection_set_layers(body, layers), None)
+                (body_with_layers(body, layers), None)
             } else {
                 reader_body(db, client, scope, parent, nested)?
             };
@@ -1083,11 +1056,11 @@ mod tests {
         selectable_reader_selection_set(db, CLIENT, field).clone()
     }
 
-    fn without_selection_set_layers(
+    fn without_layers(
         selections: BTreeMap<SelectionName, ReaderSelectionItem<VariableName>>,
     ) -> ReaderSelectionSet<VariableName> {
         ReaderSelectionSet {
-            selection_set_layers: None,
+            layers: None,
             selections,
         }
     }
@@ -1167,9 +1140,7 @@ mod tests {
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "Page")),
-            without_selection_set_layers(BTreeMap::new())
-                .wrap_some()
-                .wrap_ok()
+            without_layers(BTreeMap::new()).wrap_some().wrap_ok()
         );
     }
 
@@ -1213,7 +1184,7 @@ mod tests {
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),
-            without_selection_set_layers(BTreeMap::from([(
+            without_layers(BTreeMap::from([(
                 "at".intern().to(),
                 ReaderSelectionItem::Field(ReaderSelection {
                     name: key("Root", "at"),
@@ -1244,7 +1215,7 @@ mod tests {
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),
-            without_selection_set_layers(BTreeMap::from([
+            without_layers(BTreeMap::from([
                 (
                     "user".intern().to(),
                     ReaderSelectionItem::Field(ReaderSelection {
@@ -1370,7 +1341,7 @@ mod tests {
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),
-            without_selection_set_layers(BTreeMap::from([(
+            without_layers(BTreeMap::from([(
                 "a".intern().to(),
                 ReaderSelectionItem::Field(ReaderSelection {
                     name: key("Root", "a"),

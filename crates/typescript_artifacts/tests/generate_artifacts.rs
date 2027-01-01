@@ -1086,10 +1086,10 @@ fn braces_inside_removed_layers_are_the_value_of_the_field() {
     assert!(
         plan.contains(
             "selections:[{alias:'pet'asSelectionName,\
-                layers:{kind:'Removed',selectionSet:0,index:0,\
-                    payload:{kind:'Removed',selectionSet:0,index:1,\
-                        payload:{kind:'Removed',selectionSet:0,index:2,\
-                            payload:{kind:'Removed',selectionSet:0,index:3,payload:null,},},},},},]"
+                layers:{kind:'Removed',unwrapped:0,index:0,\
+                    payload:{kind:'Removed',unwrapped:0,index:1,\
+                        payload:{kind:'Removed',unwrapped:0,index:2,\
+                            payload:{kind:'Removed',unwrapped:0,index:3,payload:null,},},},},},]"
         ),
         "{plan}"
     );
@@ -1156,9 +1156,9 @@ fn a_layer_around_a_selection_set_is_removed_by_the_unwrap_further_out() {
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => page"));
     assert!(
         plan.contains(
-            "kind:'UnwrappedSelectionSet',selectionSetLayers:{unwraps:['Option.Some',],\
+            "kind:'Unwrapped',unwraps:['Option.Some',],payload:{kind:'Object',\
                 selections:[{alias:'Ready'asSelectionName,\
-                    layers:{kind:'Removed',selectionSet:1,index:0,payload:null,},},],},"
+                    layers:{kind:'Removed',unwrapped:1,index:0,payload:null,},},],},"
         ),
         "{plan}"
     );
@@ -2355,18 +2355,18 @@ fn unwraps_put_the_layers_of_the_fields_around_data() {
     ));
     assert!(
         plan.contains(
-            "field:removeLayers({\
+            "field:removeLayers({kind:'Unwrapped',\
                 unwraps:['Cell','Async.Ready','Result.Ok',],\
-                selections:[\
+                payload:{kind:'Object',selections:[\
                     {alias:'favoritePhrase'asSelectionName,\
-                        layers:{kind:'Removed',selectionSet:0,index:0,\
+                        layers:{kind:'Removed',unwrapped:0,index:0,\
                             payload:{kind:'Variants',arms:[{kind:'Async.Ready',\
-                                payload:{kind:'Removed',selectionSet:0,index:2,payload:null,},},],},},},\
+                                payload:{kind:'Removed',unwrapped:0,index:2,payload:null,},},],},},},\
                     {alias:'nicknames'asSelectionName,\
-                        layers:{kind:'Removed',selectionSet:0,index:0,\
-                            payload:{kind:'Removed',selectionSet:0,index:1,\
-                                payload:{kind:'Removed',selectionSet:0,index:2,payload:null,},},},},\
-                ],},Pet__PetDetails__resolver)"
+                        layers:{kind:'Removed',unwrapped:0,index:0,\
+                            payload:{kind:'Removed',unwrapped:0,index:1,\
+                                payload:{kind:'Removed',unwrapped:0,index:2,payload:null,},},},},\
+                ],},},Pet__PetDetails__resolver)"
         ),
         "{plan}"
     );
@@ -2396,13 +2396,13 @@ fn an_enum_with_unwrappable_puts_its_layer_around_data() {
     ));
     assert!(
         plan.contains(
-            "field:removeLayers({\
+            "field:removeLayers({kind:'Unwrapped',\
                 unwraps:['Access.Granted',],\
-                selections:[\
+                payload:{kind:'Object',selections:[\
                     {alias:'chart'asSelectionName,\
-                        layers:{kind:'Removed',selectionSet:0,index:0,payload:null,},},\
+                        layers:{kind:'Removed',unwrapped:0,index:0,payload:null,},},\
                     {alias:'name'asSelectionName,layers:null,},\
-                ],},Pet__PetChart__resolver)"
+                ],},},Pet__PetChart__resolver)"
         ),
         "{plan}"
     );
@@ -2426,11 +2426,11 @@ fn unwraps_of_the_braces_of_a_fn_put_the_layers_around_the_value_of_a_call() {
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     assert!(
         plan.contains(
-            "readWithoutLayers({unwraps:[],\
-                selections:[{alias:'value'asSelectionName,layers:{kind:'UnwrappedSelectionSet',selectionSetLayers:{\
+            "readWithoutLayers({kind:'Object',\
+                selections:[{alias:'value'asSelectionName,layers:{kind:'Unwrapped',\
                     unwraps:['Async.Ready',],\
-                    selections:[{alias:'weight'asSelectionName,\
-                        layers:{kind:'Removed',selectionSet:0,index:0,payload:null,},},],},},},],},\
+                    payload:{kind:'Object',selections:[{alias:'weight'asSelectionName,\
+                        layers:{kind:'Removed',unwrapped:0,index:0,payload:null,},},],},},},],},\
                 readFields("
         ),
         "{plan}"

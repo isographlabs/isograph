@@ -53,7 +53,9 @@ where
     let owner = TypeOwner::Field(field);
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        Some(data) => object_type(db, client, owner, data, None, &mut imports)?,
+        Some(data) => type_in_unwraps(data.layers.as_ref(), &mut imports, |layers, imports| {
+            object_type(db, client, owner, data, layers, imports)
+        })?,
     };
     let file = GeneratedModule::of_field(field, FieldArtifact::ParamType);
     let self_type = self_type(db, client, field, &mut imports)?;
@@ -110,25 +112,19 @@ fn self_type<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// `layers` are those that a selection set further out removes from the value.
-fn object_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    owner: TypeOwner,
-    selection_set: &ReaderSelectionSet<VariableName>,
+fn type_in_unwraps(
     layers: Option<&PlanLayers>,
     imports: &mut ModuleImports,
+    type_inside: impl FnOnce(
+        Option<&PlanLayers>,
+        &mut ModuleImports,
+    ) -> DiagnosticResult<TypeScriptType>,
 ) -> DiagnosticResult<TypeScriptType> {
-    let (unwraps, layers) = match (selection_set.selection_set_layers.as_ref(), layers) {
-        (Some(selection_set_layers), _)
-        | (None, Some(PlanLayers::UnwrappedSelectionSet(selection_set_layers))) => (
-            selection_set_layers.unwraps.as_slice(),
-            selection_set_layers.selections.reference().wrap_some(),
-        ),
-        (None, Some(PlanLayers::Object(layers))) => ([].as_slice(), layers.wrap_some()),
-        (None, _) => ([].as_slice(), None),
+    let Some(PlanLayers::Unwrapped(unwrapped)) = layers else {
+        return type_inside(layers, imports);
     };
-    let names = unwraps
+    let names = unwrapped
+        .unwraps
         .iter()
         .map(|type_| {
             if type_.entity == *CELL {
@@ -138,14 +134,30 @@ fn object_type<TProfile: CompilationProfile>(
             }
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let selections = selection_set.selections.reference();
-    let object = selections_type(db, client, owner, selections, layers, imports)?;
+    let type_ = type_inside(unwrapped.payload.as_deref(), imports)?;
     names
         .into_iter()
-        .rfold(object, |type_, name| {
+        .rfold(type_, |type_, name| {
             TypeScriptType::generic(name, type_.wrap_vec())
         })
         .wrap_ok()
+}
+
+/// `layers` are those that an unwrap further out removes from the value.
+fn object_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: TypeOwner,
+    selection_set: &ReaderSelectionSet<VariableName>,
+    layers: Option<&PlanLayers>,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<TypeScriptType> {
+    let layers = match layers.or(selection_set.layers.as_ref()) {
+        Some(PlanLayers::Object(layers)) => layers.wrap_some(),
+        _ => None,
+    };
+    let selections = selection_set.selections.reference();
+    selections_type(db, client, owner, selections, layers, imports)
 }
 
 fn selections_type<TProfile: CompilationProfile>(
@@ -207,7 +219,7 @@ pub(crate) fn item_type<TProfile: CompilationProfile>(
     layers: Option<&PlanLayers>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
-    match item {
+    type_in_unwraps(layers, imports, |layers, imports| match item {
         ReaderSelectionItem::Field(field) => match layers {
             None => selected_type(db, client, owner, field, imports),
             Some(layers) => layered_type(db, client, owner, field, layers, imports),
@@ -231,7 +243,7 @@ pub(crate) fn item_type<TProfile: CompilationProfile>(
             TypeScriptType::Keyword(TypeScriptKeyword::Null),
         ])
         .wrap_ok(),
-    }
+    })
 }
 
 fn empty_object(imports: &mut ModuleImports) -> Result<TypeScriptType, IdentifierError> {

@@ -11,16 +11,15 @@ pub struct EnclosingType {
     pub type_name: EntityName,
     /// `None` for a starred unwrap.
     pub introduced: Option<WithSpan<LayerName>>,
-    /// Counts the selection sets with an unwrap, from the item outwards.
-    /// In a plan, the braces of a list count too.
-    pub selection_set: usize,
+    /// Counts the places with unwraps, from the item outwards.
+    pub unwrapped: usize,
     pub index: usize,
 }
 
 impl EnclosingType {
-    pub(crate) fn inside_selection_set(&self) -> Self {
+    fn inside_unwraps(&self) -> Self {
         Self {
-            selection_set: self.selection_set + 1,
+            unwrapped: self.unwrapped + 1,
             ..self.clone()
         }
     }
@@ -28,7 +27,7 @@ impl EnclosingType {
 
 pub(crate) struct EnclosingField<'p, 'a> {
     pub field: &'p SelectionPath<'a>,
-    pub selection_sets_between: usize,
+    pub unwrapped_between: usize,
 }
 
 enum Around<'p, 'a> {
@@ -41,15 +40,13 @@ struct Unwraps<'p> {
     alias: Option<SelectionName>,
 }
 
-/// The nearest selection set is first.
+/// The nearest unwraps are first.
 pub(crate) fn enclosing_types_of_item(parent: &SelectionItemParent<'_>) -> Vec<EnclosingType> {
     unwraps_around(parent)
         .enumerate()
-        .flat_map(|(selection_set, Unwraps { unwraps, .. })| {
-            unwraps_of_selection_set(unwraps.into_iter()).map(move |type_| EnclosingType {
-                selection_set,
-                ..type_
-            })
+        .flat_map(|(unwrapped, Unwraps { unwraps, .. })| {
+            types_of_unwraps(unwraps.into_iter())
+                .map(move |type_| EnclosingType { unwrapped, ..type_ })
         })
         .collect()
 }
@@ -61,9 +58,9 @@ fn unwraps_around<'p>(parent: &'p SelectionItemParent<'_>) -> impl Iterator<Item
     })
 }
 
-/// The unwraps of one selection set, with the `selection_set` 0. An unwrap
-/// whose parentheses do not hold exactly one name is left out.
-pub(crate) fn unwraps_of_selection_set<'a>(
+/// The unwraps of one place, with the `unwrapped` 0. An unwrap whose
+/// parentheses do not hold exactly one name is left out.
+pub(crate) fn types_of_unwraps<'a>(
     unwraps: impl Iterator<Item = &'a WithSpan<Unwrap>>,
 ) -> impl Iterator<Item = EnclosingType> {
     unwraps.enumerate().filter_map(|(index, unwrap)| {
@@ -80,19 +77,19 @@ pub(crate) fn unwraps_of_selection_set<'a>(
         EnclosingType {
             type_name: unwrap.item.name.item.0,
             introduced,
-            selection_set: 0,
+            unwrapped: 0,
             index,
         }
         .wrap_some()
     })
 }
 
-pub(crate) fn types_inside_selection_set<'a>(
+pub(crate) fn types_inside_unwraps<'a>(
     unwraps: impl Iterator<Item = &'a WithSpan<Unwrap>>,
     around: &[EnclosingType],
 ) -> Vec<EnclosingType> {
-    let around = around.iter().map(EnclosingType::inside_selection_set);
-    unwraps_of_selection_set(unwraps).chain(around).collect()
+    let around = around.iter().map(EnclosingType::inside_unwraps);
+    types_of_unwraps(unwraps).chain(around).collect()
 }
 
 pub(crate) fn introducing_type(
@@ -129,7 +126,7 @@ pub fn alias_at_unwrap(
     unwrap: &EnclosingType,
 ) -> Option<SelectionName> {
     unwraps_around(selection.parent.reference())
-        .nth(unwrap.selection_set)?
+        .nth(unwrap.unwrapped)?
         .alias
 }
 
@@ -137,15 +134,15 @@ pub fn alias_at_unwrap(
 pub(crate) fn enclosing_fields<'p, 'a>(
     parent: &'p SelectionItemParent<'a>,
 ) -> impl Iterator<Item = EnclosingField<'p, 'a>> {
-    let mut selection_sets_between = 0;
+    let mut unwrapped_between = 0;
     around_item(parent).filter_map(move |around| match around {
         Around::Unwraps(_) => {
-            selection_sets_between += 1;
+            unwrapped_between += 1;
             None
         }
         Around::Field(field) => EnclosingField {
             field,
-            selection_sets_between,
+            unwrapped_between,
         }
         .wrap_some(),
     })

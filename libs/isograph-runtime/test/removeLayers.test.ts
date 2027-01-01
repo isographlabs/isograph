@@ -8,25 +8,35 @@ import {
   type SelectionName,
 } from '../src/index';
 
-type SelectionSetLayers = Parameters<typeof removeLayers>[0];
-type Selection = SelectionSetLayers['selections'][number];
-type Layers = Selection['layers'];
+type Layers = Parameters<typeof removeLayers>[0];
+type Kind<K> = Extract<Layers, { readonly kind: K }>;
+type Selection = Kind<'Object'>['selections'][number];
 
 const select = (alias: string, layers: Layers): Selection => ({
   alias: alias as SelectionName,
   layers,
 });
 
+const object = (selections: Kind<'Object'>['selections']): Layers => ({
+  kind: 'Object',
+  selections,
+});
+
+const unwrapped = (
+  unwraps: Kind<'Unwrapped'>['unwraps'],
+  payload: Layers,
+): Layers => ({ kind: 'Unwrapped', unwraps, payload });
+
 const removed = (
-  selectionSet: number,
+  unwrapped: number,
   index: number,
   payload: Layers = null,
-): Layers => ({ kind: 'Removed', selectionSet, index, payload });
+): Layers => ({ kind: 'Removed', unwrapped, index, payload });
 
 const valueOf = (
-  selectionSetLayers: SelectionSetLayers,
+  layers: Layers,
   data: { readonly [alias: string]: unknown },
-): unknown => removeLayers<unknown>(selectionSetLayers, returnData)({ data });
+): unknown => removeLayers<unknown>(layers, returnData)({ data });
 
 const pending = { kind: 'Async.Pending', value: null };
 const ready = (value: unknown) => ({ kind: 'Async.Ready', value });
@@ -36,9 +46,9 @@ const some = (value: unknown) => ({ kind: 'Option.Some', value });
 
 test('a removed layer decides the variant of the value, and a layer that stays does not', () => {
   // Cell* Async(*await) Result* { *await nicknames, *_ favoritePhrase }
-  const petDetailsLayers: SelectionSetLayers = {
-    unwraps: ['Cell', 'Async.Ready', 'Result.Ok'],
-    selections: [
+  const petDetailsLayers = unwrapped(
+    ['Cell', 'Async.Ready', 'Result.Ok'],
+    object([
       select(
         'favoritePhrase',
         removed(0, 0, {
@@ -47,8 +57,8 @@ test('a removed layer decides the variant of the value, and a layer that stays d
         }),
       ),
       select('nicknames', removed(0, 0, removed(0, 1, removed(0, 2)))),
-    ],
-  };
+    ]),
+  );
   const favoritePhrase = createCell<unknown>(pending);
   const nicknames = createCell<unknown>(pending);
   const data = valueOf(petDetailsLayers, {
@@ -85,25 +95,25 @@ test('the first unwrap is decided first', () => {
   const resultThenAsync = removed(0, 1, removed(0, 0));
   expect(
     valueOf(
-      {
-        unwraps: ['Async.Ready', 'Result.Ok'],
-        selections: [
+      unwrapped(
+        ['Async.Ready', 'Result.Ok'],
+        object([
           select('name', asyncThenResult),
           select('age', asyncThenResult),
-        ],
-      },
+        ]),
+      ),
       data,
     ),
   ).toEqual(pending);
   expect(
     valueOf(
-      {
-        unwraps: ['Result.Ok', 'Async.Ready'],
-        selections: [
+      unwrapped(
+        ['Result.Ok', 'Async.Ready'],
+        object([
           select('name', resultThenAsync),
           select('age', resultThenAsync),
-        ],
-      },
+        ]),
+      ),
       data,
     ),
   ).toEqual(err);
@@ -113,36 +123,27 @@ test('a removed layer of the other variant is the value, with its payload', () =
   const denied = { kind: 'Access.Denied', value: 'Ask the vet.' };
   expect(
     valueOf(
-      {
-        unwraps: ['Access.Granted'],
-        selections: [select('chart', removed(0, 0)), select('name', null)],
-      },
+      unwrapped(
+        ['Access.Granted'],
+        object([select('chart', removed(0, 0)), select('name', null)]),
+      ),
       { chart: denied, name: 'Makayla' },
     ),
   ).toEqual(denied);
 });
 
 test('an unwrap that removes nothing gives its layer', () => {
-  expect(
-    valueOf(
-      { unwraps: ['Option.Some'], selections: [select('name', null)] },
-      { name: 'Mimi' },
-    ),
-  ).toEqual(some({ name: 'Mimi' }));
+  expect(valueOf(unwrapped(['Option.Some'], null), { name: 'Mimi' })).toEqual(
+    some({ name: 'Mimi' }),
+  );
 });
 
-const petLayers: SelectionSetLayers = {
-  unwraps: ['Cell'],
-  selections: [
-    select(
-      'pet',
-      removed(0, 0, {
-        kind: 'Object',
-        selections: [select('name', removed(0, 0))],
-      }),
-    ),
-  ],
-};
+const petLayers = unwrapped(
+  ['Cell'],
+  object([
+    select('pet', removed(0, 0, object([select('name', removed(0, 0))]))),
+  ]),
+);
 
 test('a cell inside the value of a removed cell is removed', () => {
   const name = createCell('Kiki');
@@ -189,19 +190,11 @@ test('the cleanup of the cell of a selection set ends every subscription', () =>
 });
 
 test('the value of an inactive `when` stays null', () => {
+  const layers = object([select('number', removed(0, 0))]);
   expect(
-    valueOf(
-      {
-        unwraps: ['Async.Ready'],
-        selections: [
-          select('Boarding', {
-            kind: 'Object',
-            selections: [select('number', removed(0, 0))],
-          }),
-        ],
-      },
-      { Boarding: null },
-    ),
+    valueOf(unwrapped(['Async.Ready'], object([select('Boarding', layers)])), {
+      Boarding: null,
+    }),
   ).toEqual(ready({ Boarding: null }));
 });
 
@@ -209,7 +202,7 @@ test('the function of the field gets the other keys of the input', () => {
   const input = { data: {}, parameters: { size: 1 } };
   expect(
     removeLayers(
-      { unwraps: ['Option.Some'], selections: [] },
+      unwrapped(['Option.Some'], null),
       (received: unknown) => received,
     )(input),
   ).toEqual({ data: some({}), parameters: { size: 1 } });
@@ -217,22 +210,14 @@ test('the function of the field gets the other keys of the input', () => {
 
 test('a layer inside an inner selection set that an outer unwrap removes is a layer of the outer value', () => {
   // Cell* Async(*await) { later: Result* { *await age } }
-  const selectionSetLayers: SelectionSetLayers = {
-    unwraps: ['Cell', 'Async.Ready'],
-    selections: [
-      select('later', {
-        kind: 'UnwrappedSelectionSet',
-        selectionSetLayers: {
-          unwraps: ['Result.Ok'],
-          selections: [
-            select('age', removed(1, 0, removed(1, 1, removed(0, 0)))),
-          ],
-        },
-      }),
-    ],
-  };
+  const age_ = removed(1, 0, removed(1, 1, removed(0, 0)));
+  const later = unwrapped(['Result.Ok'], object([select('age', age_)]));
+  const layers = unwrapped(
+    ['Cell', 'Async.Ready'],
+    object([select('later', later)]),
+  );
   const age = createCell<unknown>(pending);
-  const data = valueOf(selectionSetLayers, {
+  const data = valueOf(layers, {
     later: { age },
   }) as ReadonlyCell<unknown>;
   expect(data.getUnsafe()).toEqual(pending);

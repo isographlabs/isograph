@@ -7,16 +7,6 @@ use crate::entity_definition::variants_with_type_argument;
 use crate::entry_layers::LayerAtSelection;
 use crate::{ClientId, CompilationProfile, IsographDb};
 
-/// The unwraps of one selection set, and the layers of each value in it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct SelectionSetLayers {
-    /// In written order.
-    pub unwraps: Vec<LayerType>,
-    /// One item for each alias of the selection set. `None` for a value that
-    /// stays as it is.
-    pub selections: BTreeMap<SelectionName, Option<PlanLayers>>,
-}
-
 /// `Cell`, or an enum with `@unwrappable`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LayerType {
@@ -34,11 +24,19 @@ pub enum PlanLayers {
     Variants(PlanVariants),
     /// The value is a `Cell` that stays. The item is for the value in it.
     Cell(Box<PlanLayers>),
-    /// The value is the object of braces, of a `when` or of an aliased
-    /// selection set without an unwrap.
+    /// The value is the object of a selection set, with one item for each
+    /// alias. `None` for a value that stays as it is.
     Object(BTreeMap<SelectionName, Option<PlanLayers>>),
     /// The value is the object of a selection set with unwraps.
-    UnwrappedSelectionSet(SelectionSetLayers),
+    Unwrapped(UnwrappedLayers),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct UnwrappedLayers {
+    /// In written order.
+    pub unwraps: Vec<LayerType>,
+    /// For the value that the unwraps stand before.
+    pub payload: Option<Box<PlanLayers>>,
 }
 
 /// A `Cell` or an enum that is no longer in the value of a field.
@@ -52,10 +50,9 @@ pub struct RemovedLayer {
 /// The place of an unwrap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct UnwrapPosition {
-    /// Counts the selection sets with an unwrap outwards, from the
-    /// `SelectionSetLayers` whose `selections` hold the layer.
-    pub selection_set: usize,
-    /// The index in the `unwraps` of that `SelectionSetLayers`.
+    /// Counts the `PlanLayers::Unwrapped` around the layer outwards.
+    pub unwrapped: usize,
+    /// The index in the `unwraps` of that `UnwrappedLayers`.
     pub index: usize,
 }
 
@@ -65,23 +62,6 @@ pub struct PlanVariants {
     pub entity: EntityName,
     /// One arm for each variant whose payload does not stay as it is.
     pub arms: BTreeMap<VariantName, PlanLayers>,
-}
-
-impl SelectionSetLayers {
-    /// For a selection set without an unwrap. `None` if every value stays
-    /// as it is.
-    pub(crate) fn without_unwraps(
-        selections: BTreeMap<SelectionName, Option<PlanLayers>>,
-    ) -> Option<Self> {
-        selections
-            .values()
-            .any(Option::is_some)
-            .to_option()
-            .map(|()| Self {
-                unwraps: Vec::new(),
-                selections,
-            })
-    }
 }
 
 impl PlanLayers {
@@ -105,14 +85,12 @@ impl PlanLayers {
 pub(crate) fn plan_layer<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    selection_sets_in_reach: usize,
+    unwrapped_in_reach: usize,
     layer: &LayerAtSelection,
     inside: Option<PlanLayers>,
 ) -> Option<PlanLayers> {
     let removed_by = layer.removed_by;
-    if let Some(removed_by) =
-        removed_by.filter(|type_| type_.selection_set < selection_sets_in_reach)
-    {
+    if let Some(removed_by) = removed_by.filter(|type_| type_.unwrapped < unwrapped_in_reach) {
         return PlanLayers::Removed(RemovedLayer {
             removed_by,
             payload: inside.map(Postfix::boxed),

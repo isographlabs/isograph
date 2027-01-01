@@ -27,7 +27,7 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
         variables: &[],
         enclosing_sets: EnclosingSets::EachIsClosed,
         enclosing_types: &[],
-        selection_sets_in_reach: 0,
+        unwrapped_in_reach: 0,
     };
     let root = FieldType::from(root_type());
     let parent = ParentType {

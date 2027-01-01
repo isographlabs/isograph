@@ -9,90 +9,83 @@ import type { Reader, SelectionData, SelectionName } from './executionPlan';
 
 type VariantKind = `${string}.${string}`;
 
-type SelectionSetLayers = {
-  readonly unwraps: ReadonlyArray<VariantKind | 'Cell'>;
-  readonly selections: Selections;
-};
-
 type Selections = ReadonlyArray<{
   readonly alias: SelectionName;
   readonly layers: Layers;
 }>;
 
 /**
- * `selectionSet` of a `Removed` counts the selection sets with an unwrap
- * outwards, and 0 is the innermost one around the layer. `index` is a position
- * in the `unwraps` of that selection set.
+ * `unwrapped` of a `Removed` counts the `Unwrapped` outwards, and 0 is the
+ * innermost one around the layer. `index` is a position in its `unwraps`.
  */
 type Layers =
   | {
       readonly kind: 'Removed';
-      readonly selectionSet: number;
+      readonly unwrapped: number;
       readonly index: number;
       readonly payload: Layers;
     }
   | { readonly kind: 'Variants'; readonly arms: ReadonlyArray<Arm> }
   | { readonly kind: 'Cell'; readonly payload: Layers }
   | { readonly kind: 'Object'; readonly selections: Selections }
-  | {
-      readonly kind: 'UnwrappedSelectionSet';
-      readonly selectionSetLayers: SelectionSetLayers;
-    }
+  | Unwrapped
   | null;
+
+type Unwrapped = {
+  readonly kind: 'Unwrapped';
+  readonly unwraps: ReadonlyArray<VariantKind | 'Cell'>;
+  readonly payload: Layers;
+};
 
 type Arm = { readonly kind: VariantKind; readonly payload: Layers };
 
 export function removeLayers<TOutput>(
-  selectionSetLayers: SelectionSetLayers,
+  layers: Layers,
   field: (input: never) => TOutput,
 ): (input: { readonly data: SelectionData }) => TOutput {
   return (input) =>
     (field as (input: { readonly data: unknown }) => TOutput)({
       ...input,
-      data: valueOfSelectionSet(selectionSetLayers, input.data),
+      data: valueWithoutLayers(layers, input.data),
     });
 }
 
-export function readWithoutLayers(
-  selectionSetLayers: SelectionSetLayers,
-  read: Reader,
-): Reader {
+export function readWithoutLayers(layers: Layers, read: Reader): Reader {
   return (constructedRecord) =>
-    valueOfSelectionSet(selectionSetLayers, read(constructedRecord));
+    valueWithoutLayers(layers, read(constructedRecord));
 }
 
-function valueOfSelectionSet(
-  selectionSetLayers: SelectionSetLayers,
-  object: unknown,
-): unknown {
-  return valueFromType(selectionSetLayers, 0, object);
+function valueWithoutLayers(layers: Layers, value: unknown): unknown {
+  return removeFromValue(
+    { layer: noLayer, index: 0, unwrapped: [] },
+    layers,
+    value,
+  );
 }
 
-/** The layers of the unwraps before `index` are no longer in `object`. */
+/** The layers of the unwraps before `index` are no longer in `value`. */
 function valueFromType(
-  selectionSetLayers: SelectionSetLayers,
+  unwrapped: Unwrapped,
   index: number,
-  object: unknown,
+  value: unknown,
 ): unknown {
-  const type = selectionSetLayers.unwraps[index];
+  const type = unwrapped.unwraps[index];
   if (type == null) {
-    return removeType(selectionSetLayers, index, noLayer, object);
+    return removeType(unwrapped, index, noLayer, value);
   }
   return type === 'Cell'
-    ? layerOfType(selectionSetLayers, index, cellFunctions, object)
-    : layerOfType(selectionSetLayers, index, enumFunctions(type), object);
+    ? layerOfType(unwrapped, index, cellFunctions, value)
+    : layerOfType(unwrapped, index, enumFunctions(type), value);
 }
 
 function layerOfType<TLayer>(
-  selectionSetLayers: SelectionSetLayers,
+  unwrapped: Unwrapped,
   index: number,
   layer: LayerFunctions<TLayer>,
-  object: unknown,
+  value: unknown,
 ): TLayer {
-  return mapLayer(
-    layer,
-    removeType(selectionSetLayers, index, layer, object),
-    (inside) => valueFromType(selectionSetLayers, index + 1, inside),
+  return mapLayer(layer, removeType(unwrapped, index, layer, value), (inside) =>
+    valueFromType(unwrapped, index + 1, inside),
   );
 }
 
@@ -141,22 +134,22 @@ function mapLayer<TLayer>(
 
 type Pass<TLayer> = {
   readonly layer: LayerFunctions<TLayer>;
-  /** A position in the `unwraps` of the last of `selectionSets`. */
+  /** A position in the `unwraps` of the last of `unwrapped`. */
   readonly index: number;
-  /** The innermost selection set is the first. */
-  readonly selectionSets: ReadonlyArray<SelectionSetLayers>;
+  /** The innermost one is the first. */
+  readonly unwrapped: ReadonlyArray<Unwrapped>;
 };
 
 function removeType<TLayer>(
-  selectionSetLayers: SelectionSetLayers,
+  unwrapped: Unwrapped,
   index: number,
   layer: LayerFunctions<TLayer>,
-  object: unknown,
+  value: unknown,
 ): TLayer {
-  return removeFromObject(
-    { layer, index, selectionSets: [selectionSetLayers] },
-    selectionSetLayers.selections,
-    object,
+  return removeFromValue(
+    { layer, index, unwrapped: [unwrapped] },
+    unwrapped.payload,
+    value,
   );
 }
 
@@ -182,24 +175,23 @@ function removeFromValue<TLayer>(
   layers: Layers,
   value: unknown,
 ): TLayer {
-  const { layer, index, selectionSets } = pass;
+  const { layer, index, unwrapped } = pass;
+  if (layers?.kind === 'Unwrapped') {
+    return layer === noLayer
+      ? layer.of(valueFromType(layers, 0, value))
+      : removeFromValue(
+          { ...pass, unwrapped: [layers, ...unwrapped] },
+          layers.payload,
+          value,
+        );
+  }
+  // The value of a `when` of another variant is `null`.
   if (layers == null || value == null) {
     return layer.of(value);
   }
   switch (layers.kind) {
     case 'Object':
       return removeFromObject(pass, layers.selections, value);
-    case 'UnwrappedSelectionSet':
-      return layer === noLayer
-        ? layer.of(valueOfSelectionSet(layers.selectionSetLayers, value))
-        : removeFromObject(
-            {
-              ...pass,
-              selectionSets: [layers.selectionSetLayers, ...selectionSets],
-            },
-            layers.selectionSetLayers.selections,
-            value,
-          );
     case 'Variants':
       return removeFromVariant(pass, layers.arms, value as Enum);
     case 'Cell':
@@ -212,21 +204,17 @@ function removeFromValue<TLayer>(
           : value,
       );
     case 'Removed': {
-      const selectionSetLayers = selectionSets[layers.selectionSet];
-      const isOfThisSelectionSet =
-        layers.selectionSet === selectionSets.length - 1;
-      if (
-        selectionSetLayers == null ||
-        (isOfThisSelectionSet && layers.index < index)
-      ) {
+      const removedBy = unwrapped[layers.unwrapped];
+      const isOfThisPass = layers.unwrapped === unwrapped.length - 1;
+      if (removedBy == null || (isOfThisPass && layers.index < index)) {
         return removeFromValue(pass, layers.payload, value);
       }
-      if (isOfThisSelectionSet && layers.index === index) {
+      if (isOfThisPass && layers.index === index) {
         return layer.flatMap(value as TLayer, (inside) =>
           removeFromValue(pass, layers.payload, inside),
         );
       }
-      const kind = selectionSetLayers.unwraps[layers.index]!;
+      const kind = removedBy.unwraps[layers.index]!;
       return kind === 'Cell'
         ? layer.of(value)
         : removeFromVariant(

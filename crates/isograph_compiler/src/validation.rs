@@ -53,7 +53,7 @@ use crate::declaration_index::{
     definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
 };
 use crate::directive_set::provided_directive_of;
-use crate::enclosing_types::{types_inside_selection_set, unwraps_of_selection_set};
+use crate::enclosing_types::{types_inside_unwraps, types_of_unwraps};
 use crate::entity_definition::{
     CanBeUnwrapped, EntityDefinitionId, can_be_unwrapped, declared_type,
 };
@@ -309,7 +309,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
             variables: &[],
             enclosing_sets: EnclosingSets::EachIsClosed,
             enclosing_types: &[],
-            selection_sets_in_reach: 0,
+            unwrapped_in_reach: 0,
         },
         ParentType {
             type_: FieldType::from(root_type()).reference(),
@@ -431,7 +431,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     let scope = Scope {
         type_parameters: type_parameters.as_slice(),
         enclosing_types: &[],
-        selection_sets_in_reach: 0,
+        unwrapped_in_reach: 0,
         ..scope
     };
     let list = loadable.variable_definitions.as_ref().ok();
@@ -878,15 +878,14 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             parameters.as_slice(),
             parsed_variables(variables),
         );
-        let enclosing_types =
-            unwraps_of_selection_set(declaration.unwraps.iter()).collect::<Vec<_>>();
+        let enclosing_types = types_of_unwraps(declaration.unwraps.iter()).collect::<Vec<_>>();
         let scope = Scope {
             owner,
             variables: variables.as_slice(),
             type_parameters: parameters.as_slice(),
             enclosing_sets: EnclosingSets::EachIsClosed,
             enclosing_types: enclosing_types.as_slice(),
-            selection_sets_in_reach: 0,
+            unwrapped_in_reach: 0,
         };
         check_names_in_set(db, literal, selection_set.item.reference(), &mut |error| {
             problems.push(error);
@@ -1144,7 +1143,7 @@ fn validate_item<TProfile: CompilationProfile>(
         SelectionItem::UnwrappedSelectionSet(unwrapped) => {
             if let Ok(set) = unwrapped.selection_set.as_ref() {
                 let unwraps = unwrapped.unwraps.iter();
-                let enclosing_types = types_inside_selection_set(unwraps, scope.enclosing_types);
+                let enclosing_types = types_inside_unwraps(unwraps, scope.enclosing_types);
                 let scope = Scope {
                     enclosing_types: enclosing_types.as_slice(),
                     ..scope

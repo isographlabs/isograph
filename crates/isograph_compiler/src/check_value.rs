@@ -26,13 +26,13 @@ pub(crate) struct Scope<'a> {
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
     pub(crate) variables: &'a [ArgumentDefinition],
     pub(crate) enclosing_sets: EnclosingSets,
-    /// The unwraps that are in scope, those of the nearest selection set first.
+    /// The unwraps that are in scope, the nearest ones first.
     /// Empty at the start of a `fn`.
     pub(crate) enclosing_types: &'a [EnclosingType],
     /// An unwrap can remove a layer from the value of a selection only if its
-    /// `selection_set` is less. Between the other unwraps and the selection is
-    /// a list or a nested `fn`.
-    pub(crate) selection_sets_in_reach: usize,
+    /// `unwrapped` is less. Between the other unwraps and the selection is a
+    /// list or a nested `fn`.
+    pub(crate) unwrapped_in_reach: usize,
 }
 
 impl Scope<'_> {

@@ -21,9 +21,9 @@ use crate::field_declaration::{
 };
 use crate::globals::{declared_globals, field_globals};
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
+use crate::plan_layers::PlanLayers;
 use crate::record_plan_key::{Reader, RecordPlanKey};
 use crate::selectable_definition::{field_argument_names, field_directive_set};
-use crate::selection_set_layers::SelectionSetLayers;
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
 };
@@ -64,10 +64,8 @@ pub struct ExecutionPlanStep {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PlanData {
     pub selection_set: PlanSelectionSet,
-    /// `Some` if the layers that it lists are removed from the values of
-    /// `selection_set`. The layers of its `unwraps` are then put around the
-    /// object.
-    pub selection_set_layers: Option<SelectionSetLayers>,
+    /// Where the unwraps remove layers in the object of `selection_set`.
+    pub layers: Option<PlanLayers>,
 }
 
 impl PlanStep {
@@ -285,7 +283,7 @@ fn compose_selection_set<V: Copy + Ord, A, R>(
     selection_set: &ReaderSelectionSet<V, A, R>,
 ) -> Option<ReaderSelectionSet<LocalOrGlobal, (), ()>> {
     ReaderSelectionSet {
-        selection_set_layers: selection_set.selection_set_layers.clone(),
+        layers: selection_set.layers.clone(),
         selections: selection_set
             .selections
             .iter()
@@ -802,7 +800,7 @@ fn loadable_plan<TProfile: CompilationProfile>(
 ) -> RecordPlanKey {
     let layers = BTreeMap::from([(loaded_alias(), loadable.layers.clone())]);
     let selection_set = ReaderSelectionSet {
-        selection_set_layers: SelectionSetLayers::without_unwraps(layers),
+        layers: PlanLayers::object(layers),
         selections: BTreeMap::from([(loaded_alias(), loadable.selection.as_ref().clone())]),
     };
     RecordPlanKey::new(
@@ -1056,7 +1054,7 @@ impl<'db> ValuePositions<'db> {
     ) -> PlanData {
         PlanData {
             selection_set: self.plan_selection_set(selection_set, steps),
-            selection_set_layers: selection_set.selection_set_layers.clone(),
+            layers: selection_set.layers.clone(),
         }
     }
 
@@ -1111,11 +1109,11 @@ mod tests {
         ReaderSelectionSet,
     };
     use crate::loadable_step::LoadableStep;
+    use crate::plan_layers::{
+        LayerType, PlanLayers, RemovedLayer, UnwrapPosition, UnwrappedLayers,
+    };
     use crate::record_plan_key::RecordPlanKey;
     use crate::schema::loadable_text;
-    use crate::selection_set_layers::{
-        LayerType, PlanLayers, RemovedLayer, SelectionSetLayers, UnwrapPosition,
-    };
     use crate::test_profile::{
         self, CLIENT, DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path,
     };
@@ -1176,7 +1174,7 @@ mod tests {
     fn selections(selections: Vec<(SelectionName, ValueIndex)>) -> PlanData {
         PlanData {
             selection_set: positions(selections),
-            selection_set_layers: None,
+            layers: None,
         }
     }
 
@@ -1267,7 +1265,7 @@ mod tests {
 
     fn empty_reader() -> ReaderSelectionSet<LocalOrGlobal, (), ()> {
         ReaderSelectionSet {
-            selection_set_layers: None,
+            layers: None,
             selections: BTreeMap::new(),
         }
     }
@@ -2184,32 +2182,33 @@ mod tests {
              iso(`field Root.Page => { later: Async* { weight } }`)",
         )
         .expect("the fixture's plan derives");
-        let later = SelectionSetLayers {
+        let weight = PlanLayers::Removed(RemovedLayer {
+            removed_by: UnwrapPosition {
+                unwrapped: 0,
+                index: 0,
+            },
+            payload: None,
+        });
+        let object = PlanLayers::Object(BTreeMap::from([(
+            "weight".intern().to(),
+            weight.wrap_some(),
+        )]));
+        let later = PlanLayers::Unwrapped(UnwrappedLayers {
             unwraps: LayerType {
                 entity: "Async".intern().to(),
                 variant: "Ready".intern().to::<VariantName>().wrap_some(),
             }
             .wrap_vec(),
-            selections: BTreeMap::from([(
-                "weight".intern().to(),
-                PlanLayers::Removed(RemovedLayer {
-                    removed_by: UnwrapPosition {
-                        selection_set: 0,
-                        index: 0,
-                    },
-                    payload: None,
-                })
-                .wrap_some(),
-            )]),
-        };
-        let later = PlanLayers::UnwrappedSelectionSet(later).wrap_some();
+            payload: object.boxed().wrap_some(),
+        });
         assert_eq!(
             step(plan.reference(), key("Root", "Page")).data,
             PlanData {
-                selection_set_layers: SelectionSetLayers::without_unwraps(BTreeMap::from([(
+                layers: PlanLayers::Object(BTreeMap::from([(
                     "later".intern().to(),
-                    later
-                )])),
+                    later.wrap_some()
+                )]))
+                .wrap_some(),
                 ..selections(vec![select("later", 1)])
             }
             .wrap_some()

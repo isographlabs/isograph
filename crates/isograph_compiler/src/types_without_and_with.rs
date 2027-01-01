@@ -18,9 +18,9 @@ use crate::field_declaration::{
     ReaderSelectionItem, argument_definitions, declared_parent, reader_selection,
     reader_selection_set_with_unwraps,
 };
+use crate::plan_layers::{PlanLayers, UnwrapPosition, UnwrappedLayers, plan_layer};
 use crate::selectable_definition::{SelectableFunction, field_function};
 use crate::selectable_for_path::{LiteralRecords, item_record};
-use crate::selection_set_layers::{PlanLayers, SelectionSetLayers, UnwrapPosition, plan_layer};
 use crate::type_parameter_for_path::{
     SelectingDeclaration, declarations_around_item, parsed_variables,
 };
@@ -36,7 +36,7 @@ struct ScopeAtPath<'a> {
     type_parameters: IndexSet<TypeParameterName>,
     variables: Vec<ArgumentDefinition>,
     enclosing_types: Vec<EnclosingType>,
-    selection_sets_in_reach: usize,
+    unwrapped_in_reach: usize,
     parent: TargetAtSelection,
 }
 
@@ -60,9 +60,9 @@ impl<'a> ScopeAtPath<'a> {
         });
         let outermost = enclosing_types.last();
         Self {
-            selection_sets_in_reach: list.map_or_else(
-                || outermost.map_or(0, |type_| type_.selection_set + 1),
-                |list| list.selection_sets_between,
+            unwrapped_in_reach: list.map_or_else(
+                || outermost.map_or(0, |type_| type_.unwrapped + 1),
+                |list| list.unwrapped_between,
             ),
             enclosing_types,
             ..Self::new(db, client, declarations.as_slice(), parent)
@@ -93,7 +93,7 @@ impl<'a> ScopeAtPath<'a> {
             variables: argument_definitions(db, client, type_parameters.as_slice(), variables),
             type_parameters,
             enclosing_types: Vec::new(),
-            selection_sets_in_reach: 0,
+            unwrapped_in_reach: 0,
             parent,
         }
     }
@@ -105,7 +105,7 @@ impl<'a> ScopeAtPath<'a> {
             variables: self.variables.as_slice(),
             enclosing_sets: EnclosingSets::EachIsClosed,
             enclosing_types: self.enclosing_types.as_slice(),
-            selection_sets_in_reach: self.selection_sets_in_reach,
+            unwrapped_in_reach: self.unwrapped_in_reach,
         }
     }
 
@@ -177,18 +177,17 @@ pub fn types_without_and_with_unwrap<TProfile: CompilationProfile>(
     )
     .ok()?;
     let with = layers?;
-    let without = without_unwrap(db, client, with.clone(), index);
+    let PlanLayers::Unwrapped(unwrapped) = with.clone() else {
+        return None;
+    };
+    let without = PlanLayers::Unwrapped(without_unwrap(db, client, unwrapped, index));
     scope.types(
         db,
         client,
         unwrap.inner.name.item.0,
         ReaderSelectionItem::SelectionSet(reader).reference(),
-        PlanLayers::UnwrappedSelectionSet(without)
-            .reference()
-            .wrap_some(),
-        PlanLayers::UnwrappedSelectionSet(with)
-            .reference()
-            .wrap_some(),
+        without.reference().wrap_some(),
+        with.reference().wrap_some(),
     )
 }
 
@@ -209,7 +208,7 @@ pub fn types_without_and_with_entry<TProfile: CompilationProfile>(
         ..removed_by.clone()
     };
     let position = UnwrapPosition {
-        selection_set: of_entry.selection_set,
+        unwrapped: of_entry.unwrapped,
         index: of_entry.index,
     };
     let mut selected = selection.inner.clone();
@@ -245,19 +244,17 @@ pub fn types_without_and_with_entry<TProfile: CompilationProfile>(
 fn without_unwrap<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    mut layers: SelectionSetLayers,
+    mut layers: UnwrappedLayers,
     index: usize,
-) -> SelectionSetLayers {
+) -> UnwrappedLayers {
     let unwrap = layers.unwraps.remove(index).entity;
     let position = UnwrapPosition {
-        selection_set: 0,
+        unwrapped: 0,
         index,
     };
-    layers
-        .selections
-        .values_mut()
-        .flatten()
-        .for_each(|layers| keep_layers(db, client, layers, unwrap, position));
+    if let Some(payload) = layers.payload.as_deref_mut() {
+        keep_layers(db, client, payload, unwrap, position);
+    }
     layers
 }
 
@@ -295,16 +292,14 @@ fn keep_layers<TProfile: CompilationProfile>(
         PlanLayers::Variants(variants) => variants.arms.values_mut().for_each(keep),
         PlanLayers::Cell(inside) => keep(inside),
         PlanLayers::Object(selections) => selections.values_mut().flatten().for_each(keep),
-        PlanLayers::UnwrappedSelectionSet(nested) => {
+        PlanLayers::Unwrapped(nested) => {
             let removed_by = UnwrapPosition {
-                selection_set: removed_by.selection_set + 1,
+                unwrapped: removed_by.unwrapped + 1,
                 ..removed_by
             };
-            nested
-                .selections
-                .values_mut()
-                .flatten()
-                .for_each(|layers| keep_layers(db, client, layers, entity, removed_by));
+            if let Some(payload) = nested.payload.as_deref_mut() {
+                keep_layers(db, client, payload, entity, removed_by);
+            }
         }
     }
 }
@@ -316,9 +311,16 @@ mod tests {
     use prelude::Postfix;
 
     use super::without_unwrap;
+    use crate::plan_layers::{PlanLayers, UnwrappedLayers};
     use crate::selectable_reader_selection_set;
-    use crate::selection_set_layers::PlanLayers;
     use crate::test_profile::{CLIENT, db_with, key};
+
+    fn of_alias<'a>(layers: &'a UnwrappedLayers, alias: &str) -> Option<&'a PlanLayers> {
+        let Some(PlanLayers::Object(selections)) = layers.payload.as_deref() else {
+            panic!("the unwraps stand before a selection set");
+        };
+        selections[alias.intern().to::<SelectionName>().reference()].as_ref()
+    }
 
     #[test]
     fn without_an_unwrap_the_layers_of_a_nested_unwrap_stay_removed() {
@@ -331,25 +333,21 @@ mod tests {
             .clone()
             .expect("the literal is valid")
             .expect("the field has a selection set");
-        let layers = set
-            .selection_set_layers
-            .expect("the selection set has an unwrap");
+        let Some(PlanLayers::Unwrapped(layers)) = set.layers else {
+            panic!("the selection set has an unwrap");
+        };
 
         let without = without_unwrap(&db, CLIENT, layers, 0);
 
-        let name = "name".intern().to::<SelectionName>();
-        let later = "later".intern().to::<SelectionName>();
         assert!(matches!(
-            without.selections[name.reference()],
+            of_alias(&without, "name"),
             Some(PlanLayers::Variants(_))
         ));
-        let Some(PlanLayers::UnwrappedSelectionSet(later)) =
-            without.selections[later.reference()].as_ref()
-        else {
+        let Some(PlanLayers::Unwrapped(later)) = of_alias(&without, "later") else {
             panic!("`later` has an unwrap");
         };
         assert!(matches!(
-            later.selections[name.reference()],
+            of_alias(later, "name"),
             Some(PlanLayers::Removed(_))
         ));
     }

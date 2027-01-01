@@ -296,245 +296,255 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
+        kind: 'Unwrapped',
         unwraps: [
           'Cell',
         ],
-        selections: [
-          {
-            alias: 'henry' as SelectionName,
-            layers: {
-              kind: 'UnwrappedSelectionSet',
-              selectionSetLayers: {
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'henry' as SelectionName,
+              layers: {
+                kind: 'Unwrapped',
                 unwraps: [
                   'Result.Ok',
                   'Async.Ready',
                   'Option.Some',
                 ],
-                selections: [
-                  {
-                    alias: 'pet' as SelectionName,
-                    layers: {
-                      kind: 'Removed',
-                      selectionSet: 1,
-                      index: 0,
-                      payload: {
+                payload: {
+                  kind: 'Object',
+                  selections: [
+                    {
+                      alias: 'pet' as SelectionName,
+                      layers: {
                         kind: 'Removed',
-                        selectionSet: 0,
-                        index: 1,
+                        unwrapped: 1,
+                        index: 0,
                         payload: {
                           kind: 'Removed',
-                          selectionSet: 0,
-                          index: 0,
+                          unwrapped: 0,
+                          index: 1,
                           payload: {
                             kind: 'Removed',
-                            selectionSet: 0,
-                            index: 2,
-                            payload: null,
+                            unwrapped: 0,
+                            index: 0,
+                            payload: {
+                              kind: 'Removed',
+                              unwrapped: 0,
+                              index: 2,
+                              payload: null,
+                            },
                           },
                         },
                       },
                     },
-                  },
-                ],
+                  ],
+                },
               },
             },
-          },
-          {
-            alias: 'kiki' as SelectionName,
-            layers: {
-              kind: 'UnwrappedSelectionSet',
-              selectionSetLayers: {
+            {
+              alias: 'kiki' as SelectionName,
+              layers: {
+                kind: 'Unwrapped',
                 unwraps: [
                   'Result.Ok',
                   'Async.Ready',
                   'Option.Some',
                 ],
-                selections: [
-                  {
-                    alias: 'pet' as SelectionName,
-                    layers: {
-                      kind: 'Removed',
-                      selectionSet: 1,
-                      index: 0,
-                      payload: {
+                payload: {
+                  kind: 'Object',
+                  selections: [
+                    {
+                      alias: 'pet' as SelectionName,
+                      layers: {
                         kind: 'Removed',
-                        selectionSet: 0,
-                        index: 1,
+                        unwrapped: 1,
+                        index: 0,
                         payload: {
                           kind: 'Removed',
-                          selectionSet: 0,
-                          index: 0,
+                          unwrapped: 0,
+                          index: 1,
                           payload: {
                             kind: 'Removed',
-                            selectionSet: 0,
-                            index: 2,
-                            payload: null,
+                            unwrapped: 0,
+                            index: 0,
+                            payload: {
+                              kind: 'Removed',
+                              unwrapped: 0,
+                              index: 2,
+                              payload: null,
+                            },
                           },
                         },
                       },
                     },
-                  },
-                ],
+                  ],
+                },
               },
             },
-          },
-          {
-            alias: 'makayla' as SelectionName,
-            layers: {
-              kind: 'UnwrappedSelectionSet',
-              selectionSetLayers: {
+            {
+              alias: 'makayla' as SelectionName,
+              layers: {
+                kind: 'Unwrapped',
                 unwraps: [
                   'Result.Ok',
                   'Async.Ready',
                   'Option.Some',
                 ],
-                selections: [
-                  {
-                    alias: 'pet' as SelectionName,
-                    layers: {
-                      kind: 'Removed',
-                      selectionSet: 1,
-                      index: 0,
-                      payload: {
+                payload: {
+                  kind: 'Object',
+                  selections: [
+                    {
+                      alias: 'pet' as SelectionName,
+                      layers: {
                         kind: 'Removed',
-                        selectionSet: 0,
-                        index: 1,
+                        unwrapped: 1,
+                        index: 0,
                         payload: {
                           kind: 'Removed',
-                          selectionSet: 0,
-                          index: 0,
+                          unwrapped: 0,
+                          index: 1,
                           payload: {
                             kind: 'Removed',
-                            selectionSet: 0,
-                            index: 2,
-                            payload: null,
+                            unwrapped: 0,
+                            index: 0,
+                            payload: {
+                              kind: 'Removed',
+                              unwrapped: 0,
+                              index: 2,
+                              payload: null,
+                            },
                           },
                         },
                       },
                     },
-                  },
-                ],
+                  ],
+                },
               },
             },
-          },
-          {
-            alias: 'mimi' as SelectionName,
-            layers: {
-              kind: 'UnwrappedSelectionSet',
-              selectionSetLayers: {
+            {
+              alias: 'mimi' as SelectionName,
+              layers: {
+                kind: 'Unwrapped',
                 unwraps: [
                   'Result.Ok',
                   'Async.Ready',
                   'Option.Some',
                 ],
-                selections: [
-                  {
-                    alias: 'pet' as SelectionName,
-                    layers: {
-                      kind: 'Removed',
-                      selectionSet: 1,
-                      index: 0,
-                      payload: {
+                payload: {
+                  kind: 'Object',
+                  selections: [
+                    {
+                      alias: 'pet' as SelectionName,
+                      layers: {
                         kind: 'Removed',
-                        selectionSet: 0,
-                        index: 1,
+                        unwrapped: 1,
+                        index: 0,
                         payload: {
                           kind: 'Removed',
-                          selectionSet: 0,
-                          index: 0,
+                          unwrapped: 0,
+                          index: 1,
                           payload: {
                             kind: 'Removed',
-                            selectionSet: 0,
-                            index: 2,
-                            payload: null,
+                            unwrapped: 0,
+                            index: 0,
+                            payload: {
+                              kind: 'Removed',
+                              unwrapped: 0,
+                              index: 2,
+                              payload: null,
+                            },
                           },
                         },
                       },
                     },
-                  },
-                ],
+                  ],
+                },
               },
             },
-          },
-          {
-            alias: 'rezor' as SelectionName,
-            layers: {
-              kind: 'UnwrappedSelectionSet',
-              selectionSetLayers: {
+            {
+              alias: 'rezor' as SelectionName,
+              layers: {
+                kind: 'Unwrapped',
                 unwraps: [
                   'Result.Ok',
                   'Async.Ready',
                   'Option.Some',
                 ],
-                selections: [
-                  {
-                    alias: 'pet' as SelectionName,
-                    layers: {
-                      kind: 'Removed',
-                      selectionSet: 1,
-                      index: 0,
-                      payload: {
+                payload: {
+                  kind: 'Object',
+                  selections: [
+                    {
+                      alias: 'pet' as SelectionName,
+                      layers: {
                         kind: 'Removed',
-                        selectionSet: 0,
-                        index: 1,
+                        unwrapped: 1,
+                        index: 0,
                         payload: {
                           kind: 'Removed',
-                          selectionSet: 0,
-                          index: 0,
+                          unwrapped: 0,
+                          index: 1,
                           payload: {
                             kind: 'Removed',
-                            selectionSet: 0,
-                            index: 2,
-                            payload: null,
+                            unwrapped: 0,
+                            index: 0,
+                            payload: {
+                              kind: 'Removed',
+                              unwrapped: 0,
+                              index: 2,
+                              payload: null,
+                            },
                           },
                         },
                       },
                     },
-                  },
-                ],
+                  ],
+                },
               },
             },
-          },
-          {
-            alias: 'tiberius' as SelectionName,
-            layers: {
-              kind: 'UnwrappedSelectionSet',
-              selectionSetLayers: {
+            {
+              alias: 'tiberius' as SelectionName,
+              layers: {
+                kind: 'Unwrapped',
                 unwraps: [
                   'Result.Ok',
                   'Async.Ready',
                   'Option.Some',
                 ],
-                selections: [
-                  {
-                    alias: 'pet' as SelectionName,
-                    layers: {
-                      kind: 'Removed',
-                      selectionSet: 1,
-                      index: 0,
-                      payload: {
+                payload: {
+                  kind: 'Object',
+                  selections: [
+                    {
+                      alias: 'pet' as SelectionName,
+                      layers: {
                         kind: 'Removed',
-                        selectionSet: 0,
-                        index: 1,
+                        unwrapped: 1,
+                        index: 0,
                         payload: {
                           kind: 'Removed',
-                          selectionSet: 0,
-                          index: 0,
+                          unwrapped: 0,
+                          index: 1,
                           payload: {
                             kind: 'Removed',
-                            selectionSet: 0,
-                            index: 2,
-                            payload: null,
+                            unwrapped: 0,
+                            index: 0,
+                            payload: {
+                              kind: 'Removed',
+                              unwrapped: 0,
+                              index: 2,
+                              payload: null,
+                            },
                           },
                         },
                       },
                     },
-                  },
-                ],
+                  ],
+                },
               },
             },
-          },
-        ],
+          ],
+        },
       }, Root__HomePage__resolver),
       selfKey: null,
       args: [],
@@ -736,74 +746,78 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
+        kind: 'Unwrapped',
         unwraps: [
           'Cell',
           'Result.Ok',
           'Async.Ready',
         ],
-        selections: [
-          {
-            alias: 'age' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: {
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'age' as SelectionName,
+              layers: {
                 kind: 'Removed',
-                selectionSet: 0,
-                index: 2,
+                unwrapped: 0,
+                index: 0,
                 payload: {
                   kind: 'Removed',
-                  selectionSet: 0,
-                  index: 1,
-                  payload: null,
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: null,
+                  },
                 },
               },
             },
-          },
-          {
-            alias: 'id' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'name' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: {
+            {
+              alias: 'id' as SelectionName,
+              layers: null,
+            },
+            {
+              alias: 'name' as SelectionName,
+              layers: {
                 kind: 'Removed',
-                selectionSet: 0,
-                index: 2,
+                unwrapped: 0,
+                index: 0,
                 payload: {
                   kind: 'Removed',
-                  selectionSet: 0,
-                  index: 1,
-                  payload: null,
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: null,
+                  },
                 },
               },
             },
-          },
-          {
-            alias: 'tagline' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: {
+            {
+              alias: 'tagline' as SelectionName,
+              layers: {
                 kind: 'Removed',
-                selectionSet: 0,
-                index: 2,
+                unwrapped: 0,
+                index: 0,
                 payload: {
                   kind: 'Removed',
-                  selectionSet: 0,
-                  index: 1,
-                  payload: null,
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: null,
+                  },
                 },
               },
             },
-          },
-        ],
+          ],
+        },
       }, Pet__PetCard__resolver),
       selfKey: 'id',
       args: [],

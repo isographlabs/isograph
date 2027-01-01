@@ -80,69 +80,73 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
+        kind: 'Unwrapped',
         unwraps: [
           'Cell',
         ],
-        selections: [
-          {
-            alias: 'pets' as SelectionName,
-            layers: {
-              kind: 'Object',
-              selections: [
-                {
-                  alias: 'PetCard' as SelectionName,
-                  layers: null,
-                },
-                {
-                  alias: 'friend' as SelectionName,
-                  layers: {
-                    kind: 'Removed',
-                    selectionSet: 0,
-                    index: 0,
-                    payload: {
-                      kind: 'Variants',
-                      arms: [
-                        {
-                          kind: 'Async.Ready',
-                          payload: {
-                            kind: 'Variants',
-                            arms: [
-                              {
-                                kind: 'Result.Ok',
-                                payload: {
-                                  kind: 'Variants',
-                                  arms: [
-                                    {
-                                      kind: 'Option.Some',
-                                      payload: {
-                                        kind: 'Object',
-                                        selections: [
-                                          {
-                                            alias: 'age' as SelectionName,
-                                            layers: {
-                                              kind: 'Removed',
-                                              selectionSet: 0,
-                                              index: 0,
-                                              payload: null,
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'pets' as SelectionName,
+              layers: {
+                kind: 'Object',
+                selections: [
+                  {
+                    alias: 'PetCard' as SelectionName,
+                    layers: null,
+                  },
+                  {
+                    alias: 'friend' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      unwrapped: 0,
+                      index: 0,
+                      payload: {
+                        kind: 'Variants',
+                        arms: [
+                          {
+                            kind: 'Async.Ready',
+                            payload: {
+                              kind: 'Variants',
+                              arms: [
+                                {
+                                  kind: 'Result.Ok',
+                                  payload: {
+                                    kind: 'Variants',
+                                    arms: [
+                                      {
+                                        kind: 'Option.Some',
+                                        payload: {
+                                          kind: 'Object',
+                                          selections: [
+                                            {
+                                              alias: 'age' as SelectionName,
+                                              layers: {
+                                                kind: 'Removed',
+                                                unwrapped: 0,
+                                                index: 0,
+                                                payload: null,
+                                              },
                                             },
-                                          },
-                                        ],
+                                          ],
+                                        },
                                       },
-                                    },
-                                  ],
+                                    ],
+                                  },
                                 },
-                              },
-                            ],
+                              ],
+                            },
                           },
-                        },
-                      ],
+                        ],
+                      },
                     },
                   },
-                },
-              ],
+                ],
+              },
             },
-          },
-        ],
+          ],
+        },
       }, Root__PetList__resolver),
       selfKey: null,
       args: [],
@@ -261,33 +265,37 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
+        kind: 'Unwrapped',
         unwraps: [
           'Cell',
         ],
-        selections: [
-          {
-            alias: 'PetName' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'age' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: null,
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'PetName' as SelectionName,
+              layers: null,
             },
-          },
-          {
-            alias: 'friend' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: null,
+            {
+              alias: 'age' as SelectionName,
+              layers: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: null,
+              },
             },
-          },
-        ],
+            {
+              alias: 'friend' as SelectionName,
+              layers: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: null,
+              },
+            },
+          ],
+        },
       }, Pet__PetCard__resolver),
       selfKey: 'id',
       args: [],

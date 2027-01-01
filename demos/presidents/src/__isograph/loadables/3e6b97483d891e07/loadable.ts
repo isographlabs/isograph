@@ -79,32 +79,33 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   selectionSets: [
     readWithoutLayers(
       {
-        unwraps: [],
+        kind: 'Object',
         selections: [
           {
             alias: 'value' as SelectionName,
             layers: {
-              kind: 'UnwrappedSelectionSet',
-              selectionSetLayers: {
-                unwraps: [
-                  'Cell',
-                  'Result.Ok',
-                  'Async.Ready',
-                ],
+              kind: 'Unwrapped',
+              unwraps: [
+                'Cell',
+                'Result.Ok',
+                'Async.Ready',
+              ],
+              payload: {
+                kind: 'Object',
                 selections: [
                   {
                     alias: 'presidents' as SelectionName,
                     layers: {
                       kind: 'Removed',
-                      selectionSet: 0,
+                      unwrapped: 0,
                       index: 0,
                       payload: {
                         kind: 'Removed',
-                        selectionSet: 0,
+                        unwrapped: 0,
                         index: 2,
                         payload: {
                           kind: 'Removed',
-                          selectionSet: 0,
+                          unwrapped: 0,
                           index: 1,
                           payload: null,
                         },
@@ -261,32 +262,36 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
+        kind: 'Unwrapped',
         unwraps: [
           'Cell',
           'Result.Ok',
           'Async.Ready',
         ],
-        selections: [
-          {
-            alias: 'fetch' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: {
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'fetch' as SelectionName,
+              layers: {
                 kind: 'Removed',
-                selectionSet: 0,
-                index: 2,
+                unwrapped: 0,
+                index: 0,
                 payload: {
                   kind: 'Removed',
-                  selectionSet: 0,
-                  index: 1,
-                  payload: null,
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: null,
+                  },
                 },
               },
             },
-          },
-        ],
+          ],
+        },
       }, TermRef__FavoriteCard__resolver),
       selfKey: null,
       args: [],
@@ -464,52 +469,56 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
+        kind: 'Unwrapped',
         unwraps: [
           'Cell',
           'Result.Ok',
           'Async.Ready',
         ],
-        selections: [
-          {
-            alias: 'id' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'luckyNumber' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'president' as SelectionName,
-            layers: {
-              kind: 'Object',
-              selections: [
-                {
-                  alias: 'fetch' as SelectionName,
-                  layers: {
-                    kind: 'Removed',
-                    selectionSet: 0,
-                    index: 0,
-                    payload: {
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'id' as SelectionName,
+              layers: null,
+            },
+            {
+              alias: 'luckyNumber' as SelectionName,
+              layers: null,
+            },
+            {
+              alias: 'president' as SelectionName,
+              layers: {
+                kind: 'Object',
+                selections: [
+                  {
+                    alias: 'fetch' as SelectionName,
+                    layers: {
                       kind: 'Removed',
-                      selectionSet: 0,
-                      index: 2,
+                      unwrapped: 0,
+                      index: 0,
                       payload: {
                         kind: 'Removed',
-                        selectionSet: 0,
-                        index: 1,
-                        payload: null,
+                        unwrapped: 0,
+                        index: 2,
+                        payload: {
+                          kind: 'Removed',
+                          unwrapped: 0,
+                          index: 1,
+                          payload: null,
+                        },
                       },
                     },
                   },
-                },
-              ],
+                ],
+              },
             },
-          },
-          {
-            alias: 'yearsInOffice' as SelectionName,
-            layers: null,
-          },
-        ],
+            {
+              alias: 'yearsInOffice' as SelectionName,
+              layers: null,
+            },
+          ],
+        },
       }, Term__Card__resolver),
       selfKey: 'id',
       args: [],

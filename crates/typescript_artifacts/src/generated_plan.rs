@@ -8,8 +8,8 @@ use isograph_compiler::{
     IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanData, PlanIndex,
     PlanLayers, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
     RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey,
-    SelectionSetLayers, StepIndex, ValueIndex, VariantStep, additions, field_cells_at_outside,
-    field_function, global_value, nested_record_plan, reached_plans, received_values,
+    StepIndex, ValueIndex, VariantStep, additions, field_cells_at_outside, field_function,
+    global_value, nested_record_plan, reached_plans, received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -359,43 +359,21 @@ fn selection_set_step_expression(
 }
 
 fn function_on_selection_set(
-    selection_set_layers: Option<&SelectionSetLayers>,
+    layers: Option<&PlanLayers>,
     remove_layers: RuntimeFunctionName,
     function: Expression,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let Some(selection_set_layers) = selection_set_layers else {
+    if layers.is_none() {
         return function.wrap_ok();
-    };
+    }
     Expression::Call(
         CallExpression {
             callee: imports.runtime_function(remove_layers)?,
-            args: vec![
-                selection_set_layers_expression(selection_set_layers, imports)?,
-                function,
-            ],
+            args: vec![layers_expression(layers, imports)?, function],
         }
         .boxed(),
     )
-    .wrap_ok()
-}
-
-fn selection_set_layers_expression(
-    selection_set_layers: &SelectionSetLayers,
-    imports: &mut ModuleImports,
-) -> Result<Expression, IdentifierError> {
-    let unwraps = selection_set_layers.unwraps.iter().map(|type_| {
-        Expression::String(match type_.variant {
-            None => type_.entity.to_string(),
-            Some(variant) => variant_tag(type_.entity, variant),
-        })
-    });
-    let selections =
-        layers_of_selections_expression(selection_set_layers.selections.reference(), imports)?;
-    Expression::Object(vec![
-        property("unwraps", Expression::Array(unwraps.collect()))?,
-        property("selections", selections)?,
-    ])
     .wrap_ok()
 }
 
@@ -428,8 +406,8 @@ fn layers_expression(
             "Removed",
             vec![
                 property(
-                    "selectionSet",
-                    Expression::Number(removed.removed_by.selection_set),
+                    "unwrapped",
+                    Expression::Number(removed.removed_by.unwrapped),
                 )?,
                 property("index", Expression::Number(removed.removed_by.index))?,
                 property(
@@ -464,12 +442,22 @@ fn layers_expression(
             let selections = layers_of_selections_expression(selections, imports)?;
             ("Object", property("selections", selections)?.wrap_vec())
         }
-        PlanLayers::UnwrappedSelectionSet(selection_set_layers) => {
-            let selection_set_layers =
-                selection_set_layers_expression(selection_set_layers, imports)?;
+        PlanLayers::Unwrapped(unwrapped) => {
+            let unwraps = unwrapped.unwraps.iter().map(|type_| {
+                Expression::String(match type_.variant {
+                    None => type_.entity.to_string(),
+                    Some(variant) => variant_tag(type_.entity, variant),
+                })
+            });
             (
-                "UnwrappedSelectionSet",
-                property("selectionSetLayers", selection_set_layers)?.wrap_vec(),
+                "Unwrapped",
+                vec![
+                    property("unwraps", Expression::Array(unwraps.collect()))?,
+                    property(
+                        "payload",
+                        layers_expression(unwrapped.payload.as_deref(), imports)?,
+                    )?,
+                ],
             )
         }
     };
@@ -555,16 +543,9 @@ fn field_step_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let field = function_expression(db, client, step.field, step.directive_set, imports)?;
-    let selection_set_layers = step
-        .data
-        .as_ref()
-        .and_then(|data| data.selection_set_layers.as_ref());
-    let field = function_on_selection_set(
-        selection_set_layers,
-        RuntimeFunctionName::RemoveLayers,
-        field,
-        imports,
-    )?;
+    let layers = step.data.as_ref().and_then(|data| data.layers.as_ref());
+    let field =
+        function_on_selection_set(layers, RuntimeFunctionName::RemoveLayers, field, imports)?;
     let arguments = received_values(db, client, step.field, step.arguments.as_slice())?;
     let args = argument_entries(arguments.into_iter(), imports)?;
     let data = match step.data.as_ref() {
@@ -808,7 +789,7 @@ fn read_fields_expression(
         .boxed(),
     );
     let function = RuntimeFunctionName::ReadWithoutLayers;
-    function_on_selection_set(data.selection_set_layers.as_ref(), function, read, imports)
+    function_on_selection_set(data.layers.as_ref(), function, read, imports)
 }
 
 fn nested_plan_expression(

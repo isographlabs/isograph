@@ -226,18 +226,13 @@ pub(crate) fn item_record<TProfile: CompilationProfile>(
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
 ) -> DiagnosticResult<TargetAtSelection> {
-    let record = match parent.enclosing_item() {
+    match parent.enclosing_item() {
         Ok(selection) => {
             let set = selection.parent.parent.reference();
-            selection_set_record(db, client, set, records, visit)?
+            selection_set_record(db, client, set, records, visit)
         }
-        Err(_) => TargetAtSelection::new(FieldType::from(root_type()), Vec::new()),
-    };
-    match parent {
-        SelectionItemParent::AliasedSelection(_) => record,
-        SelectionItemParent::Loadable(_) => record.inside_selection_set(),
+        Err(_) => TargetAtSelection::new(FieldType::from(root_type()), Vec::new()).wrap_ok(),
     }
-    .wrap_ok()
 }
 
 fn selection_set_record<TProfile: CompilationProfile>(
@@ -277,7 +272,7 @@ fn new_selection_set_record<TProfile: CompilationProfile>(
         SelectionSetParent::Item(parent) => return item_record(db, client, parent, records, visit),
         SelectionSetParent::UnwrappedSelectionSet(unwrapped) => {
             return item_record(db, client, unwrapped.parent.reference(), records, visit)
-                .map(TargetAtSelection::inside_selection_set);
+                .map(TargetAtSelection::inside_unwraps);
         }
         SelectionSetParent::Selection(body) => {
             return body_record(db, client, body, records, visit);

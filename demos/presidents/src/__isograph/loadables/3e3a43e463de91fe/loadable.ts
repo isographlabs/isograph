@@ -97,36 +97,40 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
+        kind: 'Unwrapped',
         unwraps: [
           'Cell',
           'Result.Ok',
           'Async.Ready',
         ],
-        selections: [
-          {
-            alias: 'loadMoreTerms' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'presidentsConnection' as SelectionName,
-            layers: {
-              kind: 'Removed',
-              selectionSet: 0,
-              index: 0,
-              payload: {
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'loadMoreTerms' as SelectionName,
+              layers: null,
+            },
+            {
+              alias: 'presidentsConnection' as SelectionName,
+              layers: {
                 kind: 'Removed',
-                selectionSet: 0,
-                index: 2,
+                unwrapped: 0,
+                index: 0,
                 payload: {
                   kind: 'Removed',
-                  selectionSet: 0,
-                  index: 1,
-                  payload: null,
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: null,
+                  },
                 },
               },
             },
-          },
-        ],
+          ],
+        },
       }, Root__TimelinePage__resolver),
       selfKey: null,
       args: [
@@ -210,22 +214,23 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   selectionSets: [
     readWithoutLayers(
       {
-        unwraps: [],
+        kind: 'Object',
         selections: [
           {
             alias: 'value' as SelectionName,
             layers: {
-              kind: 'UnwrappedSelectionSet',
-              selectionSetLayers: {
-                unwraps: [
-                  'Cell',
-                ],
+              kind: 'Unwrapped',
+              unwraps: [
+                'Cell',
+              ],
+              payload: {
+                kind: 'Object',
                 selections: [
                   {
                     alias: 'presidentsConnection' as SelectionName,
                     layers: {
                       kind: 'Removed',
-                      selectionSet: 0,
+                      unwrapped: 0,
                       index: 0,
                       payload: null,
                     },
@@ -533,52 +538,56 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
+        kind: 'Unwrapped',
         unwraps: [
           'Cell',
           'Result.Ok',
           'Async.Ready',
         ],
-        selections: [
-          {
-            alias: 'id' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'luckyNumber' as SelectionName,
-            layers: null,
-          },
-          {
-            alias: 'president' as SelectionName,
-            layers: {
-              kind: 'Object',
-              selections: [
-                {
-                  alias: 'fetch' as SelectionName,
-                  layers: {
-                    kind: 'Removed',
-                    selectionSet: 0,
-                    index: 0,
-                    payload: {
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'id' as SelectionName,
+              layers: null,
+            },
+            {
+              alias: 'luckyNumber' as SelectionName,
+              layers: null,
+            },
+            {
+              alias: 'president' as SelectionName,
+              layers: {
+                kind: 'Object',
+                selections: [
+                  {
+                    alias: 'fetch' as SelectionName,
+                    layers: {
                       kind: 'Removed',
-                      selectionSet: 0,
-                      index: 2,
+                      unwrapped: 0,
+                      index: 0,
                       payload: {
                         kind: 'Removed',
-                        selectionSet: 0,
-                        index: 1,
-                        payload: null,
+                        unwrapped: 0,
+                        index: 2,
+                        payload: {
+                          kind: 'Removed',
+                          unwrapped: 0,
+                          index: 1,
+                          payload: null,
+                        },
                       },
                     },
                   },
-                },
-              ],
+                ],
+              },
             },
-          },
-          {
-            alias: 'yearsInOffice' as SelectionName,
-            layers: null,
-          },
-        ],
+            {
+              alias: 'yearsInOffice' as SelectionName,
+              layers: null,
+            },
+          ],
+        },
       }, Term__Card__resolver),
       selfKey: 'id',
       args: [],
@@ -616,7 +625,7 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
-        unwraps: [],
+        kind: 'Object',
         selections: [
           {
             alias: 'Card' as SelectionName,
@@ -625,13 +634,14 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
           {
             alias: 'facts' as SelectionName,
             layers: {
-              kind: 'UnwrappedSelectionSet',
-              selectionSetLayers: {
-                unwraps: [
-                  'Cell',
-                  'Result.Ok',
-                  'Async.Ready',
-                ],
+              kind: 'Unwrapped',
+              unwraps: [
+                'Cell',
+                'Result.Ok',
+                'Async.Ready',
+              ],
+              payload: {
+                kind: 'Object',
                 selections: [
                   {
                     alias: 'president' as SelectionName,
@@ -642,15 +652,15 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
                           alias: 'fetch' as SelectionName,
                           layers: {
                             kind: 'Removed',
-                            selectionSet: 0,
+                            unwrapped: 0,
                             index: 0,
                             payload: {
                               kind: 'Removed',
-                              selectionSet: 0,
+                              unwrapped: 0,
                               index: 2,
                               payload: {
                                 kind: 'Removed',
-                                selectionSet: 0,
+                                unwrapped: 0,
                                 index: 1,
                                 payload: {
                                   kind: 'Object',
@@ -659,15 +669,15 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
                                       alias: 'facts' as SelectionName,
                                       layers: {
                                         kind: 'Removed',
-                                        selectionSet: 0,
+                                        unwrapped: 0,
                                         index: 0,
                                         payload: {
                                           kind: 'Removed',
-                                          selectionSet: 0,
+                                          unwrapped: 0,
                                           index: 2,
                                           payload: {
                                             kind: 'Removed',
-                                            selectionSet: 0,
+                                            unwrapped: 0,
                                             index: 1,
                                             payload: null,
                                           },
