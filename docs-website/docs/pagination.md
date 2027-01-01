@@ -109,28 +109,24 @@ import {
   useConnectionSpecPagination,
   type UsePaginationReturnValue,
 } from '@isograph/react';
-import type { JSX } from 'react';
+import { mapCell } from '@isograph/runtime';
+import { useCallback } from 'react';
+import type { Root__PetFeed__param } from '../__isograph/entities/Root/fields/PetFeed/param_type';
 import { iso } from '../__isograph/iso';
 import type { Cursor, Option } from '../__isograph/types';
 
 export const PetFeed = iso(`
-  field Root.PetFeed => Cell* {
-    firstPage: match petsConnection(10, Option.None) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => {
-          edges {
-            node {
-              name
-              Avatar
-            }
-          }
-          pageInfo {
-            hasNextPage
-            endCursor
-          }
+  field Root.PetFeed => Cell* Async* Result* {
+    petsConnection(10, Option.None) {
+      edges {
+        node {
+          name
+          Avatar
         }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
       }
     }
     loadMore: fn(first: Number, after: Option<Cursor>) => Cell* {
@@ -155,15 +151,20 @@ export const PetFeed = iso(`
     }
   }
 `)(({ data }) => {
-  const loadPage = (first: number, after: Option<Cursor>) => {
-    const [page, cleanup] = data.loadMore(first, after);
-    return [page.petsConnection, cleanup] as const;
-  };
-
-  function Pets({ firstPage }: PetsProps) {
+  function Pets({ page: { petsConnection, loadMore } }: PetsProps) {
+    const loadPage = useCallback(
+      (first: number, after: Option<Cursor>) => {
+        const [page, cleanup] = loadMore(first, after);
+        return [
+          mapCell(page, (loadedPage) => loadedPage.petsConnection),
+          cleanup,
+        ] as const;
+      },
+      [loadMore],
+    );
     const { results, latest } = useConnectionSpecPagination(
       loadPage,
-      firstPage,
+      petsConnection,
     );
     return (
       <>
@@ -178,30 +179,25 @@ export const PetFeed = iso(`
   }
 
   return function PetFeedComponent() {
-    const firstPage = useCell(data.firstPage);
-    if (firstPage.kind === 'Async.Pending') {
+    const page = useCell(data);
+    if (page.kind === 'Async.Pending') {
       return <p>Loading…</p>;
     }
-    if (firstPage.value.kind === 'Result.Err') {
+    if (page.value.kind === 'Result.Err') {
       return <p>The pets did not load.</p>;
     }
-    return <Pets firstPage={firstPage.value.value} />;
+    return <Pets page={page.value.value} />;
   };
 });
 
 type PetsProps = {
-  readonly firstPage: {
-    readonly edges: ReadonlyArray<{
-      readonly node: {
-        readonly name: string;
-        readonly Avatar: () => JSX.Element;
-      };
-    }>;
-    readonly pageInfo: {
-      readonly hasNextPage: boolean;
-      readonly endCursor: Option<Cursor>;
-    };
-  };
+  readonly page: Extract<
+    Extract<
+      ReturnType<Root__PetFeed__param['data']['getUnsafe']>,
+      { readonly kind: 'Async.Ready' }
+    >['value'],
+    { readonly kind: 'Result.Ok' }
+  >['value'];
 };
 
 function NextPage({
@@ -228,9 +224,9 @@ function NextPage({
 }
 ```
 
-The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. It returns a cell of an `Async<Result<…>>` value, and the hook renders the component again when this value changes. `loadMore` returns an object with the field `petsConnection`, so `loadPage` takes the cell out of it. `PetFeedComponent` renders `Pets` only after the first page has loaded, because the hook needs its value.
+The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. It returns a cell of an `Async<Result<…>>` value, and the hook renders the component again when this value changes. `loadMore` returns a cell of an object with the field `petsConnection`, so `loadPage` uses `mapCell` to make a cell of the value of `petsConnection`. `PetFeedComponent` renders `Pets` only after the first page has loaded, because the hook needs its value.
 
-Both selections of `petsConnection` have the same arms, so the items of all pages have the same type.
+The [unwraps](./unwrapping.md) `Async*` and `Result*` of `PetFeed` remove the `Async` and the `Result` of the first page, so its selection has no `match`. The hook handles these two layers of each later page, so the selection in `loadMore` keeps them and has a `match`. Both select the same fields, so the items of all pages have the same type.
 
 ### What the hook returns
 

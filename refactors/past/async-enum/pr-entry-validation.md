@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-The PR is built and on `i2` (PR 2520, commit 397404ad19). A literal with an entry before a field, or with an unwrap, can get one of four new errors. No generated file, no plan and no run-time behavior changes.
+The PR is built and on `i2` (PR 2520, commit 397404ad19). A literal with an entry before a field, or with an unwrap, can break one of four new rules. Rule 1 has a message of its own, and the other three share one. No generated file, no plan and no run-time behavior changes.
 
 ## What
 
@@ -29,24 +29,24 @@ Pet.funFact: Cell<Async<Result<String>>>
 
    ```text
    Async(*await) Result(*catch) { *catch *catch *await name }
-   No layer is left at `name` for `*catch`.
+   `*catch` does not fit `Async<Result<String>>`.
    ```
 
 3. A name must stand at a layer of the unwrap that introduced it. The entry next to the field is for the outermost layer that no star removes.
 
    ```text
    Result(*catch) { *catch name }
-   `*catch` is introduced by `Result`, and the layer at its position is `Async`.
+   `*catch` does not fit `Async<Result<String>>`.
    ```
 
 4. A layer inside a `Cell` can only be removed if the `Cell` is removed first, by the same unwrap or by one that stands before it, on the same selection set or on one further out. This holds for a name and for a star. The error of a name is at the entry, and the error of a star is at the field.
 
    ```text
    Async(*await) { *await funFact }
-   `*await` cannot remove a layer of `funFact`, because the `Cell` of `funFact` is around it, and no `Cell` before `Async` removes that cell.
+   `*await` does not fit `Cell<Async<Result<String>>>`.
 
    Async* { funFact }
-   `Async*` cannot remove a layer of `funFact`, because the `Cell` of `funFact` is around it, and no `Cell` before `Async` removes that cell.
+   `Async*` does not fit `Cell<Async<Result<String>>>`.
    ```
 
 These literals are valid.
@@ -65,8 +65,8 @@ Cell* Async(*await) Result* { *_ funFact }
 - The entry nearest to the field is for the outermost layer that no star removes, and each further entry is for such a layer further in.
 - An entry with a name removes its layer. `*_` keeps its layer.
 - A starred unwrap removes each layer of its type that has no entry. If several selection sets around a field have an unwrap of that type, the nearest one decides whether a star removes such a layer, and the first starred one of them removes it.
-- At a layer whose type is starred, an entry is for the layer only if it has a name that this type introduced. Otherwise the star removes the layer, and the entry is for a layer further in. A `*_` is therefore never for a layer whose type is starred, and `Async* { *_ name }` with `name` of the type `Async<String>` is the error ``No layer is left at `name` for `*_`.``
-- A name at a `Cell` layer that stays has the error of rule 4 if a layer of its type is further in, and the error of rule 3 otherwise.
+- At a layer whose type is starred, an entry is for the layer only if it has a name that this type introduced. Otherwise the star removes the layer, and the entry is for a layer further in. A `*_` is therefore never for a layer whose type is starred, and `Async* { *_ name }` with `name` of the type `Async<String>` is the error `` `*_` does not fit `Async<String>`.``
+- A name at a `Cell` layer that stays breaks rule 4 if a layer of its type is further in, and rule 3 otherwise.
 - Rule 4 also counts the `Cell` layers of a field whose braces are around the selection, if they are at the outside of the type of that field, before its first enum, and if the type that removes the layer stands outside of these braces. The owner decided that the braces after an arm are on the payload as it is at that place, and the check for a `Cell` in the payload of an arm is not in this PR.
 - A selection with a name that is not in scope gets only that error.
 - If `check_unwraps` reports an error in a literal, or if text in the parentheses of a type did not parse, the entries of that literal are not checked.
@@ -149,8 +149,8 @@ No question of this PR needs the owner.
 
 - A `*_` is never for a layer with a star, so no entry keeps such a layer at one field. The owner has not stated the case of `*_`. The other option gives the `*_` the layer, which then stays at that field.
 - An entry is for its layer also if a nearer selection set has the type of the layer starred, as in `Async(*await) { later: Async* { *await name } }`. The other option is an error at the entry.
-- Nothing is in scope past a `fn`, so a name from outside a nested `fn` has the message of rule 1. `check_unwraps` does not follow this yet. It reports a name that is introduced outside a nested `fn` and again inside it, as [pr-unwrap-validation.md](./pr-unwrap-validation.md) built it: `Async(*x) { load: fn() => Result(*x) { name } }` has the error `` `Async` already introduces the name `*x`.``
+- Nothing is in scope past a `fn`, so a name from outside a nested `fn` has the message of rule 1. `check_unwraps` does not follow this yet. It reports a name that is introduced outside a nested `fn` and again inside it, as [pr-unwrap-validation.md](./pr-unwrap-validation.md) built it: `Async(*x) { load: fn() => Result(*x) { name } }` has the error ``The name `*x` is declared more than once.``
 - The check for a `Cell` in the payload of an arm of a `match` or of a `when` is not in this PR.
-- The messages of rule 4 give no advice to write `Cell*`, because in `Cell(*live) Async(*await) { *await *_ funFact }` the `Cell` is an unwrap and the `*_` keeps the cell.
+- The message of rule 4 gives no advice to write `Cell*`, because in `Cell(*live) Async(*await) { *await *_ funFact }` the `Cell` is an unwrap and the `*_` keeps the cell.
 - A `match` on a layer that an unwrap removes is not reported. [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md) reports it, because nothing is removed before it.
 - A layer of another enum than `Async`, `Result` and `Option`, such as `Access`, is a layer, and an entry with a name at it breaks rule 3.

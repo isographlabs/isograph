@@ -184,12 +184,14 @@ import { loaded } from '../data/latestRecord';
 export const careGuide = iso(`
   field Pet.careGuide to Cell<Async<Result<_>>>
 `)(() => {
-  const guide = import('./CareGuide').then((module) => module.CareGuide);
+  const guide = import('./CareGuidePanel').then(
+    (module) => module.CareGuidePanel,
+  );
   return applyDirectly(loaded(wrapPromise(guide)));
 });
 ```
 
-[Pagination](./pagination.md#the-field) contains `loaded`, which returns a cell of an `Async` with a `Result` in it, as the type after `to` says. TypeScript takes the type in place of the `_` from the function, so a component that selects `careGuide` gets the type of `CareGuide`. You can't select anything on a `_`, and `_` can't stand in any other type, such as the type of a parameter.
+[Pagination](./pagination.md#the-field) contains `loaded`, which returns a cell of an `Async` with a `Result` in it, as the type after `to` says. TypeScript takes the type in place of the `_` from the function, so a component that selects `careGuide` gets the type of `CareGuidePanel`. You can't select anything on a `_`, and `_` can't stand in any other type, such as the type of a parameter.
 
 ### Fields with a cleanup
 

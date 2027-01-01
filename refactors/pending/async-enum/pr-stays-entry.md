@@ -12,14 +12,14 @@ This change adds tests and one section of a guide, and it changes no code of the
 
 A `*_` changes the result only if another entry is further from the field, as in `*live *_ name`. That entry is then for a layer inside the layer of the `*_`, which no entry can be for without the `*_`.
 
-A `*_` is never for a layer whose type is starred. The star removes that layer, and the `*_` is for a layer further in. So `field Pet.PetCard => Async* { *_ name }` with `Pet.name: Async<String>` is the error ``No layer is left at `name` for `*_`.``
+A `*_` is never for a layer whose type is starred. The star removes that layer, and the `*_` is for a layer further in. So `field Pet.PetCard => Async* { *_ name }` with `Pet.name: Async<String>` is the error `` `*_` does not fit `Async<String>`.``
 
 Everywhere else the layer of a `*_` stays without it. Such a `*_` is valid, and the compiler reports nothing for it. With `Pet.name: Cell<Cell<String>>`, `=> Cell(*live) { *_ *live name }` is the same as `=> Cell(*live) { *live name }`.
 
 Each PR of the minimum already does its part for a `*_`, and this change touches none of that code.
 
 - The parser stores it as `LayerEntry::Stays` ([pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md)).
-- `entry_layers` gives its layer `removed_by: None`. A `*_` without a layer gets the error ``No layer is left at `name` for `*_`.``, and a `*_` gets no other error ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md)).
+- `entry_layers` gives its layer `removed_by: None`. A `*_` without a layer gets an error such as `` `*_` does not fit `Async<String>`.``, and a `*_` gets no other error ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md)).
 - `layered_type` writes a layer without a `removed_by` into the type of the field. `selection_set_layers` writes a `Variants` for such a layer if a removed layer is inside it ([pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md)).
 - `removeLayers` reads only the `layers` of the plan ([pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md)).
 
@@ -41,7 +41,7 @@ data: ReadonlyCell<Async<{ readonly microchip: Option<string> }>>;
 1. The parser stores the entries of `microchip` in written order: `Name(await)` and `Stays`.
 2. `check_unwraps` reports nothing for `Cell*` and `Async(*await)`.
 3. `entry_layers` gets the layers `Option`, `Cell` and `Async` from `type_layers`. `*_` is nearest to the field and is for the `Option`, which gets `removed_by: None`. `Cell*` removes the `Cell`, and `*await` is for the `Async`, whose `removed_by` is the `Async(*await)` of the declaration.
-4. `entry_errors` reports nothing. With `*await microchip`, `*await` is for the `Option`, and the author gets `` `*await` is introduced by `Async`, and the layer at its position is `Option`.``
+4. `entry_errors` reports nothing. With `*await microchip`, `*await` is for the `Option`, and the author gets `` `*await` does not fit `Option<Cell<Async<String>>>`.``
 5. `layered_type` writes `Option<string>` for `microchip`, and `block_type` writes the type of `data` above.
 6. The generated plan of the field has two steps, shown without arguments and casts. The compiler has not written this plan.
 

@@ -33,7 +33,7 @@ fn(ids: Array<PresidentId>) => Cell* {
 - The braces on an empty list give an empty array.
 - A `Cell` that stays needs an unwrap of `Cell` before the braces go into it, as today.
 - A `Cell` that comes from a type argument is a layer too. With `struct Box<T> { content: T }` and `Root.box: Box<Cell<Pet>>`, `=> Cell* { box { content { name } } }` is valid, and `content` is a cell of `{ name }`. On `i2` it is the error ``Field `Cell<Pet>.name` is not defined.``, because `field_target` and `field_cells_at_outside` read the declared type `T`. The same holds for the payload of an arm, as in `Some => { number }` on an `Option<Cell<Kennel>>`. The PR deletes the line about both in `~/code/pico/plan-iso/i2/known-bugs.md`.
-- A field that is declared on a list, such as `field<T> Array<T>.count`, is not selected in the braces after a list, because these braces are on the item. Today this holds for a member of a struct only. [The owner decides](#the-owner-decides) whether it stays so.
+- A field that is declared on a list, such as `field<T> Array<T>.count`, is not selected in the braces after a list, because these braces are on the item. Today this holds for a member of a struct only. [Built as written](#built-as-written) has the selections that go.
 
 ### The types and the signatures
 
