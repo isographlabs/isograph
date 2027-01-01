@@ -1,5 +1,7 @@
 # `readAsync` suspends a component on `Async.Pending`
 
+This is built, as [PR 2548](https://github.com/isographlabs/isograph/pull/2548), [PR 2549](https://github.com/isographlabs/isograph/pull/2549) and [PR 2550](https://github.com/isographlabs/isograph/pull/2550).
+
 `readAsync(value)` takes an `Async<T>`, returns the payload of `Ready`, and throws the promise that `Pending` holds, so that React shows the fallback of the nearest `Suspense`. The promise never rejects. It resolves when the cell of the field or of the unwrap that the `Async` comes from gets another value.
 
 ## `InfalliblePromise<T>`
