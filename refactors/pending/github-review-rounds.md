@@ -73,13 +73,43 @@ Lucas selects `1 failed check on v3`. The comparison stays visible while the rig
 
 When there is no annotation, the panel shows the failed job or step GitHub provides. If logs require access the viewer lacks, it says `Job logs are unavailable` and links to the job. If a check has a newer attempt, the older one retains its own result. A passing v2 run or a v3 rerun in progress supplies no information about whether the failed assertion passed in the attempt Lucas opened. [GitHub check runs for a commit](https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference) [GitHub check annotations](https://docs.github.com/en/rest/checks/runs#list-check-run-annotations) [GitHub Actions workflow jobs](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt)
 
-## 5. The review form makes the destination of the draft explicit
+## 5. The reviewer can read what the author and agent did
+
+A code tour in Origin groups related edits beside their diffs. The product documentation says a tour may use notes from the agent that authored the PR, including the approach and what it tested. A reviewer can pass a section or passage to chat. The demo uses the same placement for an optional author account of the work on GitHub PR #42. [Origin Code Tours](https://docs.grok.com/build/agents-window/origin/code-tours)
+
+After pushing v3, Priya opens `Share author context` on `c43fe19`. She gives Lucas a reading order by connecting each purpose to its hunks. She writes that she changed the reset path to use the upstream helper and that an agent drafted the new attempt-zero test, which she edited. She previews the note and the excerpt she selected for the PR’s readers, then shares them. Lucas opens `Author context` beside `Changes to the PR` while keeping v2 → v3 selected.
+
+```text
+Author context · Shared by Priya for v3 c43fe19
+
+Use the rebased retry helper
+  [src/retry.ts · retryAfterReset]    Priya says she changed this path.
+Cover reset at attempt zero
+  [src/retry.test.ts · line 88]       Priya says an agent drafted the test and she edited it.
+  [Shared session excerpt]
+  The session reports a passing local run. Its checkout is unknown.
+  [GitHub check on c43fe19 failed]    Expected 250 ms, received 0 ms.
+```
+
+Selecting a hunk opens its diff beside the note. The file list, private draft and check are still a click away. The group and attribution come from Priya’s shared note. The separate session excerpt shows only what she explicitly shared and what Lucas may read. The GitHub check comes from the check pane. A session’s claim about a local run stays labeled as such, even if it supplies an exact SHA. The comparison’s file list includes hunks outside the note’s groups.
+
+The demo stores the shared note as optional context for that PR and exact head, with the author’s identity and hunk links. GitHub continues to provide the PR, commits, reviews and checks. A note link carries its original head and requires access to the PR and the shared material. A hunk link with missing patch evidence says `Hunk unavailable` and offers the file diff where available. When there is no note, the diff opens on its own. When an excerpt is withheld or cannot be loaded, the note remains readable and shows `Session excerpt unavailable`. When someone pushes again, Lucas can keep reading the note at `c43fe19` and separately open the new diff. The client displays attribution only where the available note or shared evidence supports it.
+
+## 6. The review form makes the destination of the draft explicit
 
 Lucas clicks `1 private draft on v2`. The form shows his exact text beside the old excerpt. Because the old line has two possible destinations, it says `Choose a line in the current PR diff to publish this inline comment`. `Open current diff`, `Use as review summary` and `Keep draft` are available. Selecting a candidate in the thread panel only navigates. Lucas has to select the actual line in `Full PR at v3` to attach his draft there. If no line in the current diff is eligible, he can keep the draft or move its text into the review summary. These choices leave the original GitHub thread attached to its original comment.
 
 Lucas opens `src/retry.test.ts:88` from the check, chooses the line in the current diff, and edits his draft to `Attempt zero returns 0 ms after reset. Can we keep the 250 ms minimum here?` The form previews the text, current code and destination as `Lucas · PR #42 · v3 c43fe19 · src/retry.test.ts:88 · Right side`. The final button says `Submit review · Request changes`. Saving the draft says `Private draft saved in this client`. Successful submission shows `Published on GitHub` and a link to the review. In read-only access the form shows the missing permission and a GitHub link. If an existing GitHub pending review prevents creating a fresh one, the client preserves the local text and links to the pending review for inspection. [GitHub’s review creation inputs](https://docs.github.com/en/graphql/reference/pulls#addpullrequestreviewinput) [GitHub’s draft review thread inputs](https://docs.github.com/en/graphql/reference/pulls#draftpullrequestreviewthread)
 
 If the head moves before submission, the form shows `PR updated while you were reviewing. Compare c43fe19 with the new head.` The text survives, and Lucas confirms the intended line against the new head before sending. The app checks the PR head immediately before sending and includes the reviewed commit in the write. The documented review API accepts a commit argument and does not promise an atomic current-head check. If a push races with an accepted submission, the receipt shows the commit GitHub actually reviewed. If GitHub rejects the write, the draft stays private. After a timeout, the app checks whether the review appeared before offering to send again. [GitHub’s commit argument and submission endpoints](https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request)
+
+## 7. The author can send a published review question to an agent
+
+After Lucas publishes his request for changes, Priya opens the thread at `src/retry.test.ts:88`. `Prepare agent task` opens a preview in the same pane. The preview shows the destination workspace, repository, PR #42, exact head `c43fe19`, the published thread link and text, and links to the reset hunk and the failing check attempt. Priya edits the task to `Keep the 250 ms minimum at attempt zero after reset. Run the attempt-zero and cap tests and return a patch.` Before sending, she sees the context the agent will receive. The preview contains no private review drafts, raw job logs or unshared session messages.
+
+`Send to agent` is available for a configured workspace that is authorized to read the repository and start the task. The client checks the PR head before sending. If it moved, the task text survives and Priya must reopen the relevant diff and confirm the new target. Acknowledgment from the workspace gives `Task started for c43fe19` and a task link. While sending, the pane says `Sending`. If the request times out, it shows `Delivery unconfirmed` and links to the workspace so Priya can check whether a task started before sending again. A rejected request leaves the preview editable. Without a usable workspace, the pane gives the reason and the published GitHub thread remains available.
+
+The agent works from the stated commit in an isolated workspace and returns a proposed patch and its test report. Priya can inspect those beside the original question, then apply and push the change through her ordinary GitHub workflow. Lucas sees the actual push in the next comparison. He decides whether to submit another review. The agent task uses its own workspace grant. GitHub separately authorizes pushes, review submissions and thread resolution.
 
 ## The screen works with incomplete GitHub history
 
@@ -92,3 +122,5 @@ When both exact patch endpoints are known, the GitHub compare API can supply pai
 The demo-wide `Show how Isograph works` switch controls the explanations. With it off, there is no explanation text between code and a review action. With it on, `Why do we show two possible lines?` opens the component selection, its generated parameter type and a small TypeScript example. The draft composer can render the possible lines for navigation. The example shows a type error if a caller passes a candidate location directly to the function that sends an inline comment, which requires a confirmed location in the current PR diff. The example uses public sample code and no private reviews.
 
 `What did opening this failed check load?` shows the nested `fn` that requests the selected attempt’s details after the click. The header’s check result is already available, and remains readable if the details request fails. The explanation links to the actual selection and generated type of the deployed demo when those exist. [The mental model for nested `fn`](../../docs-website/docs/design-docs/mental-model.md#fn) [The demo’s explanation switch](./github-demo.md#the-small-explanations-beside-the-feature)
+
+`Why can I read the diff while the session loads?` shows the nested `fn` that requests the shared excerpt on click and the generated parameter type for the note panel. A public example shows how TypeScript narrows the excerpt’s available and unavailable results. The diff and its GitHub check use their own inputs. The server checks the viewer’s access before returning any shared excerpt.
