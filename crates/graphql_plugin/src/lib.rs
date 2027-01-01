@@ -36,9 +36,6 @@ const STORE: &str = "GraphQLStore";
 /// The type of the global `graphqlFetch`.
 const FETCH: &str = "GraphQLFetch";
 
-/// A bundler removes a call with this mark if nothing uses its result.
-const PURE: &str = "/* @__PURE__ */";
-
 /// Reports the syntax errors of a GraphQL schema, and defines a struct and the
 /// fields of each object type with a field `id: ID!`, and the fields of the
 /// query type on `Root`. A field reads from the global `graphqlStore`. The
@@ -321,7 +318,7 @@ fn fields_text<TProfile: CompilationProfile>(
             };
             let convert = conversion(value);
             format!(
-                "export const {object}${name} = {PURE} store.{function}('{object}', '{name}', {convert});\n"
+                "export const {object}${name} = store.{function}('{object}', '{name}', {convert});\n"
             )
             .wrap_some()
         })
@@ -491,7 +488,7 @@ fn conversion(type_: &GraphQLType) -> String {
     match type_ {
         GraphQLType::NonNull(type_) => non_null_conversion(type_),
         GraphQLType::Nullable(type_) => {
-            format!("{PURE} store.option({})", non_null_conversion(type_))
+            format!("store.option({})", non_null_conversion(type_))
         }
     }
 }
@@ -502,7 +499,7 @@ fn non_null_conversion(type_: &NonNullType) -> String {
             Some(scalar) => format!("store.value<{}>", scalar.to_lowercase()),
             None => format!("store.record<import('../../types').{name}>"),
         },
-        NonNullType::List(item) => format!("{PURE} store.list({})", conversion(item)),
+        NonNullType::List(item) => format!("store.list({})", conversion(item)),
     }
 }
 
@@ -634,7 +631,7 @@ mod tests {
             field.files[0].content().0,
             "import * as store from './store';
 
-export const Query$version = /* @__PURE__ */ store.readScalar('Query', 'version', store.value<string>);
+export const Query$version = store.readScalar('Query', 'version', store.value<string>);
 "
         );
     }
@@ -795,7 +792,7 @@ export const Query$version = /* @__PURE__ */ store.readScalar('Query', 'version'
             field.files[0].content().0,
             "import * as store from './store';
 
-export const Query$tags = /* @__PURE__ */ store.readScalar('Query', 'tags', /* @__PURE__ */ store.option(/* @__PURE__ */ store.list(store.value<string>)));
+export const Query$tags = store.readScalar('Query', 'tags', store.option(store.list(store.value<string>)));
 "
         );
     }

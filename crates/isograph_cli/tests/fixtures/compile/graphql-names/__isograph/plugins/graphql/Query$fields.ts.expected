@@ -1,15 +1,15 @@
 import * as store from './store';
 
-export const Query$class = /* @__PURE__ */ store.readScalar('Query', 'class', store.value<number>);
-export const Query$constructor = /* @__PURE__ */ store.readScalar('Query', 'constructor', store.value<number>);
-export const Query$default = /* @__PURE__ */ store.readScalar('Query', 'default', store.value<number>);
-export const Query$field = /* @__PURE__ */ store.readScalar('Query', 'field', store.value<number>);
-export const Query$fn = /* @__PURE__ */ store.readScalar('Query', 'fn', store.value<number>);
-export const Query$kind = /* @__PURE__ */ store.readScalar('Query', 'kind', store.value<number>);
-export const Query$match = /* @__PURE__ */ store.readScalar('Query', 'match', store.value<number>);
-export const Query$pet = /* @__PURE__ */ store.readLink('Query', 'pet', store.record<import('../../types').Pet>);
-export const Query$result = /* @__PURE__ */ store.readScalar('Query', 'result', store.value<number>);
-export const Query$self = /* @__PURE__ */ store.readScalar('Query', 'self', store.value<number>);
-export const Query$value = /* @__PURE__ */ store.readScalar('Query', 'value', store.value<number>);
-export const Query$variables = /* @__PURE__ */ store.readScalar('Query', 'variables', store.value<number>);
-export const Query$when = /* @__PURE__ */ store.readScalar('Query', 'when', store.value<number>);
+export const Query$class = store.readScalar('Query', 'class', store.value<number>);
+export const Query$constructor = store.readScalar('Query', 'constructor', store.value<number>);
+export const Query$default = store.readScalar('Query', 'default', store.value<number>);
+export const Query$field = store.readScalar('Query', 'field', store.value<number>);
+export const Query$fn = store.readScalar('Query', 'fn', store.value<number>);
+export const Query$kind = store.readScalar('Query', 'kind', store.value<number>);
+export const Query$match = store.readScalar('Query', 'match', store.value<number>);
+export const Query$pet = store.readLink('Query', 'pet', store.record<import('../../types').Pet>);
+export const Query$result = store.readScalar('Query', 'result', store.value<number>);
+export const Query$self = store.readScalar('Query', 'self', store.value<number>);
+export const Query$value = store.readScalar('Query', 'value', store.value<number>);
+export const Query$variables = store.readScalar('Query', 'variables', store.value<number>);
+export const Query$when = store.readScalar('Query', 'when', store.value<number>);

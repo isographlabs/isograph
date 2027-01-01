@@ -1,5 +1,5 @@
 import * as store from './store';
 
-export const Query$count = /* @__PURE__ */ store.readScalar('Query', 'count', store.value<number>);
-export const Query$pet = /* @__PURE__ */ store.readLink('Query', 'pet', /* @__PURE__ */ store.option(store.record<import('../../types').Pet>));
-export const Query$pets = /* @__PURE__ */ store.readLinks('Query', 'pets', store.record<import('../../types').Pet>);
+export const Query$count = store.readScalar('Query', 'count', store.value<number>);
+export const Query$pet = store.readLink('Query', 'pet', store.option(store.record<import('../../types').Pet>));
+export const Query$pets = store.readLinks('Query', 'pets', store.record<import('../../types').Pet>);

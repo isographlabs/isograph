@@ -1,14 +1,14 @@
 import * as store from './store';
 
-export const Pet$age = /* @__PURE__ */ store.readScalar('Pet', 'age', store.value<number>);
-export const Pet$allergies = /* @__PURE__ */ store.readScalar('Pet', 'allergies', /* @__PURE__ */ store.option(/* @__PURE__ */ store.list(store.value<string>)));
-export const Pet$checkIns = /* @__PURE__ */ store.readLinks('Pet', 'checkIns', store.record<import('../../types').CheckIn>);
-export const Pet$clinic = /* @__PURE__ */ store.readLink('Pet', 'clinic', /* @__PURE__ */ store.option(store.record<import('../../types').Clinic>));
-export const Pet$favoritePhrase = /* @__PURE__ */ store.readScalar('Pet', 'favoritePhrase', /* @__PURE__ */ store.option(store.value<string>));
-export const Pet$name = /* @__PURE__ */ store.readScalar('Pet', 'name', store.value<string>);
-export const Pet$nickname = /* @__PURE__ */ store.readScalar('Pet', 'nickname', /* @__PURE__ */ store.option(store.value<string>));
-export const Pet$nicknames = /* @__PURE__ */ store.readScalar('Pet', 'nicknames', /* @__PURE__ */ store.list(store.value<string>));
-export const Pet$owners = /* @__PURE__ */ store.readLinks('Pet', 'owners', store.record<import('../../types').Person>);
-export const Pet$potentialBestFriends = /* @__PURE__ */ store.readLinks('Pet', 'potentialBestFriends', store.record<import('../../types').Pet>);
-export const Pet$tagline = /* @__PURE__ */ store.readScalar('Pet', 'tagline', store.value<string>);
-export const Pet$weightHistory = /* @__PURE__ */ store.readScalar('Pet', 'weightHistory', /* @__PURE__ */ store.option(/* @__PURE__ */ store.list(/* @__PURE__ */ store.option(store.value<number>))));
+export const Pet$age = store.readScalar('Pet', 'age', store.value<number>);
+export const Pet$allergies = store.readScalar('Pet', 'allergies', store.option(store.list(store.value<string>)));
+export const Pet$checkIns = store.readLinks('Pet', 'checkIns', store.record<import('../../types').CheckIn>);
+export const Pet$clinic = store.readLink('Pet', 'clinic', store.option(store.record<import('../../types').Clinic>));
+export const Pet$favoritePhrase = store.readScalar('Pet', 'favoritePhrase', store.option(store.value<string>));
+export const Pet$name = store.readScalar('Pet', 'name', store.value<string>);
+export const Pet$nickname = store.readScalar('Pet', 'nickname', store.option(store.value<string>));
+export const Pet$nicknames = store.readScalar('Pet', 'nicknames', store.list(store.value<string>));
+export const Pet$owners = store.readLinks('Pet', 'owners', store.record<import('../../types').Person>);
+export const Pet$potentialBestFriends = store.readLinks('Pet', 'potentialBestFriends', store.record<import('../../types').Pet>);
+export const Pet$tagline = store.readScalar('Pet', 'tagline', store.value<string>);
+export const Pet$weightHistory = store.readScalar('Pet', 'weightHistory', store.option(store.list(store.option(store.value<number>))));

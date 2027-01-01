@@ -1,5 +1,5 @@
 import * as store from './store';
 
-export const Pet$checkIns = /* @__PURE__ */ store.readLinks('Pet', 'checkIns', store.record<import('../../types').CheckIn>);
-export const Pet$name = /* @__PURE__ */ store.readScalar('Pet', 'name', store.value<string>);
-export const Pet$nickname = /* @__PURE__ */ store.readScalar('Pet', 'nickname', store.value<string>);
+export const Pet$checkIns = store.readLinks('Pet', 'checkIns', store.record<import('../../types').CheckIn>);
+export const Pet$name = store.readScalar('Pet', 'name', store.value<string>);
+export const Pet$nickname = store.readScalar('Pet', 'nickname', store.value<string>);

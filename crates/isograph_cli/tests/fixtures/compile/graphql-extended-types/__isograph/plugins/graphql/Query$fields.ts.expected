@@ -1,4 +1,4 @@
 import * as store from './store';
 
-export const Query$pet = /* @__PURE__ */ store.readLink('Query', 'pet', store.record<import('../../types').Pet>);
-export const Query$version = /* @__PURE__ */ store.readScalar('Query', 'version', store.value<number>);
+export const Query$pet = store.readLink('Query', 'pet', store.record<import('../../types').Pet>);
+export const Query$version = store.readScalar('Query', 'version', store.value<number>);

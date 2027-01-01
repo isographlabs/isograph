@@ -133,7 +133,7 @@ export const HomePage = iso(`
 - The generator of the host language is `typescript_artifacts`. It knows the plan and TypeScript. It imports the function of a field from the file of the plugin.
 - A binary passes its plugins to `isograph_cli::run`. The binary `isograph`, from the crate `ts_graphql_react_isograph_cli`, passes the plugin `graphql`. Its `main.rs` names the plugin, the generator and the package together.
 - A function of the plugin receives the database, the config of the plugin and one name, and returns what belongs to that name.
-- The files `store.ts` and `fetch.ts` are part of the plugin. The compiler copies them to `__isograph/plugins/graphql`, beside one file for each object type and one for each request. The file of a type, such as `Pet$fields.ts`, has the functions of all its fields. A bundler removes those that nothing uses. The runtime `@isograph/runtime` does not know plugins.
+- The files `store.ts` and `fetch.ts` are part of the plugin. The compiler copies them to `__isograph/plugins/graphql`, beside one file for each object type and one for each request. The file of a type, such as `Pet$fields.ts`, has the functions of all its fields. Rollup removes those that nothing uses, and esbuild keeps them. The runtime `@isograph/runtime` does not know plugins.
 
 ```text
 schema.graphql --> graphql_plugin --types, fields, steps--> core

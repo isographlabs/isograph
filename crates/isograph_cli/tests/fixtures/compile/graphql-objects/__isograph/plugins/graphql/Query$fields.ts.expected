@@ -1,7 +1,7 @@
 import * as store from './store';
 
-export const Query$noPet = /* @__PURE__ */ store.readLink('Query', 'noPet', /* @__PURE__ */ store.option(store.record<import('../../types').Pet>));
-export const Query$noPets = /* @__PURE__ */ store.readLinks('Query', 'noPets', store.record<import('../../types').Pet>);
-export const Query$pet = /* @__PURE__ */ store.readLink('Query', 'pet', store.record<import('../../types').Pet>);
-export const Query$pets = /* @__PURE__ */ store.readLinks('Query', 'pets', store.record<import('../../types').Pet>);
-export const Query$somePet = /* @__PURE__ */ store.readLink('Query', 'somePet', /* @__PURE__ */ store.option(store.record<import('../../types').Pet>));
+export const Query$noPet = store.readLink('Query', 'noPet', store.option(store.record<import('../../types').Pet>));
+export const Query$noPets = store.readLinks('Query', 'noPets', store.record<import('../../types').Pet>);
+export const Query$pet = store.readLink('Query', 'pet', store.record<import('../../types').Pet>);
+export const Query$pets = store.readLinks('Query', 'pets', store.record<import('../../types').Pet>);
+export const Query$somePet = store.readLink('Query', 'somePet', store.option(store.record<import('../../types').Pet>));
