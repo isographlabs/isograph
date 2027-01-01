@@ -98,10 +98,10 @@ The rules hold in each place where a type can stand in front of a selection set.
 
 ### Where the facts come from
 
-No memo is new. The PR adds two plain functions that each return one fact, and one function that reports the errors. It also adds a struct and a function to `enclosing_types.rs` of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md), because the `enclosing_types` of that PR returns the parsed types for a type in front of a selection set, and the rules of this PR need the types around a field, with three more facts about each.
+No memo is new. The PR adds two plain functions that each return one fact, and one function that reports the errors. It also adds the file `enclosing_types.rs`, with one struct and one function, because its rules need the types in front of the selection sets around a field.
 
 ```rust
-// crates/isograph_compiler/src/enclosing_types.rs, which pr-enum-in-front-validation.md adds
+// crates/isograph_compiler/src/enclosing_types.rs
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FnBetween { NoFn, NestedFn } // `NestedFn` if a nested `fn` stands between the type and the item
 pub(crate) struct EnclosingType {
@@ -147,7 +147,7 @@ Each variant of `EntryError` has one payload, and a message with several parts i
 
 #### `enclosing_types_of_item` returns the types around one item of a selection set
 
-It follows the same parents as the private `types_around_item` of that file. A starred type gives one item with `introduced: None`, and a type with a name gives one item with the name. A type whose parentheses hold another number of names breaks rule 3 of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) and gives no item.
+It is a plain function over the parse of one literal, it reads no memo, and it follows the parents of the path, as `declaration_around_item` does ([type_parameter_for_path.rs](../../../crates/isograph_compiler/src/type_parameter_for_path.rs#L328-L346)). A starred type gives one item with `introduced: None`, and a type with a name gives one item with the name. A type whose parentheses hold another number of names breaks rule 3 of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) and gives no item.
 
 - `fn_between` is `NestedFn` for each type that stands outside a nested `fn` around the item. The types after the `=>` of a `fn` are inside that `fn`, so they have `NoFn` for the selections of its selection set. Rule 2 and the stars of `entry_layers` read it.
 - `block` says in front of which selection set a type stands. `entry_layers` reads it for the nearest selection set that has a type, and rules 6 and 7 read it to compare where a `Cell` and another type stand.
@@ -219,7 +219,7 @@ After the two PRs before it, a name that no type introduces, an entry in the wro
 
 The line numbers are those of commit 5d038e111a on `i2`, before the PRs that this one depends on are built.
 
-1. `crates/isograph_compiler/src/enclosing_types.rs` of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) gets `FnBetween`, `EnclosingType` and `enclosing_types_of_item`. Each type that the function finds after a `SelectionItemParent::Loadable` has `NestedFn`.
+1. The PR adds `crates/isograph_compiler/src/enclosing_types.rs`, with `mod enclosing_types;` in [lib.rs](../../../crates/isograph_compiler/src/lib.rs#L7-L8). It has `FnBetween`, `EnclosingType` and `enclosing_types_of_item`. Each type that the function finds after a `SelectionItemParent::Loadable` has `NestedFn`.
 2. The PR adds `crates/isograph_compiler/src/validation/entries_before_field.rs`, with its `mod` in [validation.rs](../../../crates/isograph_compiler/src/validation.rs#L1-L5). `entry_errors` visits each path with `for_each_path_with_records` ([selectable_for_path.rs](../../../crates/isograph_compiler/src/selectable_for_path.rs#L205-L212)). For each `Selection` it calls `enclosing_types_of_item` once, with the parent of the selection, and reports `Unknown` and `OutsideFn` at `LiteralSpan(entry.location)`. `loadable_errors` (line 280) and `selectable_declaration_errors` (line 738) call it after `undeclared_variable_errors`.
 3. The PR adds `crates/isograph_compiler/src/type_layers.rs`, with `mod type_layers;` in [lib.rs](../../../crates/isograph_compiler/src/lib.rs#L34-L35), before `mod type_parameter_for_path;`. `type_layers` knows `Array` and `Cell` with `OpaqueBuiltIn::of_entity`, as `native_type` does ([native_type.rs](../../../crates/typescript_artifacts/src/native_type.rs#L16-L24)).
 4. The PR adds `crates/isograph_compiler/src/entry_layers.rs`, with `mod entry_layers;` in [lib.rs](../../../crates/isograph_compiler/src/lib.rs#L8-L9), after `mod entity_definition;`.
@@ -252,7 +252,7 @@ loadFacts: fn() => Cell* Async(*await) Result(*catch) {
 }
 ```
 
-`Cell*` removes the `Cell` of `funFact` by rule 3, and it removes nothing from `birthplace`, which has no `Cell`. A starred type is no error at a field that has no layer of its type. The component does not change, because nothing reads the types in front of a selection set yet. The entries of `PetDetails` and the starred types of `PetCard` have no error, so both demos compile, and that is what the demos show. A project with one of the new errors writes no generated file, so a demo cannot hold one, and the tests show the errors.
+`Cell*` removes the `Cell` of `funFact` by rule 3, and it removes nothing from `birthplace`, which has no `Cell`. A starred type is no error at a field that has no layer of its type. The component does not change, because nothing reads the types in front of a selection set yet. `PetDetails` has `*catch *_ favoritePhrase` since a commit on `i2` that is no part of this PR, so a demo shows `*_`. The entries of `PetDetails` and the starred types of `PetCard` have no error, so both demos compile, and that is what the demos show. A project with one of the new errors writes no generated file, so a demo cannot hold one, and the tests show the errors.
 
 ## Checks
 
@@ -270,7 +270,7 @@ pnpm --filter pets-demo typecheck && pnpm --filter pets-demo test && pnpm --filt
 ## Depends on
 
 - [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), which is not on `i2`. This PR reads its `Block`, `TypeInFront`, `TypeInFrontForm`, `SelectableDeclaration.types_in_front`, `Selection.entries` and `LayerEntry`.
-- [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md), which is not on `i2`, for the file `enclosing_types.rs` and its walk, for its rule that a name is introduced once, and for the file `types_in_front.rs` of the tests.
+- [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md), which is not on `i2`, for its rule that a name is introduced once, and for the file `types_in_front.rs` of the tests.
 - [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md), which is not on `i2`, for the entity `Cell` of `built_ins.iso` and for `OpaqueBuiltIn::Cell`. A type with a `Cell` layer can be declared only after it, so rules 6 and 7 need it. Changes 1 and 2 do not.
 - It depends on no PR for `_`. This file is written with the types that are on `i2`. There, the type of a field is an `IsoType`, and a field without `to` has none. If [opaque-type-underscore.md](./opaque-type-underscore.md) lands first, `type_layers` and `entry_layers` take the type that it gives a field, and the walk also ends at a `_`.
 - Each field of the GraphQL plugin is an `Async<Result<…>>` since commit 11962750b3, which is on `i2`.
