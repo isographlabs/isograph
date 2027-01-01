@@ -35,21 +35,69 @@ Response: {
 }
 
 Store: {
-  'Person 1.pets': [ '1', '2' ],
-  'Person 1.phone': '555 0100',
-  'Pet 1.age': 11,
-  'Pet 1.name': 'Makayla',
-  'Pet 1.owner': '1',
-  'Pet 2.age': 7,
-  'Query.pet': '1'
+  'Person 1.pets': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  },
+  'Person 1.phone': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '555 0100' }
+  },
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 1.owner': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  'Pet 2.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 7 } },
+  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
 }
 
 Page: {
   pet: {
-    name: 'Makayla',
-    owner: {
-      pets: [ { age: 11, id: '1' }, { age: 7, id: '2' } ],
-      phone: '555 0100'
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        name: {
+          kind: 'Async.Ready',
+          value: { kind: 'Result.Ok', value: 'Makayla' }
+        },
+        owner: {
+          kind: 'Async.Ready',
+          value: {
+            kind: 'Result.Ok',
+            value: {
+              pets: {
+                kind: 'Async.Ready',
+                value: {
+                  kind: 'Result.Ok',
+                  value: [
+                    {
+                      age: {
+                        kind: 'Async.Ready',
+                        value: { kind: 'Result.Ok', value: 11 }
+                      },
+                      id: '1'
+                    },
+                    {
+                      age: {
+                        kind: 'Async.Ready',
+                        value: { kind: 'Result.Ok', value: 7 }
+                      },
+                      id: '2'
+                    }
+                  ]
+                }
+              },
+              phone: {
+                kind: 'Async.Ready',
+                value: { kind: 'Result.Ok', value: '555 0100' }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

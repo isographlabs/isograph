@@ -35,22 +35,101 @@ Response: {
 }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.name': 'Makayla',
-  'Pet 2.name': 'Mimi',
-  'Pet 3.age': 4,
-  'Pet 3.name': 'Henry',
-  "Query.pet(id: '1')": '1',
-  "Query.pet(id: '2')": '2',
-  "Query.pet(id: '3')": '3'
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
+  'Pet 3.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 4 } },
+  'Pet 3.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Henry' } },
+  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  "Query.pet(id: '2')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
+  "Query.pet(id: '3')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '3' } }
 }
 
 Page: {
-  first: { Some: { name: 'Henry' } },
-  one: { Some: { name: 'Makayla' } },
-  other: { Some: { name: 'Mimi' } },
-  second: { Some: { age: { kind: 'Option.Some', value: 4 } } },
-  two: { Some: { age: { kind: 'Option.Some', value: 11 } } }
+  first: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        kind: 'Option.Some',
+        value: {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Henry' }
+          }
+        }
+      }
+    }
+  },
+  one: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        kind: 'Option.Some',
+        value: {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
+          }
+        }
+      }
+    }
+  },
+  other: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        kind: 'Option.Some',
+        value: {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Mimi' }
+          }
+        }
+      }
+    }
+  },
+  second: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        kind: 'Option.Some',
+        value: {
+          age: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: { kind: 'Option.Some', value: 4 }
+            }
+          }
+        }
+      }
+    }
+  },
+  two: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        kind: 'Option.Some',
+        value: {
+          age: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: { kind: 'Option.Some', value: 11 }
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 ## The second call

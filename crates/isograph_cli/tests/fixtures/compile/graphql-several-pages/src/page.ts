@@ -27,16 +27,30 @@ export const AgePage = iso(`
 
 export const PetPage = iso(`
   field Root.PetPage(id: String) {
-    pet(id) {
-      when Some {
-        PetCard
-        friend {
-          when Some {
-            id
-            name
+    match pet(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            PetCard
+            match friend {
+              Pending => {}
+              Ready => match {
+                Err => {}
+                Ok => match {
+                  None => {}
+                  Some => {
+                    id
+                    name
+                  }
+                }
+              }
+            }
+            loadAge: fn() => age
           }
         }
-        loadAge: fn() => age
       }
     }
   }

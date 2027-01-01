@@ -27,17 +27,38 @@ Response: {
 }
 
 Store: {
-  'Query query.query': 'query',
-  'Query query.version': 1,
-  'Query.id': 'query',
-  'Query.query': 'query',
-  'Query.version': 1
+  'Query query.query': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'query' } },
+  'Query query.version': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } },
+  'Query.id': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'query' } },
+  'Query.query': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'query' } },
+  'Query.version': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } }
 }
 
 Page: {
-  id: 'query',
-  query: { id: 'query', query: { version: 1 }, version: 1 },
-  version: 1
+  id: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'query' } },
+  query: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        id: 'query',
+        query: {
+          kind: 'Async.Ready',
+          value: {
+            kind: 'Result.Ok',
+            value: {
+              version: {
+                kind: 'Async.Ready',
+                value: { kind: 'Result.Ok', value: 1 }
+              }
+            }
+          }
+        },
+        version: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } }
+      }
+    }
+  },
+  version: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } }
 }
 
 ## The second call

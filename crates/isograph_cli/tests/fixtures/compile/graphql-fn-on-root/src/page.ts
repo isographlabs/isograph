@@ -5,9 +5,16 @@ export const Page = iso(`
     count
     loadPet: fn(id: String) => {
       count
-      pet(id) {
-        when Some {
-          name
+      match pet(id) {
+        Pending => {}
+        Ready => match {
+          Err => {}
+          Ok => match {
+            None => {}
+            Some => {
+              name
+            }
+          }
         }
       }
     }

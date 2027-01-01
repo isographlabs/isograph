@@ -17,14 +17,32 @@ query ($id: ID!) {
 Variables: { id: '1' }
 Response: { data: { node: { id: '1', age: 11, name: 'Makayla' } } }
 
-Store: { 'Pet 1.age': 11, 'Pet 1.name': 'Makayla' }
+Store: {
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  }
+}
 
 Page: {
   favoritePet: {
     id: '1',
     load: {
       requests: [ 1 ],
-      value: { age: { kind: 'Option.Some', value: 11 }, name: 'Makayla' }
+      value: {
+        age: {
+          kind: 'Async.Ready',
+          value: {
+            kind: 'Result.Ok',
+            value: { kind: 'Option.Some', value: 11 }
+          }
+        },
+        name: {
+          kind: 'Async.Ready',
+          value: { kind: 'Result.Ok', value: 'Makayla' }
+        }
+      }
     }
   }
 }

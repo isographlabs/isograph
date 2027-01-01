@@ -12,13 +12,31 @@ type VicePresident { id: ID!  name: String!  nickname: String }
 ```tsx
 export const VicePresidentPage = iso(`
   field Root.VicePresidentPage(id: String) {
-    vicePresident(id) { when Some { name, nickname } }
+    match vicePresident(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => { name, nickname }
+        }
+      }
+    }
   }
 `)(({ data }) => () => {
-  const found = readPromise(useCell(useCell(data).vicePresident)).Some;
-  return found == null ? 'nobody' : <Name name={found.name} />;
+  const found = useCell(useCell(data).vicePresident);
+  if (found.kind === 'Async.Pending') {
+    return 'Loading…';
+  }
+  if (found.value.kind === 'Result.Err') {
+    return 'The request failed.';
+  }
+  return found.value.value.kind === 'Option.None' ? 'nobody' : <Name name={found.value.value.value.name} />;
 });
-const Name = ({ name }: { name: ReadonlyCell<PromiseWrapper<string>> }) => readPromise(useCell(name));
+const Name = ({ name }: { name: ReadonlyCell<Async<Result<string>>> }) => {
+  const value = useCell(name);
+  return value.kind === 'Async.Ready' && value.value.kind === 'Result.Ok' ? value.value.value : null;
+};
 
 // the app
 const graphqlStore = createGraphQLStore();
@@ -27,18 +45,18 @@ const graphqlFetch: GraphQLFetch = (query, variables) =>
 iso(`fn(id: String) => VicePresidentPage(id)`)({ graphqlStore, graphqlFetch }, '3');
 ```
 
-- The value of `vicePresident`, `name` and `nickname` is a cell of a promise wrapper. A component that reads it suspends until the store has the value, and renders again when the store gets another value.
-- The value of `name` is a `string`, and the value of `nickname` is an `Option<string>`, because the schema has `String` without `!`.
+- The value of `vicePresident`, `name` and `nickname` is a cell of an `Async<Result<…>>`. It is `Async.Pending` until the store has the value, and a component that reads it renders again when the store gets another value.
+- The value in the `Ok` of `name` is a `string`, and the one of `nickname` is an `Option<string>`, because the schema has `String` without `!`.
 - Two top-level `fn`s that receive the same store share its values. On login, the app starts its pages with a new store.
 
 ## The store
 
 ```ts
 // crates/graphql_plugin/src/store.ts, which the compiler copies to __isograph/plugins/graphql/store.ts
-type StoreCell = ReadonlyCell<PromiseWrapper<unknown>> & {
+type StoreCell = ReadonlyCell<Async<Result<unknown>>> & {
   readonly write: (value: unknown) => void;
-  /** If the value is pending, each reader throws `error` until the next `write` or `clearError`. */
-  readonly writeError: (error: unknown) => void;
+  /** Makes a pending value an error until the next `write` or `clearError`. */
+  readonly writeError: () => void;
   /** The value is pending again if the cell has an error. */
   readonly clearError: () => void;
 };
@@ -49,7 +67,7 @@ export function createGraphQLStore(): GraphQLStore;
 ```
 
 - The store has one cell for each field of each object, with the arguments of the field. The key of an object is its type and its ID. The query type has the ID `null`.
-- `GraphQLStore` is an opaque type of the plugin, so a field can have the global parameter `graphqlStore: GraphQLStore`. `Plugin::entity` returns `store.ts` with this type, and also the files with the functions that the generated files use, such as `readScalar.ts`. The compiler always writes the files of a type.
+- `GraphQLStore` is an opaque type of the plugin, so a field can have the global parameter `graphqlStore: GraphQLStore`. `Plugin::entity` returns `store.ts` with this type, and also the files with the functions that the generated files use, such as `readField.ts`. The compiler always writes the files of a type.
 - `cell` creates the cell if the store does not have it. A cell is pending until its first write.
 - A value is what the server sent, also `null`. The value of a link is the ID of the object, `null`, or a list of IDs. The function of a field makes an `Option` from it.
 - A link follows its value. If the ID changes, the selection set is constructed for the new object, and then the cleanup of the previous one runs.
@@ -116,10 +134,11 @@ export const request = sendRequest(
 - An `Option` in the variables is sent as its value or as `null`. The compiler generates the conversion of each variable from its type in the schema. For `[Int]`, it is `inputOption(inputList(inputOption(inputValue)))`.
 - The step writes the fields of an object before the link to the object.
 - Nothing reads the value of the step. If its cleanup runs before the response arrives, nothing is written.
-- If the promise of `graphqlFetch` rejects, its reason is the error of the request. If the response has `errors`, the error is `new Error('The GraphQL request failed.', { cause: errors })`, and `data` is not written. The step writes the error into each field of the request that has no value and that it reaches from the query type, or from the object of the nested `fn`, through the links in the store. A field that has a value keeps it.
-- Before the step sends its request, each field of the request that has an error is pending again. A page that is opened again after a failed request therefore suspends until the new response arrives.
+- The request has failed if the promise of `graphqlFetch` rejects, or if the response has `errors` or no `data`. Nothing of the response is written. The step calls `writeError` for each field of the request that has no value and that it reaches from the query type, or from the object of the nested `fn`, through the links in the store. A field that has a value keeps it. Nothing keeps the error of the request.
+- If a function of an author throws while the response is written, the request has not failed. The exception is an unhandled rejection.
+- Before the step sends its request, each field of the request that has an error is pending again. A page that is opened again after a failed request is therefore pending until the new response arrives.
 - If a call made the error of a field pending again and is cleaned up before its response arrives, the field stays pending. A page that showed the error then waits until another request writes the field.
-- If a request fails while another one for the same field is running, and the field has no value, the field throws the error until the response of the other one arrives. An error boundary that already shows its fallback keeps it.
+- If a request fails while another one for the same field is running, and the field has no value, the field is `Result.Err` until the response of the other one arrives.
 - The last response that arrives decides the value of a field. If the response of an older call arrives after the one of a newer call, the store keeps the older value.
 - A nested `fn` has a plan of its own. If this plan constructs a field of the query type, it has a step of its own, which sends a request at each call.
 - A nested `fn` captures the value of a field that the enclosing selection set selects with equal arguments and an equal selection set, so its plan does not construct that field. In `field Root.Page { vicePresidents { name }, refresh: fn() => vicePresidents { name } }`, the plan of `refresh` has no step. A call of `refresh` returns the captured value, sends no request and does not fetch again.
@@ -168,8 +187,8 @@ fn request(db, client, config, root: &LoadablePlanKey, request_root: RequestRoot
 - The function of the step receives the record of the nested `fn` as `self`. The variable `$id` is `self.id`, and the response is written to the object with this type and ID.
 - `name` is not in the text, because `loadHomeState` captures it, so the plan has no step for it.
 - The type of the object is the entity of the first field in the plan that is not on every type. All these fields are on one record, so they have the same entity.
-- The query type needs a field `node` for which the query `node(id: $id)` is valid, such as `node(id: ID!): Node`. Its type is `Node` or `Node!`, the type of `id` is `ID!` or `ID`, and each other argument can be `null` or has a default value. The type of the object has to implement `Node`. Otherwise there is no such step, and the fields suspend until another request writes them.
-- If `node` is `null`, the error is `new Error('The server has no VicePresident with the ID 3.')`. Each field of the request without a value gets it, as for a response with `errors`.
+- The query type needs a field `node` for which the query `node(id: $id)` is valid, such as `node(id: ID!): Node`. Its type is `Node` or `Node!`, the type of `id` is `ID!` or `ID`, and each other argument can be `null` or has a default value. The type of the object has to implement `Node`. Otherwise there is no such step, and the fields are pending until another request writes them.
+- If `node` is `null`, the request has failed, as for a response with `errors`.
 - If the plan also reaches a field of the query type, it has two steps, and each one sends a request.
 
 ## What is not built
@@ -178,7 +197,7 @@ A page waits forever for a field of the schema that no request contains. The com
 
 - A field that is not from the plugin leads to an object of the schema. No query contains the fields of that object, also if the field is selected inside a query. Only a nested `fn` on that object requests the fields that it constructs.
 - A nested `fn` is on an object whose type does not implement `Node`, or the query type has no field `node` for which the query `node(id: $id)` is valid. The nested `fn` sends no request for the object.
-- A nested `fn` is around the `when` of a link that can be `null`, as in `vicePresident(id) { load: fn() => when Some { homeState } }`. This nested `fn` is on the `Option` and not on the object, and sends no request. In `vicePresident(id) { when Some { load: fn() => homeState } }`, the nested `fn` is on the object and sends one.
+- A nested `fn` is around the `when` of a link, as in `vicePresident(id) { load: fn() => when Ready { … } }`. This nested `fn` is on the `Async` and not on the object, and sends no request. In the arm `Some => { load: fn() => homeState }` of a `match`, the nested `fn` is on the object and sends one.
 - Another request changes a link to an object, or adds an object to a list, without the fields that a mounted page reads from that object.
 
 These parts do not exist either:

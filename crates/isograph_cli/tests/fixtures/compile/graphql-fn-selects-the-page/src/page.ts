@@ -5,6 +5,6 @@ export const PetCard = iso(`
   }
 `)(({ data }) => data);
 
-iso(`fn(id: String) => { pet(id) { when Some { age, PetCard } }, count }`);
+iso(`fn(id: String) => { match pet(id) { Pending => {}, Ready => match { Err => {}, Ok => match { None => {}, Some => { age, PetCard } } } }, count }`);
 
 iso(`fn() => count`);

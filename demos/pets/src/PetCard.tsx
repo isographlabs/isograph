@@ -1,5 +1,4 @@
 import { useCell } from '@isograph/react';
-import { readPromise } from '@isograph/runtime';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
@@ -12,14 +11,28 @@ export const PetCard = iso(`
 `)(({ data }) => {
   return function PetCardComponent() {
     const pet = useCell(data);
-    const name = readPromise(useCell(pet.name));
-    const age = readPromise(useCell(pet.age));
-    const tagline = readPromise(useCell(pet.tagline));
+    const name = useCell(pet.name);
+    const age = useCell(pet.age);
+    const tagline = useCell(pet.tagline);
+    if (
+      name.kind === 'Async.Pending' ||
+      age.kind === 'Async.Pending' ||
+      tagline.kind === 'Async.Pending'
+    ) {
+      return <p>Loading…</p>;
+    }
+    if (
+      name.value.kind === 'Result.Err' ||
+      age.value.kind === 'Result.Err' ||
+      tagline.value.kind === 'Result.Err'
+    ) {
+      return <p>The request failed.</p>;
+    }
     return (
       <a className="card" href={`#/pets/${pet.id}`}>
-        <strong>{name}</strong>
-        <span>{tagline}</span>
-        <small>Age: {age}</small>
+        <strong>{name.value.value}</strong>
+        <span>{tagline.value.value}</span>
+        <small>Age: {age.value.value}</small>
       </a>
     );
   };

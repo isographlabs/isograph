@@ -2,8 +2,14 @@
 // for the `age`.
 export const Page = iso(`
   field Root.Page {
-    pet {
-      load: fn() => age
+    match pet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          load: fn() => age
+        }
+      }
     }
   }
 `)(({ data }) => data);

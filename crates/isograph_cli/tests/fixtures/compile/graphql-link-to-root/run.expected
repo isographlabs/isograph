@@ -26,31 +26,89 @@ Response: {
 }
 
 Store: {
-  'Pet 1.name': 'Makayla',
-  'Pet 2.age': 7,
-  'Pet 2.name': 'Mimi',
-  'Query.count': 2,
-  "Query.pet(id: '2')": '2',
-  'Query.pets': [ '1', '2' ]
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 2.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 7 } },
+  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
+  'Query.count': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
+  "Query.pet(id: '2')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
+  'Query.pets': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  }
 }
 
 Page: {
-  pets: [
-    {
-      name: 'Makayla',
-      root: {
-        count: 2,
-        pet: { Some: { age: { kind: 'Option.Some', value: 7 } } }
-      }
-    },
-    {
-      name: 'Mimi',
-      root: {
-        count: 2,
-        pet: { Some: { age: { kind: 'Option.Some', value: 7 } } }
-      }
+  pets: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: [
+        {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
+          },
+          root: {
+            count: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 2 }
+            },
+            pet: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: {
+                  kind: 'Option.Some',
+                  value: {
+                    age: {
+                      kind: 'Async.Ready',
+                      value: {
+                        kind: 'Result.Ok',
+                        value: { kind: 'Option.Some', value: 7 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Mimi' }
+          },
+          root: {
+            count: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 2 }
+            },
+            pet: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: {
+                  kind: 'Option.Some',
+                  value: {
+                    age: {
+                      kind: 'Async.Ready',
+                      value: {
+                        kind: 'Result.Ok',
+                        value: { kind: 'Option.Some', value: 7 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     }
-  ]
+  }
 }
 
 ## The second call

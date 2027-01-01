@@ -11,9 +11,13 @@ Request 1:
 Variables: {}
 Response: { data: { count: 2 } }
 
-Store: { 'Root.count': 2 }
+Store: {
+  'Root.count': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } }
+}
 
-Page: { count: 2 }
+Page: {
+  count: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } }
+}
 
 ## The second call
 

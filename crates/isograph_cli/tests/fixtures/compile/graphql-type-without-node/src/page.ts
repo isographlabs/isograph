@@ -12,8 +12,14 @@ export const PetCard = iso(`
 
 export const Page = iso(`
   field Root.Page(id: String) {
-    pet(id) {
-      PetCard
+    match pet(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          PetCard
+        }
+      }
     }
   }
 `)(({ data }) => data);

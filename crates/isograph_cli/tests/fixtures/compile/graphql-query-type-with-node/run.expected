@@ -25,10 +25,27 @@ query ($id: ID!) {
 Variables: { id: 'query' }
 Response: { data: { node: { id: 'query', count: 2 } } }
 
-Store: { 'Query query.count': 2, 'Query.query': 'query' }
+Store: {
+  'Query query.count': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
+  'Query.query': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'query' } }
+}
 
 Page: {
-  query: { load: { requests: [ 2 ], value: 2 } }
+  query: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        load: {
+          requests: [ 2 ],
+          value: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 2 }
+          }
+        }
+      }
+    }
+  }
 }
 
 ## The second call

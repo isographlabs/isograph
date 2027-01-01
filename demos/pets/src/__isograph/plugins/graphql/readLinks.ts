@@ -1,10 +1,13 @@
 import {
+  type CleanupFn,
   type ItemCleanupPair,
   joinCleanupsOfArray,
 } from '@isograph/disposable-types';
-import type { PromiseWrapper, ReadonlyCell } from '@isograph/runtime';
+import type { ReadonlyCell } from '@isograph/runtime';
+import type { Async, Result } from '../../types';
 import { cellOf, type Input } from './cellOf';
 import { constructLatest } from './constructLatest';
+import { mapAsyncResult } from './mapAsyncResult';
 import { mapCell } from './mapCell';
 import { outputList } from './outputList';
 import type { Convert } from './store';
@@ -14,11 +17,25 @@ export const readLinks =
   <R>(type: string, field: string, convert: Convert<R>) =>
   (input: Input) => ({
     mergedSelectionSet: <C>(construct: (record: R) => ItemCleanupPair<C>) =>
-      constructLatest(cellOf(type, field, input), (ids) =>
-        joinCleanupsOfArray(outputList(convert)(ids).map(construct)),
+      constructLatest(
+        cellOf(type, field, input),
+        (value): ItemCleanupPair<Async<Result<ReadonlyArray<C>>>> => {
+          let cleanup: CleanupFn = () => {};
+          const constructed = mapAsyncResult(value, (ids) => {
+            const [records, cleanupRecords] = joinCleanupsOfArray(
+              outputList(convert)(ids).map(construct),
+            );
+            cleanup = cleanupRecords;
+            return records;
+          });
+          return [constructed, cleanup];
+        },
       ),
     readerSelectionSet: <C, T>(
-      constructed: ReadonlyCell<PromiseWrapper<ReadonlyArray<C>>>,
+      constructed: ReadonlyCell<Async<Result<ReadonlyArray<C>>>>,
       read: (record: C) => T,
-    ) => mapCell(constructed, (records) => records.map(read)),
+    ) =>
+      mapCell(constructed, (value) =>
+        mapAsyncResult(value, (records): ReadonlyArray<T> => records.map(read)),
+      ),
   });

@@ -29,17 +29,45 @@ Request 3:
 Variables: {}
 Response: { data: { count: 2 } }
 
-Store: { 'Query.count': 2, 'Query.pets': [ '1', '2' ] }
+Store: {
+  'Query.count': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
+  'Query.pets': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  }
+}
 
 Page: {
-  pets: [
-    {
-      root: { load: { requests: [ 2 ], value: 2 } }
-    },
-    {
-      root: { load: { requests: [ 3 ], value: 2 } }
+  pets: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: [
+        {
+          root: {
+            load: {
+              requests: [ 2 ],
+              value: {
+                kind: 'Async.Ready',
+                value: { kind: 'Result.Ok', value: 2 }
+              }
+            }
+          }
+        },
+        {
+          root: {
+            load: {
+              requests: [ 3 ],
+              value: {
+                kind: 'Async.Ready',
+                value: { kind: 'Result.Ok', value: 2 }
+              }
+            }
+          }
+        }
+      ]
     }
-  ]
+  }
 }
 
 ## The second call

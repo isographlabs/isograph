@@ -2,12 +2,19 @@
 // the parameter `first` of the `fn` and the ID of the pet.
 export const Page = iso(`
   field Root.Page(id: String, skip: Number) {
-    pet(id) {
-      when Some {
-        loadFriends: fn(first: Number) => friends(first, skip) {
-          name
-          friends(first, 0) {
-            age
+    match pet(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            loadFriends: fn(first: Number) => friends(first, skip) {
+              name
+              friends(first, 0) {
+                age
+              }
+            }
           }
         }
       }

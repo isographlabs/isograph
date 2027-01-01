@@ -2,12 +2,32 @@
 // the ones on the way to it.
 export const Page = iso(`
   field Root.Page {
-    pet {
-      friend {
-        when Some {
-          friend {
-            when Some {
-              load: fn() => name
+    match pet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          match friend {
+            Pending => {}
+            Ready => match {
+              Err => {}
+              Ok => match {
+                None => {}
+                Some => {
+                  match friend {
+                    Pending => {}
+                    Ready => match {
+                      Err => {}
+                      Ok => match {
+                        None => {}
+                        Some => {
+                          load: fn() => name
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }

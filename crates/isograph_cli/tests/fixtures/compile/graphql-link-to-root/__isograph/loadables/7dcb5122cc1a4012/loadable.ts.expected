@@ -5,7 +5,13 @@ import type {
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
-import { execute, readFields, selectVariant } from '@isograph/runtime';
+import {
+  execute,
+  readFields,
+  readMatch,
+  selectVariant,
+  wholeRecord,
+} from '@isograph/runtime';
 import {
   root as Pet__root__resolver,
   Page as Root__Page__resolver,
@@ -98,7 +104,7 @@ let recordPlan1: NestedPlan | null = null;
 const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Pet__name__resolver,
       selfKey: 'id',
       args: [
@@ -111,6 +117,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -138,7 +145,7 @@ let recordPlan2: NestedPlan | null = null;
 const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__count__resolver,
       selfKey: null,
       args: [
@@ -151,6 +158,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -194,27 +202,112 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: selectVariant('Option.Some'),
+      field: selectVariant('Async.Pending'),
       selfKey: null,
       args: [],
       data: null,
       nested: getRecordPlan4,
     },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan5,
+    },
   ],
   selectionSets: [
-    readFields([
+    readMatch([
       {
-        alias: 'Some' as SelectionName,
+        kind: 'Async.Pending',
         valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],
 });
 let recordPlan4: NestedPlan | null = null;
 const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [],
+  selectionSets: [
+    readFields([]),
+  ],
+});
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan4,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan6,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.None'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan4,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.Some'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan7,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Option.None',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Option.Some',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan7: NestedPlan | null = null;
+const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
       field: Pet__age__resolver,
       selfKey: 'id',
       args: [
@@ -227,6 +320,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

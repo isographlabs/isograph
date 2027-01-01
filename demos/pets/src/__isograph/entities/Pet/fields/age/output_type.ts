@@ -1,3 +1,16 @@
+import type {
+  CheckedConstructedField,
+  ConstructedOnRecord,
+} from '@isograph/runtime';
 import type { Pet$age as resolver } from '../../../../plugins/graphql/entities/Pet/fields/age';
 
-export type Pet__age__output_type = ReturnType<typeof resolver>;
+export declare function Pet__age__constructed_field(
+  constructedField: ReturnType<typeof resolver>,
+): CheckedConstructedField<
+  typeof constructedField,
+  typeof constructedField.mergedSelectionSet<ConstructedOnRecord>,
+  typeof constructedField.readerSelectionSet<ConstructedOnRecord, unknown>
+>;
+export declare function Pet__age__read<TRead>(
+  constructedField: ReturnType<typeof resolver>,
+): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;

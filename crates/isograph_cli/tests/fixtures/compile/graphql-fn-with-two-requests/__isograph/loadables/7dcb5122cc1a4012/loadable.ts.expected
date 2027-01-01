@@ -5,7 +5,12 @@ import type {
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
-import { execute, readFields, returnData } from '@isograph/runtime';
+import {
+  execute,
+  readFields,
+  returnData,
+  wholeRecord,
+} from '@isograph/runtime';
 import {
   root as Pet__root__resolver,
   Page as Root__Page__resolver,
@@ -170,7 +175,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       data: null,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Pet__age__resolver,
       selfKey: 'id',
       args: [
@@ -183,6 +188,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -222,7 +228,7 @@ let recordPlan3: NestedPlan | null = null;
 const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__count__resolver,
       selfKey: null,
       args: [
@@ -235,6 +241,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

@@ -2,8 +2,14 @@
 // query with `node(id)`.
 export const Page = iso(`
   field Root.Page {
-    query {
-      load: fn() => count
+    match query {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          load: fn() => count
+        }
+      }
     }
   }
 `)(({ data }) => data);

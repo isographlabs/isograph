@@ -1,6 +1,6 @@
 # Pets demo
 
-A React app that gets its data from a GraphQL server with the [plugin `graphql`](../../docs-website/docs/plugins/graphql.md) of Isograph. The home page shows the pets of the viewer, and each pet has a page. The button on that page sends a second query.
+A React app that gets its data from a GraphQL server with the [plugin `graphql`](../../docs-website/docs/plugins/graphql.md) of Isograph. The home page shows six pets, and each pet has a page. The button on that page sends a second query.
 
 `pnpm watch` in the root of the repository builds everything and starts the app at <http://localhost:5200> and the server. To start them without it, build the compiler and the Babel plugin as in [the quickstart](../../docs-website/docs/quickstart.md), and run each of these commands in this folder in its own terminal:
 

@@ -38,16 +38,56 @@ query ($id: ID!) {
 Variables: { id: '1' }
 Response: { data: { node: { id: '1', name: 'Makayla' } } }
 
-Store: { 'Pet 1.age': 11, 'Pet 1.name': 'Makayla', "Query.pet(id: '1')": '1' }
+Store: {
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+}
 
 Page: {
   pet: {
-    Some: {
-      loadAge: { requests: [ 2 ], value: { kind: 'Option.Some', value: 11 } },
-      loadCard: { requests: [ 3 ], value: { name: 'Makayla' } },
-      loadId: { requests: [], value: '1' },
-      loadName: { requests: [], value: 'Makayla' },
-      name: 'Makayla'
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        kind: 'Option.Some',
+        value: {
+          loadAge: {
+            requests: [ 2 ],
+            value: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: { kind: 'Option.Some', value: 11 }
+              }
+            }
+          },
+          loadCard: {
+            requests: [ 3 ],
+            value: {
+              name: {
+                kind: 'Async.Ready',
+                value: { kind: 'Result.Ok', value: 'Makayla' }
+              }
+            }
+          },
+          loadId: { requests: [], value: '1' },
+          loadName: {
+            requests: [],
+            value: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 'Makayla' }
+            }
+          },
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
+          }
+        }
+      }
     }
   }
 }

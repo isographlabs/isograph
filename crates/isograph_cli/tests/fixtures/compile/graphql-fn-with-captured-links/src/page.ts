@@ -3,20 +3,27 @@
 // they select other fields or other friends.
 export const Page = iso(`
   field Root.Page {
-    pet("1") {
-      when Some {
-        friends(1, 0) {
-          name
-        }
-        loadSame: fn() => friends(1, 0) {
-          name
-        }
-        loadMore: fn() => friends(1, 0) {
-          name
-          age
-        }
-        loadOther: fn(skip: Number) => friends(1, skip) {
-          name
+    match pet("1") {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            friends(1, 0) {
+              name
+            }
+            loadSame: fn() => friends(1, 0) {
+              name
+            }
+            loadMore: fn() => friends(1, 0) {
+              name
+              age
+            }
+            loadOther: fn(skip: Number) => friends(1, skip) {
+              name
+            }
+          }
         }
       }
     }

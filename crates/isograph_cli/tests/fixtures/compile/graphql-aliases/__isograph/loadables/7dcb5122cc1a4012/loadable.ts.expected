@@ -104,7 +104,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: getRecordPlan2,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__count__resolver,
       selfKey: null,
       args: [
@@ -117,6 +117,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -152,7 +153,7 @@ let recordPlan1: NestedPlan | null = null;
 const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Pet__name__resolver,
       selfKey: 'id',
       args: [
@@ -165,6 +166,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -193,11 +195,53 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: selectVariant('Option.Some'),
+      field: selectVariant('Async.Ready'),
       selfKey: null,
       args: [],
       data: null,
       nested: getRecordPlan3,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'ready' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan4,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'ok' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.Some'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan5,
     },
   ],
   selectionSets: [
@@ -209,11 +253,11 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     ]),
   ],
 });
-let recordPlan3: NestedPlan | null = null;
-const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Pet__name__resolver,
       selfKey: 'id',
       args: [
@@ -226,6 +270,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -241,7 +286,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
     },
     {
       kind: 'Loadable',
-      plan: getRecordPlan4,
+      plan: getRecordPlan6,
       capturedVariables: [],
       capturedValues: [],
     },
@@ -271,8 +316,8 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
     ]),
   ],
 });
-let recordPlan4: NestedPlan | null = null;
-const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
   steps: [
     {
       kind: 'ConstructDisposableOpaqueField',
@@ -304,7 +349,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
       data: null,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Pet__age__resolver,
       selfKey: 'id',
       args: [
@@ -317,6 +362,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',

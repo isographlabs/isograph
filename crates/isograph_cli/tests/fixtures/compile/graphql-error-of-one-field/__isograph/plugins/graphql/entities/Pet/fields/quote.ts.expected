@@ -1,5 +1,5 @@
 import { outputOption } from '../../../outputOption';
 import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Pet$quote = readScalar('Pet', 'quote', outputOption(outputValue<number>));
+export const Pet$quote = readField('Pet', 'quote', outputOption(outputValue<number>));

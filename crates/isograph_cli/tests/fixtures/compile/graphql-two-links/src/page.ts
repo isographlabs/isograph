@@ -2,13 +2,25 @@
 // of it there, and both have the value of the one pet in the store.
 export const Page = iso(`
   field Root.Page {
-    pet {
-      name
-      owner {
-        phone
-        pets {
-          id
-          age
+    match pet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          name
+          match owner {
+            Pending => {}
+            Ready => match {
+              Err => {}
+              Ok => {
+                phone
+                pets {
+                  id
+                  age
+                }
+              }
+            }
+          }
         }
       }
     }

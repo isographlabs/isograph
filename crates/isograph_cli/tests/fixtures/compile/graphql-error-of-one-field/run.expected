@@ -26,20 +26,23 @@ Response: {
 }
 
 Store: {
-  'Query.count': throws Error: The GraphQL request failed.,
-  'Query.pet': throws Error: The GraphQL request failed.
+  'Query.count': { kind: 'Async.Ready', value: { kind: 'Result.Err', value: null } },
+  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Err', value: null } }
 }
 
 Page: {
-  count: throws Error: The GraphQL request failed.,
-  pet: throws Error: The GraphQL request failed.
+  count: { kind: 'Async.Ready', value: { kind: 'Result.Err', value: null } },
+  pet: { kind: 'Async.Ready', value: { kind: 'Result.Err', value: {} } }
 }
 
 ## The second call
 
 Requests: as in the first call
 
-Page before the response: { count: waits, pet: waits }
+Page before the response: {
+  count: { kind: 'Async.Pending', value: null },
+  pet: { kind: 'Async.Pending', value: {} }
+}
 
 Store: as after the first call
 

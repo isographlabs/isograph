@@ -38,36 +38,78 @@ Response: {
 }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.friend': '2',
-  'Pet 1.name': 'Makayla',
-  'Pet 2.age': 7,
-  'Pet 2.friend': null,
-  "Query.pet(id: '1')": '1',
-  "Query.pet(id: '9')": null
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 2.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 7 } },
+  'Pet 2.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  "Query.pet(id: '9')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } }
 }
 
 Page: {
   matched: {
-    kind: 'Option.Some',
+    kind: 'Async.Ready',
     value: {
-      PetCard: { name: 'Makayla' },
-      age: { kind: 'Option.Some', value: 11 }
-    }
-  },
-  matchedNone: { kind: 'Option.None', value: {} },
-  when: {
-    Some: {
-      PetCard: { name: 'Makayla' },
-      friend: {
-        Some: {
-          age: { kind: 'Option.Some', value: 7 },
-          friend: { pet: null }
+      kind: 'Result.Ok',
+      value: {
+        kind: 'Option.Some',
+        value: {
+          PetCard: {
+            name: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 'Makayla' }
+            }
+          },
+          age: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: { kind: 'Option.Some', value: 11 }
+            }
+          }
         }
       }
     }
   },
-  whenNone: { Some: null, none: {} }
+  matchedNone: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: {} } }
+  },
+  when: {
+    Ready: {
+      Ok: {
+        Some: {
+          PetCard: {
+            name: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 'Makayla' }
+            }
+          },
+          friend: {
+            Ready: {
+              Ok: {
+                Some: {
+                  age: {
+                    kind: 'Async.Ready',
+                    value: {
+                      kind: 'Result.Ok',
+                      value: { kind: 'Option.Some', value: 7 }
+                    }
+                  },
+                  friend: { Ready: { Ok: { pet: null } } }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  whenNone: { Ready: { Ok: { Some: null, none: {} } }, pending: null }
 }
 
 ## The second call

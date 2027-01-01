@@ -40,14 +40,14 @@ const STORE_FILES: [(&str, &str); 12] = [
     ("cellOf", include_str!("cellOf.ts")),
     ("constructLatest", include_str!("constructLatest.ts")),
     ("createWritableCell", include_str!("createWritableCell.ts")),
+    ("mapAsyncResult", include_str!("mapAsyncResult.ts")),
     ("mapCell", include_str!("mapCell.ts")),
     ("outputList", include_str!("outputList.ts")),
     ("outputOption", include_str!("outputOption.ts")),
     ("outputRecord", include_str!("outputRecord.ts")),
     ("outputValue", include_str!("outputValue.ts")),
-    ("readLink", include_str!("readLink.ts")),
+    ("readField", include_str!("readField.ts")),
     ("readLinks", include_str!("readLinks.ts")),
-    ("readScalar", include_str!("readScalar.ts")),
 ];
 
 /// The files of `GraphQLFetch`. The first one exports this type.
@@ -199,12 +199,11 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             description: None,
         };
         let type_ = field.type_.reference();
-        let (read, value) = match (target.as_ref(), type_) {
-            (None, _) => ("readScalar", type_),
+        let (read, value) = match (linked_object(db, client, config, type_), type_) {
             (Some(_), GraphQLType::NonNull(NonNullType::List(item))) => {
                 ("readLinks", item.as_ref())
             }
-            (Some(_), GraphQLType::NonNull(_) | GraphQLType::Nullable(_)) => ("readLink", type_),
+            (_, GraphQLType::NonNull(_) | GraphQLType::Nullable(_)) => ("readField", type_),
         };
         let Code {
             text: convert,
@@ -227,7 +226,7 @@ export const {export} = {read}('{object}', '{name}', {convert});
             parent: entity_type(entity, Vec::new()),
             type_parameters: Vec::new(),
             parameters: parameters.chain(std::iter::once(store)).collect(),
-            target,
+            target: target.wrap_some(),
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
             function: file.export(export.as_str()),
         };
@@ -383,24 +382,21 @@ fn signature<'a, TProfile: CompilationProfile>(
     client: ClientId,
     config: &GraphQLConfig,
     field: &'a ObjectField,
-) -> Result<(Vec<FieldParameter>, Option<IsoType>), UnsupportedType<'a>> {
-    let target = match linked_object(db, client, config, field.type_.reference()) {
+) -> Result<(Vec<FieldParameter>, IsoType), UnsupportedType<'a>> {
+    let type_ = field.type_.reference();
+    let target = match linked_object(db, client, config, type_) {
         Some(linked) => {
             let record = entity_type(linked, Vec::new());
-            match field.type_ {
-                GraphQLType::NonNull(_) => record,
-                GraphQLType::Nullable(_) => option_type(record),
+            match type_ {
+                GraphQLType::NonNull(NonNullType::List(_)) => record,
+                GraphQLType::NonNull(NonNullType::Named(_)) => async_result_type(record),
+                GraphQLType::Nullable(_) => async_result_type(option_type(record)),
             }
-            .wrap_some()
         }
-        None => {
-            let type_ = field.type_.reference();
-            scalar_type(type_).ok_or(UnsupportedType {
-                argument: None,
-                type_,
-            })?;
-            None
-        }
+        None => async_result_type(scalar_type(type_).ok_or(UnsupportedType {
+            argument: None,
+            type_,
+        })?),
     };
     let parameters = field
         .arguments
@@ -424,6 +420,11 @@ fn signature<'a, TProfile: CompilationProfile>(
 
 fn entity_type(name: EntityName, arguments: Vec<IsoType>) -> IsoType {
     IsoType::Entity(EntityType::new(name, arguments))
+}
+
+fn async_result_type(type_: IsoType) -> IsoType {
+    let result = entity_type("Result".intern().to(), type_.wrap_vec());
+    entity_type("Async".intern().to(), result.wrap_vec())
 }
 
 fn object_of_entity<TProfile: CompilationProfile>(
@@ -697,9 +698,9 @@ mod tests {
         assert_eq!(
             field.files[0].content().0.as_ref(),
             "import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Root$version = readScalar('Query', 'version', outputValue<string>);
+export const Root$version = readField('Query', 'version', outputValue<string>);
 "
         );
     }
@@ -735,9 +736,12 @@ export const Root$version = readScalar('Query', 'version', outputValue<string>);
                 })
                 .collect::<Vec<_>>(),
             [
-                ("friend", "Option<Pet>".to_owned().wrap_some()),
+                (
+                    "friend",
+                    "Async<Result<Option<Pet>>>".to_owned().wrap_some()
+                ),
                 ("friends", "Pet".to_owned().wrap_some()),
-                ("name", None),
+                ("name", "Async<Result<String>>".to_owned().wrap_some()),
             ]
         );
     }
@@ -901,9 +905,9 @@ export const Root$version = readScalar('Query', 'version', outputValue<string>);
             "import { outputList } from '../../../outputList';
 import { outputOption } from '../../../outputOption';
 import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Root$tags = readScalar('Query', 'tags', outputOption(outputList(outputValue<string>)));
+export const Root$tags = readField('Query', 'tags', outputOption(outputList(outputValue<string>)));
 "
         );
     }

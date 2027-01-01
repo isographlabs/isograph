@@ -10,9 +10,16 @@ export const PetCard = iso(`
   field Pet.PetCard {
     PetName
     age
-    friend {
-      when Some {
-        PetName
+    match friend {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            PetName
+          }
+        }
       }
     }
   }
@@ -22,9 +29,16 @@ export const PetList = iso(`
   field Root.PetList {
     pets {
       PetCard
-      friend {
-        when Some {
-          age
+      match friend {
+        Pending => {}
+        Ready => match {
+          Err => {}
+          Ok => match {
+            None => {}
+            Some => {
+              age
+            }
+          }
         }
       }
     }

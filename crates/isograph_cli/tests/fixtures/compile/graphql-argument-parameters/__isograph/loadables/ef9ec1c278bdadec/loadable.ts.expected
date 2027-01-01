@@ -6,7 +6,7 @@ import type {
   ValueIndex,
   VariableIndex,
 } from '@isograph/runtime';
-import { execute, readFields } from '@isograph/runtime';
+import { execute, readFields, wholeRecord } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Root$anId as Root__anId__resolver } from '../../plugins/graphql/entities/Root/fields/anId';
@@ -171,7 +171,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: null,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__anId__resolver,
       selfKey: null,
       args: [
@@ -191,9 +191,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__boolean__resolver,
       selfKey: null,
       args: [
@@ -213,9 +214,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__float__resolver,
       selfKey: null,
       args: [
@@ -235,9 +237,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__floatOrNull__resolver,
       selfKey: null,
       args: [
@@ -257,9 +260,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__strings__resolver,
       selfKey: null,
       args: [
@@ -288,9 +292,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__stringOrNull__resolver,
       selfKey: null,
       args: [
@@ -325,9 +330,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__listOfIntsOrNull__resolver,
       selfKey: null,
       args: [
@@ -386,9 +392,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__int__resolver,
       selfKey: null,
       args: [
@@ -408,9 +415,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__intOrNull__resolver,
       selfKey: null,
       args: [
@@ -430,9 +438,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__listOfIntsOrNull__resolver,
       selfKey: null,
       args: [
@@ -452,9 +461,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__intOrNull__resolver,
       selfKey: null,
       args: [
@@ -474,9 +484,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__string__resolver,
       selfKey: null,
       args: [
@@ -496,9 +507,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Root__strings__resolver,
       selfKey: null,
       args: [
@@ -518,6 +530,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',

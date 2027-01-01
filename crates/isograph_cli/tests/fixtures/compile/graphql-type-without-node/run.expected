@@ -15,16 +15,37 @@ Variables: { v0: '1' }
 Response: { data: { pet__v0: { id: '1', name: 'Makayla' } } }
 
 Store: {
-  'Pet 1.age': waits,
-  'Pet 1.name': 'Makayla',
-  "Query.pet(id: '1')": '1'
+  'Pet 1.age': { kind: 'Async.Pending', value: null },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
 }
 
 Page: {
   pet: {
-    PetCard: {
-      loadMore: { requests: [], value: { age: waits, name: 'Makayla' } },
-      name: 'Makayla'
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        PetCard: {
+          loadMore: {
+            requests: [],
+            value: {
+              age: { kind: 'Async.Pending', value: null },
+              name: {
+                kind: 'Async.Ready',
+                value: { kind: 'Result.Ok', value: 'Makayla' }
+              }
+            }
+          },
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
+          }
+        }
+      }
     }
   }
 }

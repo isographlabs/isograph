@@ -25,20 +25,26 @@ function createGlobals() {
   return { graphqlStore: createGraphQLStore(), graphqlFetch };
 }
 
-test('the home page shows the pets of the viewer', async ({
+test('the home page shows the six pets, which one request asks for', async ({
   onTestFinished,
 }) => {
-  const [HomePage, dispose] = iso(`fn() => HomePage`)(createGlobals());
+  const globals = createGlobals();
+  const [HomePage, dispose] = iso(`fn() => HomePage`)(globals);
   onTestFinished(dispose);
-  // The render throws while the page waits for the response.
-  const html = await vi.waitFor(() =>
-    renderToStaticMarkup(createElement(HomePage)),
+  expect(globals.graphqlFetch).toHaveBeenCalledOnce();
+  expect(renderToStaticMarkup(createElement(HomePage))).toContain('Loading…');
+  await vi.waitFor(() =>
+    expect(
+      renderToStaticMarkup(createElement(HomePage)).match(/<strong>\w+/g),
+    ).toEqual([
+      '<strong>Makayla',
+      '<strong>Mimi',
+      '<strong>Henry',
+      '<strong>Tiberius',
+      '<strong>Kiki',
+      '<strong>Rezor',
+    ]),
   );
-  expect(html).toContain('My pets');
-  expect(html.match(/<strong>\w+/g)).toEqual([
-    '<strong>Makayla',
-    '<strong>Mimi',
-  ]);
 });
 
 test('a call of loadDetails requests the details of the pet', async ({
@@ -51,19 +57,30 @@ test('a call of loadDetails requests the details of the pet', async ({
     'pet-1',
   ) as unknown as ItemCleanupPair<PetPageData>;
   onTestFinished(disposePage);
-  const { Some: pet } = await page.pet.getUnsafe().promise;
+  const loadDetails = await vi.waitFor(() => {
+    const pet = page.pet.getUnsafe();
+    if (
+      pet.kind === 'Async.Pending' ||
+      pet.value.kind === 'Result.Err' ||
+      pet.value.value.kind === 'Option.None'
+    ) {
+      throw new Error('The page does not have the pet.');
+    }
+    return pet.value.value.value.loadDetails;
+  });
   globals.graphqlFetch.mockClear();
 
-  const [PetDetails, dispose] = pet!.loadDetails();
+  const [PetDetails, dispose] = loadDetails();
   onTestFinished(dispose);
   expect(globals.graphqlFetch.mock.calls).toEqual([
     [
-      'query ($id: ID!) { node(id: $id) { ... on Pet { id favoritePhrase nicknames potentialBestFriends { id age name tagline } } } }',
+      'query ($id: ID!) { node(id: $id) { ... on Pet { id favoritePhrase nicknames } } }',
       { id: 'pet-1' },
     ],
   ]);
-  const html = await vi.waitFor(() =>
-    renderToStaticMarkup(createElement(PetDetails)),
+  await vi.waitFor(() =>
+    expect(renderToStaticMarkup(createElement(PetDetails))).toContain(
+      'Princess',
+    ),
   );
-  expect(html).toContain('Princess');
 });

@@ -3,7 +3,7 @@ import {
   UNASSIGNED_STATE,
   useUpdatableDisposableState,
 } from '@isograph/react-disposable-state';
-import { type ReactNode, Suspense } from 'react';
+import type { ReactNode } from 'react';
 
 export function ShowMore({
   load,
@@ -17,8 +17,6 @@ export function ShowMore({
       Show more
     </button>
   ) : (
-    <Suspense fallback={<p>Loading…</p>}>
-      <Details />
-    </Suspense>
+    <Details />
   );
 }

@@ -10,11 +10,23 @@ export const PetOrNothing = iso(`
 
 export const Page = iso(`
   field Root.Page {
-    pet("1") {
-      PetOrNothing
+    match pet("1") {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          PetOrNothing
+        }
+      }
     }
-    nothing: pet("9") {
-      PetOrNothing
+    nothing: match pet("9") {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          PetOrNothing
+        }
+      }
     }
   }
 `)(({ data }) => data);

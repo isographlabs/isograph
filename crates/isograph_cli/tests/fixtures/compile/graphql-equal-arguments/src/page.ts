@@ -3,29 +3,64 @@
 // not know that their arguments are equal, but one value in the store.
 export const Page = iso(`
   field Root.Page(a: String, b: String) {
-    one: pet("1") {
-      when Some {
-        name
+    one: match pet("1") {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            name
+          }
+        }
       }
     }
-    two: pet("1") {
-      when Some {
-        age
+    two: match pet("1") {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            age
+          }
+        }
       }
     }
-    other: pet("2") {
-      when Some {
-        name
+    other: match pet("2") {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            name
+          }
+        }
       }
     }
-    first: pet(a) {
-      when Some {
-        name
+    first: match pet(a) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            name
+          }
+        }
       }
     }
-    second: pet(b) {
-      when Some {
-        age
+    second: match pet(b) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            age
+          }
+        }
       }
     }
   }

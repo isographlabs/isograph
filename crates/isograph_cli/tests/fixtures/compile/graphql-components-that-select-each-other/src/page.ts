@@ -3,8 +3,14 @@
 export const PetCard = iso(`
   field Pet.PetCard {
     name
-    owner {
-      OwnerCard
+    match owner {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          OwnerCard
+        }
+      }
     }
   }
 `)(({ data }): unknown => data);
@@ -20,8 +26,14 @@ export const OwnerCard = iso(`
 
 export const Page = iso(`
   field Root.Page {
-    pet {
-      PetCard
+    match pet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          PetCard
+        }
+      }
     }
   }
 `)(({ data }) => data);

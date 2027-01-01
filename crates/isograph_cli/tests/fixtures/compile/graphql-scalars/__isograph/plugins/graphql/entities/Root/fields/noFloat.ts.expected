@@ -1,5 +1,5 @@
 import { outputOption } from '../../../outputOption';
 import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Root$noFloat = readScalar('Query', 'noFloat', outputOption(outputValue<number>));
+export const Root$noFloat = readField('Query', 'noFloat', outputOption(outputValue<number>));

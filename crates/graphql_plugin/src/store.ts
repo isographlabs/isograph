@@ -1,19 +1,16 @@
-import {
-  type PromiseWrapper,
-  type ReadonlyCell,
-  type Result,
-  wrapResolvedValue,
-} from '@isograph/runtime';
+import type { ReadonlyCell } from '@isograph/runtime';
+import type { Async, Result } from '../../types';
 import { createWritableCell } from './createWritableCell';
 
+type StoreValue = Async<Result<unknown>>;
+
 /** The value is pending until the first write. */
-type StoreCell = ReadonlyCell<PromiseWrapper<unknown>> & {
+type StoreCell = ReadonlyCell<StoreValue> & {
   readonly write: (value: unknown) => void;
   /**
-   * If the value is pending, each reader throws `error` until the next `write`
-   * or `clearError`.
+   * Makes a pending value an error until the next `write` or `clearError`.
    */
-  readonly writeError: (error: unknown) => void;
+  readonly writeError: () => void;
   /** The value is pending again if the cell has an error. */
   readonly clearError: () => void;
 };
@@ -36,57 +33,32 @@ export type GraphQLStore = {
 /** Makes the value that a reader receives from the one in the store. */
 export type Convert<T> = (value: unknown) => T;
 
-function createPending() {
-  let resolve: (value: unknown) => void = () => {};
-  let reject: (error: unknown) => void = () => {};
-  const wrapper: {
-    readonly promise: Promise<unknown>;
-    result: Result<unknown, unknown> | null;
-  } = {
-    promise: new Promise((resolvePromise, rejectPromise) => {
-      resolve = resolvePromise;
-      reject = rejectPromise;
-    }),
-    result: null,
-  };
-  // An error that nobody reads is not an unhandled rejection.
-  wrapper.promise.catch(() => {});
-  return { wrapper, resolve, reject };
-}
-
 function createStoreCell(): StoreCell {
-  let last = createPending();
-  const { getUnsafe, set, subscribe } = createWritableCell<
-    PromiseWrapper<unknown>
-  >(last.wrapper);
+  const pending = { kind: 'Async.Pending', value: null } as StoreValue;
+  const { getUnsafe, set, subscribe } = createWritableCell(pending);
   return {
     getUnsafe,
     subscribe,
     write: (value) => {
-      const { wrapper, resolve } = last;
-      if (wrapper.result == null) {
-        // The promise tells the readers, so the cell keeps this wrapper.
-        wrapper.result = { kind: 'Ok', value };
-        resolve(value);
-      } else {
-        const next = wrapResolvedValue(value);
-        const { result } = getUnsafe();
-        if (JSON.stringify(next.result) !== JSON.stringify(result)) {
-          set(next);
-        }
+      const next = {
+        kind: 'Async.Ready',
+        value: { kind: 'Result.Ok', value },
+      } as StoreValue;
+      if (JSON.stringify(next) !== JSON.stringify(getUnsafe())) {
+        set(next);
       }
     },
-    writeError: (error) => {
-      const { wrapper, reject } = last;
-      if (wrapper.result == null) {
-        wrapper.result = { kind: 'Err', error };
-        reject(error);
+    writeError: () => {
+      if (getUnsafe().kind === 'Async.Pending') {
+        set({
+          kind: 'Async.Ready',
+          value: { kind: 'Result.Err', value: null },
+        } as StoreValue);
       }
     },
     clearError: () => {
-      if (getUnsafe().result?.kind === 'Err') {
-        last = createPending();
-        set(last.wrapper);
+      if (getUnsafe().value?.kind === 'Result.Err') {
+        set(pending);
       }
     },
   };

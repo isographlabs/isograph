@@ -17,14 +17,44 @@ Response: {
 }
 
 Store: {
-  'Pet 1.name': 'Makayla',
-  'Pet 2.name': 'Mimi',
-  'Query.pets': [ '1', '2' ]
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
+  'Query.pets': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  }
 }
 
 Page: {
-  favoritePet: { name: 'Makayla' },
-  pets: [ { name: 'Makayla' }, { name: 'Mimi' } ]
+  favoritePet: {
+    name: {
+      kind: 'Async.Ready',
+      value: { kind: 'Result.Ok', value: 'Makayla' }
+    }
+  },
+  pets: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: [
+        {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
+          }
+        },
+        {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Mimi' }
+          }
+        }
+      ]
+    }
+  }
 }
 
 ## The second call

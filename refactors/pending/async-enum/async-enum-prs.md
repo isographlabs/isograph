@@ -5,14 +5,13 @@ These seven PRs put `=>` in front of the selection set of a field declaration, g
 ## The code today
 
 - The function of a field with `to` returns a `ConstructedField` ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L179-L187)). It decides when `constructRecord` runs and in which structure the reader gets the results. TypeScript computes the reader's type from `readerSelectionSet` ([param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs#L248-L256)). The compiler knows only the type after `to`.
-- The GraphQL plugin declares `to Pet` or `to Option<Pet>` for a field with an object, and no type for any other field ([lib.rs](../../../crates/graphql_plugin/src/lib.rs#L388-L405)). Its functions give the reader a `ReadonlyCell<PromiseWrapper<…>>` ([store.ts](../../../crates/graphql_plugin/src/store.ts#L210-L245)).
-- A component calls `readPromise`, which throws the promise or the error ([PromiseWrapper.ts](../../../libs/isograph-runtime/src/PromiseWrapper.ts#L69-L80)), below a `Suspense` and an error boundary.
+- The GraphQL plugin declares the type `Async<Result<…>>` for every field that is not a list of objects ([lib.rs](../../../crates/graphql_plugin/src/lib.rs#L387-L400)). Its functions give the reader a `ReadonlyCell` ([readField.ts](../../../crates/graphql_plugin/src/readField.ts)). For a list of objects, the type is the object, and the cell holds an `Async<Result<ReadonlyArray<…>>>` ([readLinks.ts](../../../crates/graphql_plugin/src/readLinks.ts)).
 - `match` handles the enum at a field, and `=> match` handles an enum in its payload ([selections.rs](../../../crates/isograph_parser/src/selections.rs#L182-L185)). An arm selects fields on the payload. At run time a record chooses its arm by its `kind` ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L217-L224)).
 - The test plugin declares no field that loads data or fails ([lib.rs](../../../crates/isograph_test_plugin/src/lib.rs#L41-L141)). The fields of the presidents demo that load data are fields of the demo.
 
 ## A field whose record changes
 
-A field with the type `Async<Result<X>>` has one record at a time, which is an enum value, and a later record takes its place. Its function returns a `ConstructedField` whose structure is a cell. `readLink` of the GraphQL plugin does this today for a `PromiseWrapper` ([store.ts](../../../crates/graphql_plugin/src/store.ts#L186-L229)).
+A field with the type `Async<Result<X>>` has one record at a time, which is an enum value, and a later record takes its place. Its function returns a `ConstructedField` whose structure is a cell. `readField` of the GraphQL plugin does this ([readField.ts](../../../crates/graphql_plugin/src/readField.ts)).
 
 ```ts
 {
@@ -31,7 +30,7 @@ A field with the type `Async<Result<X>>` has one record at a time, which is an e
 - The fields in an arm are constructed while the record has the variant of that arm.
 - The execution plan and the executor do not change, and only PR 1 changes the iso syntax. `data` stays one cell whose object never changes, and a component calls `useCell` once for each field with such a type.
 
-[graphql-fields-as-async-result.md](./graphql-fields-as-async-result.md) has the example.
+[graphql-fields-as-async-result.md](../../past/async-enum/graphql-fields-as-async-result.md) has the example.
 
 ## A list inside an enum
 
@@ -56,12 +55,12 @@ match pets {
 1. [field-declaration-arrow.md](./field-declaration-arrow.md) puts `=>` between the head of a field declaration and its selection set. It depends on no other PR. It changes the iso syntax, so the owner approves it.
 2. [async-built-in-enum.md](../../past/async-enum/async-built-in-enum.md) declares `Async<T>`. It is built.
 3. [result-with-one-type-parameter.md](../../past/async-enum/result-with-one-type-parameter.md) changes `Result<T, E>` to `Result<T>`. It is built.
-4. [graphql-fields-as-async-result.md](./graphql-fields-as-async-result.md) changes the GraphQL plugin and the pets demo. It depends on 1, 2 and 3. The owner approves it.
+4. [graphql-fields-as-async-result.md](../../past/async-enum/graphql-fields-as-async-result.md) changes the GraphQL plugin and the pets demo. It is built.
 5. [presidents-fields-as-async-result.md](../../past/async-enum/presidents-fields-as-async-result.md) changes the fields of the presidents demo that point to a president or a term. It is built.
 6. [pagination-hooks-on-async-result.md](../../past/async-enum/pagination-hooks-on-async-result.md) changes the pagination hooks of `@isograph/react` and the timeline page. It is built.
 7. [presidents-requests-as-async-result.md](../../past/async-enum/presidents-requests-as-async-result.md) changes `funFact`, `birthplace` and `facts`. It is built.
 
-Each PR also updates the guide pages that show the code it changes. The doc of PR 1 lists its pages. For PRs 2 to 7, these pages show `readPromise` or `PromiseWrapper`: `index.md`, `quickstart.md`, `loadable-fields.md`, `pagination.md`, `refetching.md`, `parameters.md`, `external-data-sources.md`, `data-driven-dependencies.md`, `isograph-rules.md`, `how-isograph-works/runtime.md`, `plugins/graphql.md` and `plugins/graphql-reference.md`, all in `docs-website/docs`.
+Each PR also updates the guide pages that show the code it changes. The doc of PR 1 lists its pages. For PRs 2 to 7, these pages show `readPromise` or `PromiseWrapper`: `index.md`, `quickstart.md`, `loadable-fields.md`, `pagination.md`, `refetching.md`, `parameters.md`, `external-data-sources.md`, `data-driven-dependencies.md`, `isograph-rules.md` and `how-isograph-works/runtime.md`, all in `docs-website/docs`.
 
 ## The difference from upstream
 

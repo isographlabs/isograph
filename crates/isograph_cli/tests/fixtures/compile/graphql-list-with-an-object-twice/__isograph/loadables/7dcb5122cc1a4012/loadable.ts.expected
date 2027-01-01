@@ -100,7 +100,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Pet__name__resolver,
       selfKey: 'id',
       args: [
@@ -113,6 +113,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

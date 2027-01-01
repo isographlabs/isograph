@@ -1,21 +1,17 @@
 import type { ReadonlyCell } from '@isograph/runtime';
-import type { Pet__PetCard__output_type } from '../../../../entities/Pet/fields/PetCard/output_type';
-import type { Pet__favoritePhrase__output_type } from '../../../../entities/Pet/fields/favoritePhrase/output_type';
-import type { Pet__nicknames__output_type } from '../../../../entities/Pet/fields/nicknames/output_type';
-import type { Pet__potentialBestFriends__read } from '../../../../entities/Pet/fields/potentialBestFriends/output_type';
+import type { Pet__favoritePhrase__read } from '../../../../entities/Pet/fields/favoritePhrase/output_type';
+import type { Pet__nicknames__read } from '../../../../entities/Pet/fields/nicknames/output_type';
+import type { Async, Option, Result } from '../../../../types';
 
 export type Pet__PetDetails__param = {
   readonly data: ReadonlyCell<{
     /** It's probably something from David Foster Wallace or Dostoevsky, keep up. */
-    readonly favoritePhrase: Pet__favoritePhrase__output_type;
+    readonly favoritePhrase: ReturnType<
+      typeof Pet__favoritePhrase__read<Async<Result<Option<string>>>>
+    >;
     /** What you call the pet when you're very happy */
-    readonly nicknames: Pet__nicknames__output_type;
-    /** Hold your enemies close... */
-    readonly potentialBestFriends: ReturnType<
-      typeof Pet__potentialBestFriends__read<{
-        readonly PetCard: Pet__PetCard__output_type;
-        readonly id: string;
-      }>
+    readonly nicknames: ReturnType<
+      typeof Pet__nicknames__read<Async<Result<ReadonlyArray<string>>>>
     >;
   }>;
   readonly parameters: {};

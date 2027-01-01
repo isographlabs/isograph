@@ -5,7 +5,13 @@ import type {
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
-import { execute, readFields } from '@isograph/runtime';
+import {
+  execute,
+  readFields,
+  readMatch,
+  selectVariant,
+  wholeRecord,
+} from '@isograph/runtime';
 import {
   PetCard as Pet__PetCard__resolver,
   PetRow as Pet__PetRow__resolver,
@@ -151,6 +157,79 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
       kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan2,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan3,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+  steps: [],
+  selectionSets: [
+    readFields([]),
+  ],
+});
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan2,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan4,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
       field: Pet__checkIns__resolver,
       selfKey: 'id',
       args: [
@@ -192,10 +271,10 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
         },
       ],
       data: null,
-      nested: getRecordPlan2,
+      nested: getRecordPlan5,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Pet__name__resolver,
       selfKey: 'id',
       args: [
@@ -208,9 +287,10 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Pet__nickname__resolver,
       selfKey: 'id',
       args: [
@@ -230,6 +310,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -252,7 +333,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       ],
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: Pet__nickname__resolver,
       selfKey: 'id',
       args: [
@@ -272,6 +353,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -316,7 +398,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
         },
       ],
       data: null,
-      nested: getRecordPlan3,
+      nested: getRecordPlan6,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -356,11 +438,11 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
     ]),
   ],
 });
-let recordPlan2: NestedPlan | null = null;
-const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: CheckIn__day__resolver,
       selfKey: 'id',
       args: [
@@ -373,9 +455,10 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: CheckIn__location__resolver,
       selfKey: 'id',
       args: [
@@ -388,6 +471,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
   ],
   selectionSets: [
@@ -405,11 +489,11 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     ]),
   ],
 });
-let recordPlan3: NestedPlan | null = null;
-const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
+      kind: 'ConstructField',
       field: CheckIn__location__resolver,
       selfKey: 'id',
       args: [
@@ -422,6 +506,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
         },
       ],
       data: null,
+      nested: wholeRecord,
     },
   ],
   selectionSets: [

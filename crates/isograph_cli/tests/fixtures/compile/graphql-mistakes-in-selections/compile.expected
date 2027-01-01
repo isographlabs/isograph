@@ -22,17 +22,13 @@ src/page.ts:6:5: Field `Root.adopt` is not defined.
     count {
       id
 
-src/page.ts:7:11: Field `Root.count` has no target to select into.
-    __typename
+src/page.ts:8:7: Field `Async<Result<Number>>.id` is not defined.
     adopt
     count {
-          ^
       id
-^^^^^^^^
+      ^^
     }
-^^^^^
     one: pet
-    two: pet("1", "2")
 
 src/page.ts:10:10: Missing argument `id` for `Root.pet`.
       id
@@ -58,7 +54,7 @@ src/page.ts:12:16: A value of type `Number` does not fit `String`.
     four: pet("1") {
       name
 
-src/page.ts:14:7: Field `Option<Pet>.name` is not defined.
+src/page.ts:14:7: Field `Async<Result<Option<Pet>>>.name` is not defined.
     three: pet(1)
     four: pet("1") {
       name
@@ -80,25 +76,25 @@ src/page.ts:17:27: A value of type `String` does not fit `Number`.
     six: pets(Option.Some("2"))
                           ^^^
     seven: tags(["Makayla", 1])
-    eight: viewer {
+    eight: match viewer {
 
 src/page.ts:18:29: A value of type `Number` does not fit `String`.
     five: pets(2)
     six: pets(Option.Some("2"))
     seven: tags(["Makayla", 1])
                             ^
-    eight: viewer {
-      nam
+    eight: match viewer {
+      Pending => {}
 
-src/page.ts:20:7: Field `Pet.nam` is not defined.
-    seven: tags(["Makayla", 1])
-    eight: viewer {
-      nam
-      ^^^
-    }
-    nine: viewer {
+src/page.ts:24:11: Field `Pet.nam` is not defined.
+        Err => {}
+        Ok => {
+          nam
+          ^^^
+        }
+      }
 
-src/page.ts:23:12: `viewer` has type `Pet`, and `Pet` is a struct, so it has no variant `Some`.
+src/page.ts:29:12: `Async<Result<Pet>>` declares no variant `Some`.
     }
     nine: viewer {
       when Some {

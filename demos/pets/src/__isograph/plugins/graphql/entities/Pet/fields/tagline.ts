@@ -1,4 +1,4 @@
 import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Pet$tagline = readScalar('Pet', 'tagline', outputValue<string>);
+export const Pet$tagline = readField('Pet', 'tagline', outputValue<string>);

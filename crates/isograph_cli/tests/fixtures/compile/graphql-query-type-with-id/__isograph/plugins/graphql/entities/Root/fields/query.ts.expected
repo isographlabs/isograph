@@ -1,4 +1,4 @@
 import { outputRecord } from '../../../outputRecord';
-import { readLink } from '../../../readLink';
+import { readField } from '../../../readField';
 
-export const Root$query = readLink('Query', 'query', outputRecord<import('../../../../../types').Query>);
+export const Root$query = readField('Query', 'query', outputRecord<import('../../../../../types').Query>);

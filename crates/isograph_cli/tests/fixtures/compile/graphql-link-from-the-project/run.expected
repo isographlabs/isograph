@@ -6,9 +6,9 @@ Arguments: []
 
 No request.
 
-Store: { 'Pet 1.name': waits }
+Store: { 'Pet 1.name': { kind: 'Async.Pending', value: null } }
 
-Page: { favoritePet: { name: waits } }
+Page: { favoritePet: { name: { kind: 'Async.Pending', value: null } } }
 
 ## The second call
 

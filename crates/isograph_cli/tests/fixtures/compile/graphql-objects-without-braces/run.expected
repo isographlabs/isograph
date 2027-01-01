@@ -35,22 +35,62 @@ Response: {
 }
 
 Store: {
-  'Pet 1.name': 'Makayla',
-  'Pet 3.name': 'Henry',
-  'Query.noPet': null,
-  'Query.noPets': [],
-  'Query.pet': '1',
-  'Query.pets': [ '3', '1' ],
-  'Query.somePet': '2'
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 3.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Henry' } },
+  'Query.noPet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  'Query.noPets': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [] } },
+  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  'Query.pets': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '3', '1' ] }
+  },
+  'Query.somePet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } }
 }
 
 Page: {
-  noPet: { kind: 'Option.None', value: null },
-  noPets: [],
-  pet: { id: '1' },
-  pets: [ { id: '3' }, { id: '1' } ],
-  somePet: { kind: 'Option.Some', value: { id: '2' } },
-  withBraces: [ { name: 'Henry' }, { name: 'Makayla' } ]
+  noPet: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: null } }
+  },
+  noPets: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [] } },
+  pet: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { id: '1' } }
+  },
+  pets: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ { id: '3' }, { id: '1' } ] }
+  },
+  somePet: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: { kind: 'Option.Some', value: { id: '2' } }
+    }
+  },
+  withBraces: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: [
+        {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Henry' }
+          }
+        },
+        {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
+          }
+        }
+      ]
+    }
+  }
 }
 
 ## The second call

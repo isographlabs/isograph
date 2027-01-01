@@ -2,9 +2,15 @@
 // finds the pet with the field `node` of `query_root`.
 export const Page = iso(`
   field Root.Page {
-    pet {
-      name
-      load: fn() => age
+    match pet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          name
+          load: fn() => age
+        }
+      }
     }
   }
 `)(({ data }) => data);

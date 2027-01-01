@@ -39,15 +39,33 @@ export const PetCard = iso(`
 `)(({ data }) => {
 ```
 
-The home page selects a `PetCard` for each pet:
+The home page selects a `PetCard` for each pet. This is its literal, shortened to two of the six pets:
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
   field Root.HomePage {
-    viewer {
-      pets {
-        id
-        PetCard
+    makayla: match pet("pet-1") {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            PetCard
+          }
+        }
+      }
+    }
+    mimi: match pet("pet-2") {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            PetCard
+          }
+        }
       }
     }
   }
@@ -57,15 +75,18 @@ export const HomePage = iso(`
 From these two literals, the plugin generates the query of the home page. It contains `name`, `age` and `tagline`, because `PetCard` selects them:
 
 ```graphql
-query {
-  viewer {
+query ($v0: ID!, $v1: ID!) {
+  pet__v0: pet(id: $v0) {
     id
-    pets {
-      id
-      age
-      name
-      tagline
-    }
+    age
+    name
+    tagline
+  }
+  pet__v1: pet(id: $v1) {
+    id
+    age
+    name
+    tagline
   }
 }
 ```

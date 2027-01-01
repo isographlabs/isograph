@@ -10,13 +10,20 @@ export const PetCard = iso(`
 
 export const Page = iso(`
   field Root.Page(id: String) {
-    pet(id) {
-      when Some {
-        name
-        loadAge: fn() => age
-        loadCard: fn() => PetCard
-        loadName: fn() => name
-        loadId: fn() => id
+    match pet(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            name
+            loadAge: fn() => age
+            loadCard: fn() => PetCard
+            loadName: fn() => name
+            loadId: fn() => id
+          }
+        }
       }
     }
   }

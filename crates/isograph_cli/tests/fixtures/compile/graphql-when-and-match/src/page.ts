@@ -9,14 +9,26 @@ export const PetCard = iso(`
 export const Page = iso(`
   field Root.Page {
     when: pet("1") {
-      when Some {
-        PetCard
-        friend {
+      when Ready {
+        when Ok {
           when Some {
-            age
+            PetCard
             friend {
-              pet: when Some {
-                name
+              when Ready {
+                when Ok {
+                  when Some {
+                    age
+                    friend {
+                      when Ready {
+                        when Ok {
+                          pet: when Some {
+                            name
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -24,22 +36,39 @@ export const Page = iso(`
       }
     }
     whenNone: pet("9") {
-      when Some {
-        PetCard
+      pending: when Pending {}
+      when Ready {
+        when Ok {
+          when Some {
+            PetCard
+          }
+          none: when None {}
+        }
       }
-      none: when None {}
     }
     matched: match pet("1") {
-      None => {}
-      Some => {
-        PetCard
-        age
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            PetCard
+            age
+          }
+        }
       }
     }
     matchedNone: match pet("9") {
-      None => {}
-      Some => {
-        PetCard
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            PetCard
+          }
+        }
       }
     }
   }

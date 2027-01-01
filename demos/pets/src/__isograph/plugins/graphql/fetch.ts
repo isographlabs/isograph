@@ -105,9 +105,9 @@ export const sendRequest =
     ) {
       for (const selection of selections) {
         const cell = cellOf(type, id, selection);
-        const { result } = cell.getUnsafe();
+        const { value: result } = cell.getUnsafe();
         const { link } = selection;
-        if (result?.kind !== 'Ok') {
+        if (result?.kind !== 'Result.Ok') {
           visit(cell);
         } else if (link != null) {
           for (const id of itemsOf(result.value)) {
@@ -135,24 +135,26 @@ export const sendRequest =
     })
       .then((body) => {
         const { data, errors } = body as ResponseBody;
-        if (errors != null) {
-          throw new Error('The GraphQL request failed.', { cause: errors });
-        }
         const object = id == null ? data : data['node'];
-        if (id != null && object == null) {
-          throw new Error(`The server has no ${type} with the ID ${id}.`);
+        if (errors != null || object == null) {
+          throw new Error('The GraphQL request failed.');
         }
-        if (!isCleanedUp) {
-          write(type, id, selections, object as ResponseObject);
-        }
+        return object as ResponseObject;
       })
-      .catch((error: unknown) => {
-        if (!isCleanedUp) {
-          visitCellsWithoutValue(type, id, selections, (cell) =>
-            cell.writeError(error),
-          );
-        }
-      });
+      .then(
+        (object) => {
+          if (!isCleanedUp) {
+            write(type, id, selections, object);
+          }
+        },
+        () => {
+          if (!isCleanedUp) {
+            visitCellsWithoutValue(type, id, selections, (cell) =>
+              cell.writeError(),
+            );
+          }
+        },
+      );
     return [
       null,
       () => {

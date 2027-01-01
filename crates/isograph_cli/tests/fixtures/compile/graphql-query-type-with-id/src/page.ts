@@ -4,11 +4,23 @@ export const Page = iso(`
   field Root.Page {
     id
     version
-    query {
-      id
-      version
-      query {
-        version
+    match query {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          id
+          version
+          match query {
+            Pending => {}
+            Ready => match {
+              Err => {}
+              Ok => {
+                version
+              }
+            }
+          }
+        }
       }
     }
   }

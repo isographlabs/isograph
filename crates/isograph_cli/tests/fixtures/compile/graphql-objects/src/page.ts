@@ -2,20 +2,40 @@
 // that the plugin supports: `T!`, `T` and `[T!]!`.
 export const Page = iso(`
   field Root.Page {
-    pet {
-      id
-      name
-    }
-    somePet {
-      when Some {
-        id
-        name
+    match pet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          id
+          name
+        }
       }
     }
-    noPet {
-      when Some {
-        id
-        name
+    match somePet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            id
+            name
+          }
+        }
+      }
+    }
+    match noPet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            id
+            name
+          }
+        }
       }
     }
     pets {

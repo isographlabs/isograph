@@ -26,21 +26,57 @@ Response: {
 }
 
 Store: {
-  "Query.byId(id: 'Makayla')": 'the ID Makayla',
-  "Query.byName(name: 'Makayla')": 'the name Makayla',
-  "Query.byOtherId(otherId: 'Makayla')": 'the other ID Makayla',
-  'Query.range(from: 1, to: 1)': [ 1, 1 ],
-  'Query.range(from: 1, to: 2)': [ 1, 2 ],
-  'Query.range(from: 2, to: 1)': [ 2, 1 ]
+  "Query.byId(id: 'Makayla')": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'the ID Makayla' }
+  },
+  "Query.byName(name: 'Makayla')": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'the name Makayla' }
+  },
+  "Query.byOtherId(otherId: 'Makayla')": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'the other ID Makayla' }
+  },
+  'Query.range(from: 1, to: 1)': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 1, 1 ] }
+  },
+  'Query.range(from: 1, to: 2)': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 1, 2 ] }
+  },
+  'Query.range(from: 2, to: 1)': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 2, 1 ] }
+  }
 }
 
 Page: {
-  byId: 'the ID Makayla',
-  byName: 'the name Makayla',
-  byOtherId: 'the other ID Makayla',
-  one: [ 1, 1 ],
-  range: [ 1, 2 ],
-  reversed: [ 2, 1 ]
+  byId: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'the ID Makayla' }
+  },
+  byName: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'the name Makayla' }
+  },
+  byOtherId: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'the other ID Makayla' }
+  },
+  one: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 1, 1 ] }
+  },
+  range: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 1, 2 ] }
+  },
+  reversed: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 2, 1 ] }
+  }
 }
 
 ## The second call

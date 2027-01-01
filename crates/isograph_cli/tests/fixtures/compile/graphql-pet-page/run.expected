@@ -14,9 +14,30 @@ query ($v0: ID!) {
 Variables: { v0: '1' }
 Response: { data: { pet__v0: { id: '1', name: 'Makayla' } } }
 
-Store: { 'Pet 1.name': 'Makayla', "Query.pet(id: '1')": '1' }
+Store: {
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+}
 
-Page: { pet: { PetCard: { name: 'Makayla' } } }
+Page: {
+  pet: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        PetCard: {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
+          }
+        }
+      }
+    }
+  }
+}
 
 ## The second call
 

@@ -1,4 +1,4 @@
 import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Person$phone = readScalar('Person', 'phone', outputValue<string>);
+export const Person$phone = readField('Person', 'phone', outputValue<string>);

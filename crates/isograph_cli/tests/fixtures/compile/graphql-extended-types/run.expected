@@ -37,21 +37,56 @@ Variables: { id: '1' }
 Response: { data: { node: { id: '1', age: 11 } } }
 
 Store: {
-  'Person 1.phone': '555 0100',
-  'Pet 1.age': 11,
-  'Pet 1.name': 'Makayla',
-  'Pet 1.owner': '1',
-  'Query.pet': '1',
-  'Query.version': 2
+  'Person 1.phone': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '555 0100' }
+  },
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 1.owner': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  'Query.version': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } }
 }
 
 Page: {
   pet: {
-    load: { requests: [ 2 ], value: { kind: 'Option.Some', value: 11 } },
-    name: 'Makayla',
-    owner: { phone: '555 0100' }
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        load: {
+          requests: [ 2 ],
+          value: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: { kind: 'Option.Some', value: 11 }
+            }
+          }
+        },
+        name: {
+          kind: 'Async.Ready',
+          value: { kind: 'Result.Ok', value: 'Makayla' }
+        },
+        owner: {
+          kind: 'Async.Ready',
+          value: {
+            kind: 'Result.Ok',
+            value: {
+              phone: {
+                kind: 'Async.Ready',
+                value: { kind: 'Result.Ok', value: '555 0100' }
+              }
+            }
+          }
+        }
+      }
+    }
   },
-  version: 2
+  version: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } }
 }
 
 ## The second call

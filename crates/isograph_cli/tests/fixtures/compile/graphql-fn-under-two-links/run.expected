@@ -36,18 +36,46 @@ Variables: { id: '3' }
 Response: { data: { node: { id: '3', name: 'Kiki' } } }
 
 Store: {
-  'Pet 1.friend': '2',
-  'Pet 2.friend': '3',
-  'Pet 3.name': 'Kiki',
-  'Query.pet': '1'
+  'Pet 1.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
+  'Pet 2.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '3' } },
+  'Pet 3.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Kiki' } },
+  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
 }
 
 Page: {
   pet: {
-    friend: {
-      Some: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
         friend: {
-          Some: { load: { requests: [ 2 ], value: 'Kiki' } }
+          kind: 'Async.Ready',
+          value: {
+            kind: 'Result.Ok',
+            value: {
+              kind: 'Option.Some',
+              value: {
+                friend: {
+                  kind: 'Async.Ready',
+                  value: {
+                    kind: 'Result.Ok',
+                    value: {
+                      kind: 'Option.Some',
+                      value: {
+                        load: {
+                          requests: [ 2 ],
+                          value: {
+                            kind: 'Async.Ready',
+                            value: { kind: 'Result.Ok', value: 'Kiki' }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

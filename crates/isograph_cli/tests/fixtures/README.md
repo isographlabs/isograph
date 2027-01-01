@@ -32,10 +32,10 @@ A case of the plugin `graphql` without a compile error also has a file `server.t
 
 - Each query with line breaks added, with its variables and its response. The test fails if a query is not valid for the schema.
 - The store after all responses. `Pet 1.name` is the field `name` of the `Pet` with the ID `1`.
-- The page after all responses, without its cells and promises. `requests` in a nested `fn` are the numbers of the requests that its call sent.
+- The page after all responses, without its cells. `requests` in a nested `fn` are the numbers of the requests that its call sent.
 - For the second call, also the page before the response, with the values that the store has already. It has `…` for each nested `fn`, because nothing has called them yet.
 
-A field without a value is `waits` in the store and on the page.
+A field without a value is `Async.Pending` in the store and on the page.
 
 For example, this is the `compile.expected` of a project whose file `src/b.iso` defines an entity again:
 

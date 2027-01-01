@@ -2,8 +2,12 @@
 export const Page = iso(`
   field Root.Page(id: String) {
     pet(id) {
-      load: fn() => when Some {
-        age
+      load: fn() => when Ready {
+        when Ok {
+          when Some {
+            age
+          }
+        }
       }
     }
   }

@@ -64,43 +64,82 @@ Variables: { id: '2' }
 Response: { data: { node: { id: '2', age: 7 } } }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.name': 'Makayla',
-  'Pet 2.age': 7,
-  'Pet 2.name': 'Mimi',
-  'Query.pets': [ '1', '2' ]
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 2.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 7 } },
+  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
+  'Query.pets': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  }
 }
 
 Page: {
-  pets: [
-    {
-      load: {
-        requests: [ 2 ],
-        value: {
-          loadMore: {
-            requests: [ 3 ],
+  pets: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: [
+        {
+          load: {
+            requests: [ 2 ],
             value: {
-              age: { kind: 'Option.Some', value: 11 },
-              name: 'Makayla'
+              loadMore: {
+                requests: [ 3 ],
+                value: {
+                  age: {
+                    kind: 'Async.Ready',
+                    value: {
+                      kind: 'Result.Ok',
+                      value: { kind: 'Option.Some', value: 11 }
+                    }
+                  },
+                  name: {
+                    kind: 'Async.Ready',
+                    value: { kind: 'Result.Ok', value: 'Makayla' }
+                  }
+                }
+              },
+              name: {
+                kind: 'Async.Ready',
+                value: { kind: 'Result.Ok', value: 'Makayla' }
+              }
             }
-          },
-          name: 'Makayla'
+          }
+        },
+        {
+          load: {
+            requests: [ 4 ],
+            value: {
+              loadMore: {
+                requests: [ 5 ],
+                value: {
+                  age: {
+                    kind: 'Async.Ready',
+                    value: {
+                      kind: 'Result.Ok',
+                      value: { kind: 'Option.Some', value: 7 }
+                    }
+                  },
+                  name: {
+                    kind: 'Async.Ready',
+                    value: { kind: 'Result.Ok', value: 'Mimi' }
+                  }
+                }
+              },
+              name: {
+                kind: 'Async.Ready',
+                value: { kind: 'Result.Ok', value: 'Mimi' }
+              }
+            }
+          }
         }
-      }
-    },
-    {
-      load: {
-        requests: [ 4 ],
-        value: {
-          loadMore: {
-            requests: [ 5 ],
-            value: { age: { kind: 'Option.Some', value: 7 }, name: 'Mimi' }
-          },
-          name: 'Mimi'
-        }
-      }
+      ]
     }
-  ]
+  }
 }
 
 ## The second call

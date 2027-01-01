@@ -1,27 +1,40 @@
 import { useCell } from '@isograph/react';
-import { readPromise } from '@isograph/runtime';
 import { iso } from './__isograph/iso';
 import { ShowMore } from './ShowMore';
 
 export const PetPage = iso(`
   field Root.PetPage(id: String) {
-    pet(id) {
-      when Some {
-        PetCard
-        loadDetails: fn() => PetDetails
+    match pet(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            PetCard
+            loadDetails: fn() => PetDetails
+          }
+        }
       }
     }
   }
 `)(({ data }) => {
   return function PetPageComponent() {
-    const { Some: pet } = readPromise(useCell(useCell(data).pet));
-    if (pet == null) {
+    const pet = useCell(useCell(data).pet);
+    if (pet.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
+    }
+    if (pet.value.kind === 'Result.Err') {
+      return <p>The request failed. Does the server run at port 4100?</p>;
+    }
+    if (pet.value.value.kind === 'Option.None') {
       return <p>There is no pet with this ID.</p>;
     }
+    const { PetCard, loadDetails } = pet.value.value.value;
     return (
       <>
-        <pet.PetCard />
-        <ShowMore load={pet.loadDetails} />
+        <PetCard />
+        <ShowMore load={loadDetails} />
       </>
     );
   };

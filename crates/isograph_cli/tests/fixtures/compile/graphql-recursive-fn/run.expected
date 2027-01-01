@@ -52,39 +52,86 @@ Variables: { id: '3' }
 Response: { data: { node: { id: '3', friend: null, name: 'Kiki' } } }
 
 Store: {
-  'Pet 1.friend': '2',
-  'Pet 1.name': 'Makayla',
-  'Pet 2.friend': '3',
-  'Pet 2.name': 'Mimi',
-  'Pet 3.friend': null,
-  'Pet 3.name': 'Kiki',
-  'Query.pet': '1'
+  'Pet 1.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 2.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '3' } },
+  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
+  'Pet 3.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  'Pet 3.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Kiki' } },
+  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
 }
 
 Page: {
   pet: {
-    PetCard: {
-      friend: {
-        Some: {
-          id: '2',
-          loadCard: {
-            requests: [ 2 ],
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        PetCard: {
+          friend: {
+            kind: 'Async.Ready',
             value: {
-              friend: {
-                Some: {
-                  id: '3',
+              kind: 'Result.Ok',
+              value: {
+                kind: 'Option.Some',
+                value: {
+                  id: '2',
                   loadCard: {
-                    requests: [ 3 ],
-                    value: { friend: { Some: null }, name: 'Kiki' }
+                    requests: [ 2 ],
+                    value: {
+                      friend: {
+                        kind: 'Async.Ready',
+                        value: {
+                          kind: 'Result.Ok',
+                          value: {
+                            kind: 'Option.Some',
+                            value: {
+                              id: '3',
+                              loadCard: {
+                                requests: [ 3 ],
+                                value: {
+                                  friend: {
+                                    kind: 'Async.Ready',
+                                    value: {
+                                      kind: 'Result.Ok',
+                                      value: {
+                                        kind: 'Option.None',
+                                        value: {}
+                                      }
+                                    }
+                                  },
+                                  name: {
+                                    kind: 'Async.Ready',
+                                    value: {
+                                      kind: 'Result.Ok',
+                                      value: 'Kiki'
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      name: {
+                        kind: 'Async.Ready',
+                        value: { kind: 'Result.Ok', value: 'Mimi' }
+                      }
+                    }
                   }
                 }
-              },
-              name: 'Mimi'
+              }
             }
+          },
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
           }
         }
-      },
-      name: 'Makayla'
+      }
     }
   }
 }

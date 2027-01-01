@@ -1,5 +1,5 @@
 import { outputList } from '../../../outputList';
 import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Root$names = readScalar('Query', 'names', outputList(outputValue<string>));
+export const Root$names = readField('Query', 'names', outputList(outputValue<string>));

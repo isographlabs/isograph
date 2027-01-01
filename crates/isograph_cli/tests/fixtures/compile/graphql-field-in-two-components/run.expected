@@ -40,30 +40,105 @@ Response: {
 }
 
 Store: {
-  'CheckIn 1.day': 3,
-  'CheckIn 1.location': 'Couch',
-  'CheckIn 2.location': 'Dreamland',
-  'CheckIn 3.location': 'Roof',
-  "Pet 1.checkIns(limit: { kind: 'Option.None', value: null }, skip: 1)": [ '2', '3' ],
-  "Pet 1.checkIns(limit: { kind: 'Option.Some', value: 1 }, skip: 0)": [ '1' ],
-  'Pet 1.name': 'Makayla',
-  'Pet 1.nickname(short: false)': 'Princess',
-  'Pet 1.nickname(short: true)': 'Kay',
-  'Query.pet': '1'
+  'CheckIn 1.day': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 3 } },
+  'CheckIn 1.location': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Couch' } },
+  'CheckIn 2.location': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Dreamland' }
+  },
+  'CheckIn 3.location': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Roof' } },
+  "Pet 1.checkIns(limit: { kind: 'Option.None', value: null }, skip: 1)": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '2', '3' ] }
+  },
+  "Pet 1.checkIns(limit: { kind: 'Option.Some', value: 1 }, skip: 0)": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [ '1' ] } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 1.nickname(short: false)': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Princess' }
+  },
+  'Pet 1.nickname(short: true)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Kay' } },
+  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
 }
 
 Page: {
   pet: {
-    PetCard: {
-      checkIns: [ { location: 'Couch' } ],
-      name: 'Makayla',
-      nickname: 'Kay'
-    },
-    PetRow: {
-      latest: [ { day: 3 } ],
-      name: 'Makayla',
-      nickname: 'Princess',
-      others: [ { location: 'Dreamland' }, { location: 'Roof' } ]
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        PetCard: {
+          checkIns: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: [
+                {
+                  location: {
+                    kind: 'Async.Ready',
+                    value: { kind: 'Result.Ok', value: 'Couch' }
+                  }
+                }
+              ]
+            }
+          },
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
+          },
+          nickname: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Kay' }
+          }
+        },
+        PetRow: {
+          latest: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: [
+                {
+                  day: {
+                    kind: 'Async.Ready',
+                    value: { kind: 'Result.Ok', value: 3 }
+                  }
+                }
+              ]
+            }
+          },
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
+          },
+          nickname: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Princess' }
+          },
+          others: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: [
+                {
+                  location: {
+                    kind: 'Async.Ready',
+                    value: { kind: 'Result.Ok', value: 'Dreamland' }
+                  }
+                },
+                {
+                  location: {
+                    kind: 'Async.Ready',
+                    value: { kind: 'Result.Ok', value: 'Roof' }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
     }
   }
 }

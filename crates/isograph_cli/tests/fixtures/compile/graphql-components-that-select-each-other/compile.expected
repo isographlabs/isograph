@@ -1,8 +1,9 @@
-schema.graphql:14:3: A query is infinitely large, because the selection set of `Person.pets` contains itself.
+schema.graphql:8:3: A query is infinitely large, because the selection set of `Pet.owner` contains itself.
   id: ID!
-  phone: String!
-  pets: [Pet!]!
-  ^^^^
+  name: String!
+  owner: Person!
+  ^^^^^
 }
+
 
 1 error

@@ -1,5 +1,5 @@
 import { outputOption } from '../../../outputOption';
 import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Root$noBoolean = readScalar('Query', 'noBoolean', outputOption(outputValue<boolean>));
+export const Root$noBoolean = readField('Query', 'noBoolean', outputOption(outputValue<boolean>));

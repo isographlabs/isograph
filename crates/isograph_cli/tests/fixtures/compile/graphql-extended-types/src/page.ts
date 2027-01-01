@@ -4,12 +4,24 @@
 export const Page = iso(`
   field Root.Page {
     version
-    pet {
-      name
-      owner {
-        phone
+    match pet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          name
+          match owner {
+            Pending => {}
+            Ready => match {
+              Err => {}
+              Ok => {
+                phone
+              }
+            }
+          }
+          load: fn() => age
+        }
       }
-      load: fn() => age
     }
   }
 `)(({ data }) => data);

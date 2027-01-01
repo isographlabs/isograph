@@ -3,9 +3,16 @@
 export const Tree = iso(`
   field Pet.Tree {
     name
-    friend {
-      when Some {
-        Tree
+    match friend {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            Tree
+          }
+        }
       }
     }
   }
@@ -13,8 +20,14 @@ export const Tree = iso(`
 
 export const Page = iso(`
   field Root.Page(id: String) {
-    pet(id) {
-      Tree
+    match pet(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          Tree
+        }
+      }
     }
   }
 `)(({ data }) => data);

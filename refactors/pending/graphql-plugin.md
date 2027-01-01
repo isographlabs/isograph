@@ -25,7 +25,7 @@ union SearchResult = Pet | Clinic
 input PetFilter { species: [Species!]  minimumAge: Int! = 0 }
 ```
 
-The plugin defines these types and fields. They are written as iso here only for the reader. [The reference of the plugin](../../docs-website/docs/plugins/graphql-reference.md#what-does-not-work-yet) says which of them the plugin does not define yet. A field of a scalar or an enum has no `to`. The comment has the function of the plugin that the field uses, and for a scalar the type of its value.
+The plugin defines these types and fields. They are written as iso here only for the reader. [The reference of the plugin](../../docs-website/docs/plugins/graphql-reference.md#what-does-not-work-yet) says which of them the plugin does not define yet. The comment has the function of the plugin that the field uses.
 
 ```iso
 struct Query {}
@@ -36,18 +36,18 @@ struct Clinic { id: String @id }
 enum Species { CAT, DOG }
 enum SearchResult { Pet(Pet), Clinic(Clinic) }
 struct PetFilter { species: Option<Array<Species>>, minimumAge: Number }
-field Root.viewer to Person                                              // readLink
-field Root.pet(id: String) to Option<Pet>                                // readLink
+field Root.viewer to Async<Result<Person>>                               // readField
+field Root.pet(id: String) to Async<Result<Option<Pet>>>                 // readField
 field Root.pets(filter: Option<PetFilter>) to Pet                        // readLinks
 field Root.search(text: String, limit: Option<Number>) to SearchResult   // readLinks
 field Person.pets to Pet                                                 // readLinks
-field Pet.name                                                           // readScalar, string
-field Pet.nicknames                                                      // readScalar, ReadonlyArray<string>
-field Pet.species                                                        // readScalar, Species
-field Pet.stats to Option<PetStats>                                      // readLink
-field Pet.weightHistory                                                  // readScalar, Option<ReadonlyArray<Option<number>>>
-field PetStats.cuteness                                                  // readScalar, number
-field Clinic.name                                                        // readScalar, string
+field Pet.name to Async<Result<String>>                                  // readField
+field Pet.nicknames to Async<Result<Array<String>>>                      // readField
+field Pet.species to Async<Result<Species>>                              // readField
+field Pet.stats to Async<Result<Option<PetStats>>>                       // readField
+field Pet.weightHistory to Async<Result<Option<Array<Option<Number>>>>>  // readField
+field PetStats.cuteness to Async<Result<Number>>                         // readField
+field Clinic.name to Async<Result<String>>                               // readField
 ```
 
 ### Structs and fields
@@ -104,26 +104,45 @@ The way back uses the same map, read from its values to its keys. It depends onl
 ### What the author writes
 
 ```tsx
-// from demos/pets/src/pages.tsx
 export const PetCard = iso(`
-  field Pet.PetCard { name, nicknames, species, stats { when Some { cuteness } } }
+  field Pet.PetCard { name, nicknames, species, weightHistory }
 `)(({ data }) => () => { /* … */ });
 export const HomePage = iso(`
   field Root.HomePage(id: String) {
-    viewer { pets { id, PetCard } }
-    pet(id) { when Some { PetCard, weightHistory } }
-    pets(Option.None)
+    match pet(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => { PetCard }
+        }
+      }
+    }
+    pets(Option.None) { id, PetCard }
   }
 `)(({ data }) => () => {
-  const { viewer, pet } = useCell(data);
-  const pets = readPromise(useCell(readPromise(useCell(viewer)).pets));
-  const found = readPromise(useCell(pet)).Some;
-  return <main>{pets.map(({ id, PetCard }) => <PetCard key={id} />)}{found != null && <found.PetCard />}</main>;
+  const root = useCell(data);
+  const pet = useCell(root.pet);
+  const pets = useCell(root.pets);
+  if (pet.kind === 'Async.Pending' || pets.kind === 'Async.Pending') {
+    return <p>Loading…</p>;
+  }
+  if (pet.value.kind === 'Result.Err' || pets.value.kind === 'Result.Err') {
+    return <p>The request failed.</p>;
+  }
+  const found = pet.value.value;
+  return (
+    <main>
+      {found.kind === 'Option.Some' && <found.value.PetCard />}
+      {pets.value.value.map(({ id, PetCard }) => <PetCard key={id} />)}
+    </main>
+  );
 });
 ```
 
-- The value of each field is a cell of a promise wrapper, for a link and for a scalar, because each waits for its value in the store and can get another one later (see [graphql-store.md](graphql-store.md)).
-- `pets` has no selection set, so its promise wrapper contains a `ReadonlyArray<Pet>`, and the type `Pet` has only `id`.
+- The value of each field is a cell of an `Async<Result<…>>`, for a link and for a scalar, because each waits for its value in the store and can get another one later (see [graphql-store.md](graphql-store.md)).
+- `pets` is a list of objects, so its selection set is on each pet, and the component handles its `Async` and `Result`.
 - The function of an author's field receives the ID as `self`. It selects what it needs, as `PetCard` does.
 
 ## 2. The architecture
@@ -133,7 +152,7 @@ export const HomePage = iso(`
 - The generator of the host language is `typescript_artifacts`. It knows the plan and TypeScript. It imports the function of a field from the file of the plugin.
 - A binary passes its plugins to `isograph_cli::run`. The binary `isograph`, from the crate `ts_graphql_react_isograph_cli`, passes the plugin `graphql`. Its `main.rs` names the plugin, the generator and the package together.
 - A function of the plugin receives the database, the config of the plugin and one name, and returns what belongs to that name.
-- The TypeScript files in `crates/graphql_plugin/src`, such as `store.ts`, `fetch.ts` and `readScalar.ts`, are part of the plugin. The compiler copies them to `__isograph/plugins/graphql`, beside one file for each selected field, such as `entities/Pet/fields/name.ts`, and one for each request. The runtime `@isograph/runtime` does not know plugins.
+- The TypeScript files in `crates/graphql_plugin/src`, such as `store.ts`, `fetch.ts` and `readField.ts`, are part of the plugin. The compiler copies them to `__isograph/plugins/graphql`, beside one file for each selected field, such as `entities/Pet/fields/name.ts`, and one for each request. The runtime `@isograph/runtime` does not know plugins.
 
 ```text
 schema.graphql --> graphql_plugin --types, fields, steps--> core

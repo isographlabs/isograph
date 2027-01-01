@@ -1,4 +1,4 @@
 import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Root$boolean = readScalar('Query', 'boolean', outputValue<boolean>);
+export const Root$boolean = readField('Query', 'boolean', outputValue<boolean>);

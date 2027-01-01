@@ -12,9 +12,16 @@ export const Page = iso(`
       name
       root {
         count
-        pet("2") {
-          when Some {
-            age
+        match pet("2") {
+          Pending => {}
+          Ready => match {
+            Err => {}
+            Ok => match {
+              None => {}
+              Some => {
+                age
+              }
+            }
           }
         }
       }

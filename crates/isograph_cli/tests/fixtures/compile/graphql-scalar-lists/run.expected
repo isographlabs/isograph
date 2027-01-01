@@ -38,53 +38,125 @@ Response: {
 }
 
 Store: {
-  'Query.booleans': [ true, false ],
-  'Query.floats': [ 0.5, 1 ],
-  'Query.ids': [ '1', '2' ],
-  'Query.itemsOrNull': [ 'Makayla', null ],
-  'Query.lists': [ [ 1, 2 ], [] ],
-  'Query.listsOrNull': [ [ 1, null ], null ],
-  'Query.names': [ 'Makayla', 'Mimi' ],
-  'Query.noList': null,
-  'Query.noListOfItemsOrNull': null,
-  'Query.noNames': [],
-  'Query.someList': [ 'Makayla' ],
-  'Query.someListOfItemsOrNull': [ null, 'Mimi' ]
+  'Query.booleans': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ true, false ] }
+  },
+  'Query.floats': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 0.5, 1 ] }
+  },
+  'Query.ids': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  },
+  'Query.itemsOrNull': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 'Makayla', null ] }
+  },
+  'Query.lists': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ [ 1, 2 ], [] ] }
+  },
+  'Query.listsOrNull': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ [ 1, null ], null ] }
+  },
+  'Query.names': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 'Makayla', 'Mimi' ] }
+  },
+  'Query.noList': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  'Query.noListOfItemsOrNull': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  'Query.noNames': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [] } },
+  'Query.someList': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 'Makayla' ] }
+  },
+  'Query.someListOfItemsOrNull': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ null, 'Mimi' ] }
+  }
 }
 
 Page: {
-  booleans: [ true, false ],
-  floats: [ 0.5, 1 ],
-  ids: [ '1', '2' ],
-  itemsOrNull: [
-    { kind: 'Option.Some', value: 'Makayla' },
-    { kind: 'Option.None', value: null }
-  ],
-  lists: [ [ 1, 2 ], [] ],
+  booleans: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ true, false ] }
+  },
+  floats: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 0.5, 1 ] }
+  },
+  ids: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  },
+  itemsOrNull: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: [
+        { kind: 'Option.Some', value: 'Makayla' },
+        { kind: 'Option.None', value: null }
+      ]
+    }
+  },
+  lists: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ [ 1, 2 ], [] ] }
+  },
   listsOrNull: {
-    kind: 'Option.Some',
-    value: [
-      {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
         kind: 'Option.Some',
         value: [
-          { kind: 'Option.Some', value: 1 },
+          {
+            kind: 'Option.Some',
+            value: [
+              { kind: 'Option.Some', value: 1 },
+              { kind: 'Option.None', value: null }
+            ]
+          },
           { kind: 'Option.None', value: null }
         ]
-      },
-      { kind: 'Option.None', value: null }
-    ]
+      }
+    }
   },
-  names: [ 'Makayla', 'Mimi' ],
-  noList: { kind: 'Option.None', value: null },
-  noListOfItemsOrNull: { kind: 'Option.None', value: null },
-  noNames: [],
-  someList: { kind: 'Option.Some', value: [ 'Makayla' ] },
+  names: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ 'Makayla', 'Mimi' ] }
+  },
+  noList: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: null } }
+  },
+  noListOfItemsOrNull: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: null } }
+  },
+  noNames: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [] } },
+  someList: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: { kind: 'Option.Some', value: [ 'Makayla' ] }
+    }
+  },
   someListOfItemsOrNull: {
-    kind: 'Option.Some',
-    value: [
-      { kind: 'Option.None', value: null },
-      { kind: 'Option.Some', value: 'Mimi' }
-    ]
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        kind: 'Option.Some',
+        value: [
+          { kind: 'Option.None', value: null },
+          { kind: 'Option.Some', value: 'Mimi' }
+        ]
+      }
+    }
   }
 }
 

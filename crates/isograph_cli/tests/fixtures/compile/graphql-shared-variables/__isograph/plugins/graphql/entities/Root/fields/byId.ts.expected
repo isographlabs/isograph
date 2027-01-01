@@ -1,4 +1,4 @@
 import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Root$byId = readScalar('Query', 'byId', outputValue<string>);
+export const Root$byId = readField('Query', 'byId', outputValue<string>);

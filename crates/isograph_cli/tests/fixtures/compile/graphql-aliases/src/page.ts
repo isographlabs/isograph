@@ -9,11 +9,15 @@ export const Page = iso(`
   field Root.Page {
     total: count
     one: pet("1") {
-      pet: when Some {
-        number: id
-        Card: PetCard
-        loadYears: fn() => {
-          years: age
+      ready: when Ready {
+        ok: when Ok {
+          pet: when Some {
+            number: id
+            Card: PetCard
+            loadYears: fn() => {
+              years: age
+            }
+          }
         }
       }
     }

@@ -1,6 +1,6 @@
 import { outputList } from '../../../outputList';
 import { outputOption } from '../../../outputOption';
 import { outputValue } from '../../../outputValue';
-import { readScalar } from '../../../readScalar';
+import { readField } from '../../../readField';
 
-export const Root$listsOrNull = readScalar('Query', 'listsOrNull', outputOption(outputList(outputOption(outputList(outputOption(outputValue<number>))))));
+export const Root$listsOrNull = readField('Query', 'listsOrNull', outputOption(outputList(outputOption(outputList(outputOption(outputValue<number>))))));

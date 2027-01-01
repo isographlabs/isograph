@@ -21,15 +21,39 @@ query ($v0: ID!) {
 Variables: { v0: '2' }
 Response: { data: { pet__v0: { id: '2', name: 'Mimi' } } }
 
-Store: { 'Pet 2.name': 'Mimi', 'Query.count': 2, "Query.pet(id: '2')": '2' }
+Store: {
+  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
+  'Query.count': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
+  "Query.pet(id: '2')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } }
+}
 
 Page: {
-  count: 2,
-  loadCount: { requests: [], value: 2 },
+  count: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
+  loadCount: {
+    requests: [],
+    value: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } }
+  },
   loadPet: {
     args: [ '2' ],
     requests: [ 2 ],
-    value: { count: 2, pet: { Some: { name: 'Mimi' } } }
+    value: {
+      count: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
+      pet: {
+        kind: 'Async.Ready',
+        value: {
+          kind: 'Result.Ok',
+          value: {
+            kind: 'Option.Some',
+            value: {
+              name: {
+                kind: 'Async.Ready',
+                value: { kind: 'Result.Ok', value: 'Mimi' }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }
 

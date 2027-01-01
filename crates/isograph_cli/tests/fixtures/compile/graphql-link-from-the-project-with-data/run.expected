@@ -23,24 +23,66 @@ Response: {
 }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.name': 'Makayla',
-  'Pet 2.age': 7,
-  'Pet 2.name': 'Mimi',
-  'Query.pets': [ '1', '2' ]
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 2.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 7 } },
+  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
+  'Query.pets': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  }
 }
 
 Page: {
-  pets: [
-    {
-      again: { age: { kind: 'Option.Some', value: 11 }, id: '1' },
-      age: { kind: 'Option.Some', value: 11 }
-    },
-    {
-      again: { age: { kind: 'Option.Some', value: 7 }, id: '2' },
-      age: { kind: 'Option.Some', value: 7 }
+  pets: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: [
+        {
+          again: {
+            age: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: { kind: 'Option.Some', value: 11 }
+              }
+            },
+            id: '1'
+          },
+          age: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: { kind: 'Option.Some', value: 11 }
+            }
+          }
+        },
+        {
+          again: {
+            age: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: { kind: 'Option.Some', value: 7 }
+              }
+            },
+            id: '2'
+          },
+          age: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: { kind: 'Option.Some', value: 7 }
+            }
+          }
+        }
+      ]
     }
-  ]
+  }
 }
 
 ## The second call

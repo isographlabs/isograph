@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { inspect } from 'node:util';
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { PromiseWrapper, ReadonlyCell } from '@isograph/runtime';
+import type { ReadonlyCell } from '@isograph/runtime';
 import { buildSchema, graphql, parse, validate } from 'graphql';
 import { expect } from 'vitest';
 import type { GraphQLFetch } from '../src/__isograph/plugins/graphql/fetch';
@@ -88,16 +88,6 @@ export async function createStore(fixture: string) {
   return { graphqlStore, contents };
 }
 
-class Word {
-  constructor(readonly text: string) {}
-  [inspect.custom]() {
-    return this.text;
-  }
-}
-
-export const waits = new Word('waits');
-export const throws = (error: unknown) => new Word(`throws ${String(error)}`);
-
 export function show(
   value: unknown,
   showFn: (key: string, fn: Function) => unknown = (_, fn) => fn,
@@ -114,15 +104,6 @@ export function show(
   }
   if ('getUnsafe' in value) {
     return show((value as ReadonlyCell<unknown>).getUnsafe(), showFn, key);
-  }
-  if ('promise' in value) {
-    const { result } = value as PromiseWrapper<unknown>;
-    if (result == null) {
-      return waits;
-    }
-    return result.kind === 'Ok'
-      ? show(result.value, showFn, key)
-      : throws(result.error);
   }
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => [key, show(item, showFn, key)]),

@@ -19,14 +19,35 @@ Variables: { v0: '9', v1: '1' }
 Response: { data: { pet__v0: null, pet__v1: { id: '1', name: 'Makayla' } } }
 
 Store: {
-  'Pet 1.name': 'Makayla',
-  "Query.pet(id: '1')": '1',
-  "Query.pet(id: '9')": null
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  "Query.pet(id: '9')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } }
 }
 
 Page: {
-  nothing: { PetOrNothing: { Some: null } },
-  pet: { PetOrNothing: { Some: { name: 'Makayla' } } }
+  nothing: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { PetOrNothing: { Some: null } } }
+  },
+  pet: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        PetOrNothing: {
+          Some: {
+            name: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 'Makayla' }
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 ## The second call

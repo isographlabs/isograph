@@ -17,16 +17,44 @@ Response: {
 }
 
 Store: {
-  'Pet 1.name': 'Makayla',
-  'Pet 2.name': 'Mimi',
-  'Query.pets': [ '1', '2' ]
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
+  'Query.pets': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  }
 }
 
 Page: {
-  pets: [
-    { PetCard: { name: 'Makayla' }, id: '1' },
-    { PetCard: { name: 'Mimi' }, id: '2' }
-  ]
+  pets: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: [
+        {
+          PetCard: {
+            name: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 'Makayla' }
+            }
+          },
+          id: '1'
+        },
+        {
+          PetCard: {
+            name: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 'Mimi' }
+            }
+          },
+          id: '2'
+        }
+      ]
+    }
+  }
 }
 
 ## The second call
@@ -58,13 +86,44 @@ Response: {
   data: { pets: [ { id: '1', age: 11 }, { id: '2', age: 7 } ] }
 }
 
-Store: { 'Pet 1.age': 11, 'Pet 2.age': 7, 'Query.pets': [ '1', '2' ] }
+Store: {
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 2.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 7 } },
+  'Query.pets': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  }
+}
 
 Page: {
-  pets: [
-    { age: { kind: 'Option.Some', value: 11 }, id: '1' },
-    { age: { kind: 'Option.Some', value: 7 }, id: '2' }
-  ]
+  pets: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: [
+        {
+          age: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: { kind: 'Option.Some', value: 11 }
+            }
+          },
+          id: '1'
+        },
+        {
+          age: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: { kind: 'Option.Some', value: 7 }
+            }
+          },
+          id: '2'
+        }
+      ]
+    }
+  }
 }
 
 ## The second call
@@ -115,19 +174,58 @@ Variables: { id: '1' }
 Response: { data: { node: { id: '1', age: 11 } } }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.friend': '2',
-  'Pet 1.name': 'Makayla',
-  'Pet 2.name': 'Mimi',
-  "Query.pet(id: '1')": '1'
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
+  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
 }
 
 Page: {
   pet: {
-    Some: {
-      PetCard: { name: 'Makayla' },
-      friend: { Some: { id: '2', name: 'Mimi' } },
-      loadAge: { requests: [ 2 ], value: { kind: 'Option.Some', value: 11 } }
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        kind: 'Option.Some',
+        value: {
+          PetCard: {
+            name: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 'Makayla' }
+            }
+          },
+          friend: {
+            kind: 'Async.Ready',
+            value: {
+              kind: 'Result.Ok',
+              value: {
+                kind: 'Option.Some',
+                value: {
+                  id: '2',
+                  name: {
+                    kind: 'Async.Ready',
+                    value: { kind: 'Result.Ok', value: 'Mimi' }
+                  }
+                }
+              }
+            }
+          },
+          loadAge: {
+            requests: [ 2 ],
+            value: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: { kind: 'Option.Some', value: 11 }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

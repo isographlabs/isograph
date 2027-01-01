@@ -1,4 +1,4 @@
 import { outputRecord } from '../../../outputRecord';
-import { readLink } from '../../../readLink';
+import { readField } from '../../../readField';
 
-export const Root$clinic = readLink('Query', 'clinic', outputRecord<import('../../../../../types').Clinic>);
+export const Root$clinic = readField('Query', 'clinic', outputRecord<import('../../../../../types').Clinic>);

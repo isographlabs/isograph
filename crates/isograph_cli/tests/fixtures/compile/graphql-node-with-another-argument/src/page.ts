@@ -1,8 +1,14 @@
 // `node` has other arguments, which a query can leave out.
 export const Page = iso(`
   field Root.Page {
-    pet {
-      load: fn() => age
+    match pet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          load: fn() => age
+        }
+      }
     }
   }
 `)(({ data }) => data);

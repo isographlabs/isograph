@@ -7,7 +7,11 @@ export function createWritableCell<T>(initial: T): Cell<T> {
     getUnsafe: () => current,
     set: (next) => {
       current = next;
-      listeners.forEach((onChange) => onChange(next));
+      for (const onChange of [...listeners]) {
+        if (listeners.has(onChange)) {
+          onChange(next);
+        }
+      }
     },
     subscribe: (onChange) => {
       listeners.add(onChange);

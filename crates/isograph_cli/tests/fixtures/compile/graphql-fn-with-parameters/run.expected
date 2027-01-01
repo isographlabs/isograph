@@ -46,25 +46,57 @@ Response: {
 }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.friends(first: 1, skip: 0)': [ '2' ],
-  'Pet 2.friends(first: 1, skip: 0)': [ '1' ],
-  'Pet 2.name': 'Mimi',
-  "Query.pet(id: '1')": '1'
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.friends(first: 1, skip: 0)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [ '2' ] } },
+  'Pet 2.friends(first: 1, skip: 0)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [ '1' ] } },
+  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
+  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
 }
 
 Page: {
   pet: {
-    Some: {
-      loadFriends: {
-        args: [ 1 ],
-        requests: [ 2 ],
-        value: [
-          {
-            friends: [ { age: { kind: 'Option.Some', value: 11 } } ],
-            name: 'Mimi'
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        kind: 'Option.Some',
+        value: {
+          loadFriends: {
+            args: [ 1 ],
+            requests: [ 2 ],
+            value: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: [
+                  {
+                    friends: {
+                      kind: 'Async.Ready',
+                      value: {
+                        kind: 'Result.Ok',
+                        value: [
+                          {
+                            age: {
+                              kind: 'Async.Ready',
+                              value: {
+                                kind: 'Result.Ok',
+                                value: { kind: 'Option.Some', value: 11 }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    name: {
+                      kind: 'Async.Ready',
+                      value: { kind: 'Result.Ok', value: 'Mimi' }
+                    }
+                  }
+                ]
+              }
+            }
           }
-        ]
+        }
       }
     }
   }

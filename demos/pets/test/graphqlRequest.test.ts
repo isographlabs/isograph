@@ -1,9 +1,16 @@
-import { expect, test, vi } from 'vitest';
+import { once } from 'node:events';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { sendRequest } from '../src/__isograph/plugins/graphql/fetch';
 import { inputList } from '../src/__isograph/plugins/graphql/inputList';
 import { inputOption } from '../src/__isograph/plugins/graphql/inputOption';
 import { inputValue } from '../src/__isograph/plugins/graphql/inputValue';
 import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
+
+const pending = { kind: 'Async.Pending', value: null };
+const failed = {
+  kind: 'Async.Ready',
+  value: { kind: 'Result.Err', value: null },
+};
 
 const selection = { args: [], link: null };
 const sendName = sendRequest(
@@ -33,9 +40,9 @@ test('an Option in a variable of a GraphQL request is its value or null', () => 
   expect(graphqlFetch).toHaveBeenCalledWith('', { v0: null, v1: ['a'] });
 });
 
-test('the errors of a GraphQL response are the error of the fields that wait for it', async () => {
+test('a GraphQL response with errors is an error of the fields that wait for it', async () => {
   const graphqlStore = createGraphQLStore();
-  const { promise } = graphqlStore.cell('Query', null, 'name', {}).getUnsafe();
+  const { getUnsafe } = graphqlStore.cell('Query', null, 'name', {});
   sendName({
     self: null,
     parameters: {
@@ -44,12 +51,12 @@ test('the errors of a GraphQL response are the error of the fields that wait for
       variables: [],
     },
   });
-  await expect(promise).rejects.toMatchObject({ cause: ['No name.'] });
+  await vi.waitFor(() => expect(getUnsafe()).toEqual(failed));
 });
 
 test('the fields of an object that the server no longer has get an error', async () => {
   const graphqlStore = createGraphQLStore();
-  const { promise } = graphqlStore.cell('Pet', '1', 'name', {}).getUnsafe();
+  const { getUnsafe } = graphqlStore.cell('Pet', '1', 'name', {});
   sendRequest(
     '',
     'Node',
@@ -64,13 +71,13 @@ test('the fields of an object that the server no longer has get an error', async
       variables: [],
     },
   });
-  await expect(promise).rejects.toThrow('The server has no Pet with the ID 1.');
+  await vi.waitFor(() => expect(getUnsafe()).toEqual(failed));
 });
 
 test('a field with the error of a GraphQL request waits for the next request', async () => {
   const graphqlStore = createGraphQLStore();
   const cell = graphqlStore.cell('Query', null, 'name', {});
-  cell.writeError('No name.');
+  cell.writeError();
   sendName({
     self: null,
     parameters: {
@@ -79,7 +86,7 @@ test('a field with the error of a GraphQL request waits for the next request', a
       variables: [],
     },
   });
-  expect(cell.getUnsafe().result).toBeNull();
+  expect(cell.getUnsafe()).toEqual(pending);
 });
 
 test('a GraphQL response that arrives after the cleanup is not written', async () => {
@@ -91,6 +98,31 @@ test('a GraphQL response that arrives after the cleanup is not written', async (
   });
   cleanup();
   await new Promise((resolve) => setTimeout(resolve));
-  const { result } = graphqlStore.cell('Query', null, 'name', {}).getUnsafe();
-  expect(result).toBeNull();
+  const { getUnsafe } = graphqlStore.cell('Query', null, 'name', {});
+  expect(getUnsafe()).toEqual(pending);
+});
+
+test('an exception of a reader during the write of a GraphQL response is not caught', async () => {
+  // A listener of vitest makes the run fail after an unhandled rejection.
+  const listeners = process.listeners('unhandledRejection');
+  process.removeAllListeners('unhandledRejection');
+  onTestFinished(() =>
+    listeners.forEach((listener) => process.on('unhandledRejection', listener)),
+  );
+  const rejection = once(process, 'unhandledRejection');
+
+  const graphqlStore = createGraphQLStore();
+  const exception = new Error();
+  graphqlStore.cell('Query', null, 'name', {}).subscribe(() => {
+    throw exception;
+  });
+  sendName({
+    self: null,
+    parameters: {
+      graphqlStore,
+      graphqlFetch: async () => ({ data: { name: 'Makayla' } }),
+      variables: [],
+    },
+  });
+  expect((await rejection)[0]).toBe(exception);
 });

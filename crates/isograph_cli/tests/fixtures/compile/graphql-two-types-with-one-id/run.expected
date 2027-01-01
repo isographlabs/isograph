@@ -24,15 +24,45 @@ Response: {
 }
 
 Store: {
-  'Clinic 1.name': 'The clinic',
-  'Pet 1.name': 'Makayla',
-  'Query.clinic': '1',
-  'Query.pet': '1'
+  'Clinic 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'The clinic' }
+  },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Query.clinic': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
 }
 
 Page: {
-  clinic: { id: '1', name: 'The clinic' },
-  pet: { id: '1', name: 'Makayla' }
+  clinic: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        id: '1',
+        name: {
+          kind: 'Async.Ready',
+          value: { kind: 'Result.Ok', value: 'The clinic' }
+        }
+      }
+    }
+  },
+  pet: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        id: '1',
+        name: {
+          kind: 'Async.Ready',
+          value: { kind: 'Result.Ok', value: 'Makayla' }
+        }
+      }
+    }
+  }
 }
 
 ## The second call

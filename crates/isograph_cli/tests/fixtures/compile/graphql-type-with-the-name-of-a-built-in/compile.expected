@@ -1,3 +1,7 @@
+isograph.config.json:1:55: The plugin `graphql` gives the field `Root.count` the target `Async<Result<Number>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.
+{ "source_files": ["src/**"], "plugins": { "graphql": { "schema": "schema.graphql" } } }
+                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 __isograph/sources/built_ins.iso:33:6: Entity `Result` is defined more than once. The earlier definition is in the plugin `graphql`.
 }
 
@@ -14,4 +18,4 @@ entity Root @readonly @provided @description(
   "The start of an application. A `fn` literal selects a field of `Root`."
 )
 
-2 errors
+3 errors

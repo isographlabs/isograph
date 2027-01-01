@@ -12,7 +12,7 @@ If you don't have the repository yet, start with [the quickstart](../quickstart.
 pnpm watch
 ```
 
-It builds everything and starts the app and its server. When the build is done, open `http://localhost:5200/`. You should see cards for two pets, Makayla and Mimi.
+It builds everything and starts the app and its server. When the build is done, open `http://localhost:5200/`. You should see cards for six pets.
 
 ## Add the plugin to your app
 
@@ -52,7 +52,6 @@ This component shows one pet. The fields it needs are in the `iso` literal at th
 
 ```tsx title="demos/pets/src/PetCard.tsx"
 import { useCell } from '@isograph/react';
-import { readPromise } from '@isograph/runtime';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
@@ -65,57 +64,72 @@ export const PetCard = iso(`
 `)(({ data }) => {
   return function PetCardComponent() {
     const pet = useCell(data);
-    const name = readPromise(useCell(pet.name));
-    const age = readPromise(useCell(pet.age));
-    const tagline = readPromise(useCell(pet.tagline));
+    const name = useCell(pet.name);
+    const age = useCell(pet.age);
+    const tagline = useCell(pet.tagline);
+    if (
+      name.kind === 'Async.Pending' ||
+      age.kind === 'Async.Pending' ||
+      tagline.kind === 'Async.Pending'
+    ) {
+      return <p>Loading…</p>;
+    }
+    if (
+      name.value.kind === 'Result.Err' ||
+      age.value.kind === 'Result.Err' ||
+      tagline.value.kind === 'Result.Err'
+    ) {
+      return <p>The request failed.</p>;
+    }
     return (
       <a className="card" href={`#/pets/${pet.id}`}>
-        <strong>{name}</strong>
-        <span>{tagline}</span>
-        <small>Age: {age}</small>
+        <strong>{name.value.value}</strong>
+        <span>{tagline.value.value}</span>
+        <small>Age: {age.value.value}</small>
       </a>
     );
   };
 });
 ```
 
-The name comes from a request, so it might not be there when the card first renders. `readPromise(useCell(pet.name))` suspends the component until it arrives. If a later response has a different name for this pet, the card renders again. TypeScript knows that `name` is a `string`.
+The name comes from a request, so it might not be there when the card first renders, and the request can fail. `useCell(pet.name)` is therefore an enum inside an enum, `Async<Result<String>>`. Its `kind` is `Async.Pending` until the response arrives, and then `Async.Ready`. In that case, `name.value` is either `Result.Err` or `Result.Ok`, and `Result.Ok` holds the name. TypeScript only lets you use the name after you've checked both, and then it knows that `name.value.value` is a `string`. The card renders again when the response arrives, and when a later response has a different name for this pet.
 
-The literal also adds a field called `PetCard` to the type `Pet`. It exists only in your app, and its value is the component. The home page can therefore select `PetCard` next to `id`, which comes from the server:
+The literal also adds a field called `PetCard` to the type `Pet`. It exists only in your app, and its value is the component. The home page can therefore select `PetCard` on each pet that it shows. This is its literal, shortened to two of the six pets:
 
 ```tsx title="demos/pets/src/HomePage.tsx"
-import { useCell } from '@isograph/react';
-import { readPromise } from '@isograph/runtime';
-import { iso } from './__isograph/iso';
-
 export const HomePage = iso(`
   field Root.HomePage {
-    viewer {
-      pets {
-        id
-        PetCard
+    makayla: match pet("pet-1") {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            PetCard
+          }
+        }
+      }
+    }
+    mimi: match pet("pet-2") {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            PetCard
+          }
+        }
       }
     }
   }
 `)(({ data }) => {
-  return function HomePageComponent() {
-    const viewer = readPromise(useCell(useCell(data).viewer));
-    const pets = readPromise(useCell(viewer.pets));
-    return (
-      <>
-        <h1>My pets</h1>
-        <div className="cards">
-          {pets.map(({ id, PetCard }) => (
-            <PetCard key={id} />
-          ))}
-        </div>
-      </>
-    );
-  };
-});
 ```
 
-`HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `viewer`.
+The type of `pet("pet-1")` is `Async<Result<Option<Pet>>>`. [`match`](../match.md) handles one enum at a time and says what to select in each case: `PetCard` if there is a pet, and nothing otherwise.
+
+`HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `pet`.
 
 ## Show the page
 
@@ -125,18 +139,21 @@ To get the page, the app calls an entrypoint with the store and the function fro
 iso(`fn() => HomePage`)({ graphqlStore, graphqlFetch });
 ```
 
-The call sends the query immediately, before React renders anything. It returns the page and a cleanup function, and [the introduction](../index.md#starting-the-app) shows what to do with them. This is the query that the compiler wrote, with line breaks added:
+The call sends the query immediately, before React renders anything. It returns the page and a cleanup function, and [the introduction](../index.md#starting-the-app) shows what to do with them. One query asks for all the pets. This is the query for the two pets above, with line breaks added:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_66c6b8bb1d04a7af.ts"
-query {
-  viewer {
+```graphql
+query ($v0: ID!, $v1: ID!) {
+  pet__v0: pet(id: $v0) {
     id
-    pets {
-      id
-      age
-      name
-      tagline
-    }
+    age
+    name
+    tagline
+  }
+  pet__v1: pet(id: $v1) {
+    id
+    age
+    name
+    tagline
   }
 }
 ```
@@ -150,23 +167,37 @@ The page for a single pet uses the field `pet(id: ID!): Pet` of the schema:
 ```tsx title="demos/pets/src/PetPage.tsx"
 export const PetPage = iso(`
   field Root.PetPage(id: String) {
-    pet(id) {
-      when Some {
-        PetCard
-        loadDetails: fn() => PetDetails
+    match pet(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => match {
+          None => {}
+          Some => {
+            PetCard
+            loadDetails: fn() => PetDetails
+          }
+        }
       }
     }
   }
 `)(({ data }) => {
   return function PetPageComponent() {
-    const { Some: pet } = readPromise(useCell(useCell(data).pet));
-    if (pet == null) {
+    const pet = useCell(useCell(data).pet);
+    if (pet.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
+    }
+    if (pet.value.kind === 'Result.Err') {
+      return <p>The request failed. Does the server run at port 4100?</p>;
+    }
+    if (pet.value.value.kind === 'Option.None') {
       return <p>There is no pet with this ID.</p>;
     }
+    const { PetCard, loadDetails } = pet.value.value.value;
     return (
       <>
-        <pet.PetCard />
-        <ShowMore load={pet.loadDetails} />
+        <PetCard />
+        <ShowMore load={loadDetails} />
       </>
     );
   };
@@ -179,21 +210,17 @@ You pass arguments by position, in the order of the schema, so it's `pet(id)`. T
 iso(`fn(id: String) => PetPage(id)`)({ graphqlStore, graphqlFetch }, petId);
 ```
 
-In the schema, the type of this field is `Pet` without a `!`, so the server can return `null`. Isograph turns that into an `Option`: you select the fields of the pet under `when Some`, and `Some` is `null` if there is no pet. You can see that case at `http://localhost:5200/#/pets/pet-99`.
+In the schema, the type of this field is `Pet` without a `!`, so the server can return `null`. Isograph turns that into an `Option`: you select the fields of the pet in the arm `Some`, and the component checks for `Option.None`. You can see that case at `http://localhost:5200/#/pets/pet-99`.
 
 ## Load more after a click
 
-The button on this page loads the pet's nicknames, favorite phrase and potential best friends. They're in a component of their own:
+The button on this page loads the pet's nicknames and favorite phrase. They're in a component of their own:
 
 ```tsx title="demos/pets/src/PetDetails.tsx"
 export const PetDetails = iso(`
   field Pet.PetDetails {
     nicknames
     favoritePhrase
-    potentialBestFriends {
-      id
-      PetCard
-    }
   }
 `)(({ data }) => {
 ```
@@ -213,28 +240,20 @@ export function ShowMore({
       Show more
     </button>
   ) : (
-    <Suspense fallback={<p>Loading…</p>}>
-      <Details />
-    </Suspense>
+    <Details />
   );
 }
 ```
 
 When you click the button, `load()` sends a second query, and only this part of the page shows `Loading…` while it runs:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_953834f1e550f513.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_6cab4ba4fbdda96c.ts"
 query ($id: ID!) {
   node(id: $id) {
     ... on Pet {
       id
       favoritePhrase
       nicknames
-      potentialBestFriends {
-        id
-        age
-        name
-        tagline
-      }
     }
   }
 }
@@ -244,15 +263,9 @@ For this to work, your schema needs a field such as `node(id: ID!): Node`, and t
 
 ## Loading and errors
 
-You decide with `Suspense` what people see while a request is running. If the request fails, the components that need its data throw, so you also want an error boundary. The demo puts both around the page:
+Each component decides what people see while a request is running and after it failed. `PetPage` shows `Loading…` for `Async.Pending` and a message for `Result.Err`. No component throws, so the page needs no `Suspense` and no error boundary.
 
-```tsx title="demos/pets/src/PetsApp.tsx"
-<ErrorBoundary key={hash}>
-  <Suspense fallback={<p>Loading…</p>}>
-    <Page />
-  </Suspense>
-</ErrorBoundary>
-```
+`Result.Err` has no information about what went wrong. If you want to log the error, do it in your `graphqlFetch`.
 
 The server of the demo waits 300 milliseconds before it answers, which is long enough to see `Loading…`. To see the error, stop the server and reload the page.
 

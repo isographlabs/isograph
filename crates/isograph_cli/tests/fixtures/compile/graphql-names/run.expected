@@ -44,37 +44,52 @@ Response: {
 }
 
 Store: {
-  'Pet 1.constructor': 12,
-  'Pet 1.value': 13,
-  'Query.class': 6,
-  'Query.constructor': 7,
-  'Query.default': 5,
-  'Query.field': 4,
-  'Query.fn': 1,
-  'Query.kind': 8,
-  'Query.match': 2,
-  'Query.pet': '1',
-  'Query.result': 10,
-  'Query.self': 11,
-  'Query.value': 9,
-  'Query.variables(self: 1, constructor: 2)': 3,
-  'Query.when': 3
+  'Pet 1.constructor': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 12 } },
+  'Pet 1.value': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 13 } },
+  'Query.class': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 6 } },
+  'Query.constructor': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 7 } },
+  'Query.default': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 5 } },
+  'Query.field': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 4 } },
+  'Query.fn': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } },
+  'Query.kind': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 8 } },
+  'Query.match': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
+  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  'Query.result': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 10 } },
+  'Query.self': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Query.value': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 9 } },
+  'Query.variables(self: 1, constructor: 2)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 3 } },
+  'Query.when': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 3 } }
 }
 
 Page: {
-  class: 6,
-  constructor: 7,
-  default: 5,
-  field: 4,
-  fn: 1,
-  kind: 8,
-  match: 2,
-  pet: { constructor: 12, value: 13 },
-  result: 10,
-  self: 11,
-  value: 9,
-  variables: 3,
-  when: 3
+  class: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 6 } },
+  constructor: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 7 } },
+  default: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 5 } },
+  field: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 4 } },
+  fn: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } },
+  kind: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 8 } },
+  match: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
+  pet: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: {
+        constructor: {
+          kind: 'Async.Ready',
+          value: { kind: 'Result.Ok', value: 12 }
+        },
+        value: {
+          kind: 'Async.Ready',
+          value: { kind: 'Result.Ok', value: 13 }
+        }
+      }
+    }
+  },
+  result: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 10 } },
+  self: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  value: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 9 } },
+  variables: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 3 } },
+  when: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 3 } }
 }
 
 ## The second call

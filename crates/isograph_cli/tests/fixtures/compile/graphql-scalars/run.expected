@@ -44,39 +44,75 @@ Response: {
 }
 
 Store: {
-  'Query.anId': '1',
-  'Query.boolean': true,
-  'Query.float': 4.5,
-  'Query.int': 11,
-  'Query.noBoolean': null,
-  'Query.noFloat': null,
-  'Query.noId': null,
-  'Query.noInt': null,
-  'Query.noString': null,
-  'Query.someBoolean': false,
-  'Query.someFloat': -0.5,
-  'Query.someId': '0',
-  'Query.someInt': 0,
-  'Query.someString': '',
-  'Query.string': 'Makayla'
+  'Query.anId': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  'Query.boolean': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: true } },
+  'Query.float': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 4.5 } },
+  'Query.int': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Query.noBoolean': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  'Query.noFloat': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  'Query.noId': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  'Query.noInt': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  'Query.noString': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  'Query.someBoolean': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: false } },
+  'Query.someFloat': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: -0.5 } },
+  'Query.someId': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '0' } },
+  'Query.someInt': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 0 } },
+  'Query.someString': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '' } },
+  'Query.string': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  }
 }
 
 Page: {
-  anId: '1',
-  boolean: true,
-  float: 4.5,
-  int: 11,
-  noBoolean: { kind: 'Option.None', value: null },
-  noFloat: { kind: 'Option.None', value: null },
-  noId: { kind: 'Option.None', value: null },
-  noInt: { kind: 'Option.None', value: null },
-  noString: { kind: 'Option.None', value: null },
-  someBoolean: { kind: 'Option.Some', value: false },
-  someFloat: { kind: 'Option.Some', value: -0.5 },
-  someId: { kind: 'Option.Some', value: '0' },
-  someInt: { kind: 'Option.Some', value: 0 },
-  someString: { kind: 'Option.Some', value: '' },
-  string: 'Makayla'
+  anId: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
+  boolean: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: true } },
+  float: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 4.5 } },
+  int: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  noBoolean: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: null } }
+  },
+  noFloat: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: null } }
+  },
+  noId: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: null } }
+  },
+  noInt: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: null } }
+  },
+  noString: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: null } }
+  },
+  someBoolean: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.Some', value: false } }
+  },
+  someFloat: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.Some', value: -0.5 } }
+  },
+  someId: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.Some', value: '0' } }
+  },
+  someInt: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.Some', value: 0 } }
+  },
+  someString: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.Some', value: '' } }
+  },
+  string: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  }
 }
 
 ## The second call

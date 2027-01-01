@@ -4,6 +4,6 @@ export const rootValue = {
 };
 
 export const args = {
-  'fn(id: String) => { pet(id) { when Some { age, PetCard } }, count }': ['1'],
+  'fn(id: String) => { match pet(id) { Pending => {}, Ready => match { Err => {}, Ok => match { None => {}, Some => { age, PetCard } } } }, count }': ['1'],
   'fn() => count': [],
 };

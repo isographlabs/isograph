@@ -14,9 +14,15 @@ export const Page = iso(`
     result
     self
     variables(1, 2)
-    pet {
-      constructor
-      value
+    match pet {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          constructor
+          value
+        }
+      }
     }
   }
 `)(({ data }) => data);

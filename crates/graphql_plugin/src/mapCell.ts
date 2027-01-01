@@ -1,22 +1,18 @@
-import {
-  mapPromiseWrapper,
-  type PromiseWrapper,
-  type ReadonlyCell,
-} from '@isograph/runtime';
+import type { ReadonlyCell } from '@isograph/runtime';
 
 /**
  * `getUnsafe` returns the same result until `cell` changes, as React requires.
  */
 export function mapCell<T, U>(
-  cell: ReadonlyCell<PromiseWrapper<T>>,
+  cell: ReadonlyCell<T>,
   f: (value: T) => U,
-): ReadonlyCell<PromiseWrapper<U>> {
-  let last: readonly [PromiseWrapper<T>, PromiseWrapper<U>] | null = null;
-  const map = (wrapper: PromiseWrapper<T>) => {
-    if (last?.[0] !== wrapper) {
-      last = [wrapper, mapPromiseWrapper(wrapper, f)];
+): ReadonlyCell<U> {
+  let last: { readonly value: T; readonly mapped: U } | null = null;
+  const map = (value: T) => {
+    if (last == null || last.value !== value) {
+      last = { value, mapped: f(value) };
     }
-    return last[1];
+    return last.mapped;
   };
   return {
     getUnsafe: () => map(cell.getUnsafe()),

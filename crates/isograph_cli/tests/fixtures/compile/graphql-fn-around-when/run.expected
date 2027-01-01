@@ -13,10 +13,20 @@ query ($v0: ID!) {
 Variables: { v0: '1' }
 Response: { data: { pet__v0: { id: '1' } } }
 
-Store: { 'Pet 1.age': waits, "Query.pet(id: '1')": '1' }
+Store: {
+  'Pet 1.age': { kind: 'Async.Pending', value: null },
+  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+}
 
 Page: {
-  pet: { load: { requests: [], value: { age: waits } } }
+  pet: {
+    load: {
+      requests: [],
+      value: {
+        Ok: { Some: { age: { kind: 'Async.Pending', value: null } } }
+      }
+    }
+  }
 }
 
 ## The second call

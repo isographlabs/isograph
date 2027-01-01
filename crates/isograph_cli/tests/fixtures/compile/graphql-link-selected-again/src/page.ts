@@ -2,12 +2,24 @@
 // ask for the `name`, which the page already has.
 export const Page = iso(`
   field Root.Page(id: String) {
-    pet(id) {
-      name
+    match pet(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          name
+        }
+      }
     }
-    more: fn() => pet(id) {
-      name
-      age
+    more: fn() => match pet(id) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          name
+          age
+        }
+      }
     }
   }
 `)(({ data }) => data);

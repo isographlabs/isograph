@@ -35,38 +35,117 @@ Response: {
 }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.friend': '3',
-  'Pet 1.name': 'Makayla',
-  'Pet 3.age': 2,
-  'Pet 3.friend': null,
-  'Pet 3.name': 'Kiki',
-  'Query.count': 2,
-  'Query.pets': [ '1', '3' ]
+  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
+  'Pet 1.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '3' } },
+  'Pet 1.name': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Makayla' }
+  },
+  'Pet 3.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
+  'Pet 3.friend': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
+  'Pet 3.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Kiki' } },
+  'Query.count': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } },
+  'Query.pets': {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: [ '1', '3' ] }
+  }
 }
 
 Page: {
   PetList: {
-    pets: [
-      {
-        PetCard: {
-          PetName: { name: 'Makayla' },
-          age: { kind: 'Option.Some', value: 11 },
-          friend: { Some: { PetName: { name: 'Kiki' } } }
-        },
-        friend: { Some: { age: { kind: 'Option.Some', value: 2 } } }
-      },
-      {
-        PetCard: {
-          PetName: { name: 'Kiki' },
-          age: { kind: 'Option.Some', value: 2 },
-          friend: { Some: null }
-        },
-        friend: { Some: null }
+    pets: {
+      kind: 'Async.Ready',
+      value: {
+        kind: 'Result.Ok',
+        value: [
+          {
+            PetCard: {
+              PetName: {
+                name: {
+                  kind: 'Async.Ready',
+                  value: { kind: 'Result.Ok', value: 'Makayla' }
+                }
+              },
+              age: {
+                kind: 'Async.Ready',
+                value: {
+                  kind: 'Result.Ok',
+                  value: { kind: 'Option.Some', value: 11 }
+                }
+              },
+              friend: {
+                kind: 'Async.Ready',
+                value: {
+                  kind: 'Result.Ok',
+                  value: {
+                    kind: 'Option.Some',
+                    value: {
+                      PetName: {
+                        name: {
+                          kind: 'Async.Ready',
+                          value: { kind: 'Result.Ok', value: 'Kiki' }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            friend: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: {
+                  kind: 'Option.Some',
+                  value: {
+                    age: {
+                      kind: 'Async.Ready',
+                      value: {
+                        kind: 'Result.Ok',
+                        value: { kind: 'Option.Some', value: 2 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            PetCard: {
+              PetName: {
+                name: {
+                  kind: 'Async.Ready',
+                  value: { kind: 'Result.Ok', value: 'Kiki' }
+                }
+              },
+              age: {
+                kind: 'Async.Ready',
+                value: {
+                  kind: 'Result.Ok',
+                  value: { kind: 'Option.Some', value: 2 }
+                }
+              },
+              friend: {
+                kind: 'Async.Ready',
+                value: {
+                  kind: 'Result.Ok',
+                  value: { kind: 'Option.None', value: {} }
+                }
+              }
+            },
+            friend: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: { kind: 'Option.None', value: {} }
+              }
+            }
+          }
+        ]
       }
-    ]
+    }
   },
-  count: 2
+  count: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } }
 }
 
 ## The second call
