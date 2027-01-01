@@ -391,7 +391,7 @@ demos/flags-app/flags.json:1:1: invalid type: string "yes", expected a boolean a
 1 error
 ```
 
-Change it back before you go on, because the compiler doesn't write any files while the project has an error.
+Change it back before you go on so the compiler can update the plugin's generated files.
 
 ## Step 3: the field `Root.flags`
 
@@ -471,7 +471,7 @@ Build and restart again, and the text becomes `This is production. The checkout 
 
 ## Step 4: an added step
 
-A plugin can also run code of its own when the app calls a `fn`. The GraphQL plugin sends its requests this way. We'll do something simpler and log a message whenever the flags are read.
+A plugin can also run code of its own when the app calls a `fn`. The GraphQL plugin sends its requests this way. We'll log a message each time the plan constructs `Root.flags`.
 
 For each `fn`, the compiler generates a [plan](../how-isograph-works/generated-artifacts.md#record-plans), which is the list of steps that the runtime executes. Most steps construct a field. We want to add one right after the step that constructs `Root.flags`:
 

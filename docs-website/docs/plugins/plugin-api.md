@@ -19,7 +19,7 @@ These are the files to read when this page doesn't answer a question. The commen
 
 ## A complete plugin
 
-This plugin reads a JSON file of feature flags, such as `{ "newCheckout": true }`. It defines the struct `Flags` with one member for each flag, and the fields `Root.environment` and `Root.flags to Flags`. It also adds a step that logs each read of the flags. The rest of the page uses it as its example.
+This plugin reads a JSON file of feature flags. It defines the struct `Flags` with one member for each flag, and the fields `Root.environment` and `Root.flags to Flags`. It also adds a step that logs when a plan constructs `Root.flags`. The rest of the page uses it as its example.
 
 Every folder in `crates` is a member of the Cargo workspace, so the root `Cargo.toml` stays as it is.
 
@@ -345,6 +345,13 @@ A project turns the plugin on in its config and then selects the fields without 
   "plugins": {
     "flags": { "environment": "production", "file": "flags.json" }
   }
+}
+```
+
+```json title="demos/flags-app/flags.json"
+{
+  "newCheckout": true,
+  "darkMode": false
 }
 ```
 
@@ -1159,7 +1166,7 @@ An error of `additions` is also reported once, at its location or at the value o
 
 If `entity` or `field` fails for a name that is missing in the list, each use of the name shows the message in place of `is not defined`, and the location of the error is not used. The plugin `graphql` does this for a field of the schema that it doesn't support. The same happens to every error of `field` on a type that is in no list of types, because the compiler doesn't ask for the `field_names` of such a type. If the list itself failed with the same error, the use of the name gets no error.
 
-While the project has an error, the compiler writes no generated files.
+While the project has an error, the compiler leaves the plugin's generated files unchanged.
 
 ### Conflicts and wrong types
 
@@ -1498,7 +1505,7 @@ pub struct Variant {
 }
 ```
 
-The value of a wrapper and of an enum has [the TypeScript form](../fields.md#in-typescript) that it has for a type of the project. A variant without a payload has the value `null`.
+The value of a wrapper and of an enum has [the TypeScript form](../fields.md#in-typescript) that it has for a type of the project. A variant without a payload still has its `kind`, as in `{ kind: 'Option.None', value: null }`.
 
 ### `Field`
 
@@ -1771,11 +1778,11 @@ The name has to be an identifier. For a step, it also must not be a reserved wor
 /// the record.
 ///
 /// TypeScript reports a file without the export, and a function that returns no
-/// pair for a `@disposable` field. If the field has a target, it also reports a
-/// function that returns no constructed field. If the target starts with `Cell`
-/// and a `fn` reaches the field, it also reports a function that returns no
-/// cell. It does not check that the function accepts the object, or any other
-/// part of the type of the value.
+/// pair for a `@disposable` field. If the field has a target other than `_`,
+/// it also reports a function that returns no constructed field. If the target
+/// starts with `Cell` and a `fn` reaches the field, it also reports a function
+/// that returns no cell. It does not check that the function accepts the
+/// object, or any other part of the type of the value.
 #[derive(Clone, PartialEq)]
 pub struct TypeScriptArtifact(pub Arc<str>);
 ```
@@ -1790,7 +1797,7 @@ To put a value into the code, convert it to JSON, which is also valid TypeScript
 - The files of a field are written if a literal selects the field.
 - The files of `additions` are written for each plan of a `fn`.
 
-While the project has an error, the compiler writes nothing. After a successful compilation, it deletes every file in `__isograph` that is not a part of the result. A file with an old hash disappears this way.
+The compiler writes `__isograph/sources/built_ins.iso` even when the project has an error, provided the output directory is available. After a successful compilation, it deletes every file in `__isograph` that is not a part of the result. A file with an old hash disappears this way.
 
 ## The TypeScript functions
 
@@ -1804,8 +1811,8 @@ The function receives one object:
 
 What it returns depends on the field, as in a literal:
 
-- Without a `target`, it returns the value.
-- With a `target`, it returns a constructed field, such as [`applyDirectly(record)`](../fields.md#fields-with-to). With the target `Cell<Owner>`, the record is a cell of an `Owner`. `applyDirectly` is for a record that exists already. A field that has to wait for its records returns something else, as in [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record).
+- With no `target` or with the target `_`, it returns the value.
+- With any other `target`, it returns a constructed field, such as [`applyDirectly(record)`](../fields.md#fields-with-to). With the target `Cell<Owner>`, the record is a cell of an `Owner`. `applyDirectly` is for a record that exists already. A field that has to wait for its records returns something else, as in [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record).
 - With `Disposable`, it returns a pair of one of these and a cleanup.
 
 This is the file of the disposable field `log(text: String)` of the plugin of the tests. The field is on every type, so the plugin doesn't know the type of `self`:
@@ -1829,7 +1836,7 @@ The plugin writes the type of the input itself, and TypeScript checks only a par
 
 - The file doesn't have the export.
 - The function of a `Disposable` field doesn't return a pair.
-- The function of a field with a target doesn't return a constructed field.
+- The function of a field with a target other than `_` doesn't return a constructed field.
 - The function of a field whose target starts with `Cell` doesn't return a cell, and a `fn` reaches the field.
 
 It doesn't report a function that expects another input than the one it receives, or a value that doesn't have the type of the target, also if the value is in a cell.
@@ -2443,7 +2450,7 @@ pub fn named_type_parameters<TProfile: CompilationProfile>(
 
 `entity_names` returns the names of all types: those of the project, of the plugins and of the compiler. `field` and `field_names` can call all three functions. `entity` and `Plugin::entity_names` can call none of them.
 
-`entity_body` returns `None` if the type is not defined. `Record` is a struct with members. `MemberNames` is `Complete` or `Incomplete`, each with a map, and `Incomplete` means that a part of the literal did not parse. `parsed()` returns the map in both cases.
+`entity_body` returns `None` if the type is not defined. Its result uses `iso_value_check::{ConstructorShape, MemberNames}` and `isograph_parser::MissingBody`. `Record` is a struct with members. `MemberNames` is `Complete` or `Incomplete`, each with a map, and `Incomplete` means that a part of the literal did not parse. `parsed()` returns the map in both cases.
 
 ### Fields
 
