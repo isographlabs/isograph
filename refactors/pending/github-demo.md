@@ -6,6 +6,8 @@ The first experience worth building is a second review. A reviewer returns after
 
 These are product ideas. The reports linked below describe problems developers encountered. GitHub has since changed parts of the interface. Each report gives us a task to try in the demo.
 
+[Screen layouts](./github-screen-layouts.md) show where controls stay as data arrives, how the phone diff uses its width and how one list spans repositories. [A review across three revisions](./github-review-rounds.md) follows two reviewers through a rebase. [Maintainer screens](./github-maintainer-screens.md) follow an issue through a release. [Three ways to count unresolved conversations](./github-pico-and-cells.md) explore the same interaction with Cells, Pico and a combination of the two. The choice remains open.
+
 ## What the reviewer sees
 
 On a wide screen the left column holds the file tree, the middle holds the code and the right column holds the selected conversation. The file tree and conversation can close independently. The filename, revision pair and number of unsent comments stay visible as the reviewer scrolls. Here is a proposed layout with illustrative data.
@@ -61,6 +63,8 @@ For a large change the tree loads independently of the patches. The viewer opens
 
 The reviewer selects unified or split view, follows a rename, expands unchanged lines and can hide whitespace changes. The heading reports how many changes a filter hides. Search can cover the open file or the loaded diff and tells the reviewer which scope it searched. Jumping to a match temporarily reveals a folded hunk. Returning from the match restores the previous folds.
 
+[One reviewer opened a local checkout](https://news.ycombinator.com/item?id=47489658) to see enough context. Another [wanted to follow a symbol](https://news.ycombinator.com/item?id=50414158) as in an editor. A reviewer can open the whole file at the selected revision in the diff pane. When a definition is available for that revision, a link opens it beside the diff. Back returns to the same selection and draft. Without a definition, the action reads `Find occurrences` and shows the available search scope.
+
 In the right column, a multi-line selection quotes those lines with the path, side and revision. The reviewer can write a question or propose replacement text and preview the resulting diff. A second click on the line marker hides the conversation without moving the code. Keyboard commands have visible equivalents for the next hunk, next discussion and next unreviewed file. They do nothing while the user types a comment.
 
 ### The conversation list keeps a question visible after its line changes
@@ -85,24 +89,22 @@ After a force push, the reviewer can compare the old PR diff with the new PR dif
 
 A summary groups jobs by workflow and attempt for the selected commit. A failed test links to its first failing assertion, the surrounding log and the changed file when a location is available. A reviewer can compare the failing attempt with the most recent successful run and copy a link to the failure. Opening a log starts its own request. Losing access to logs leaves the job results visible.
 
+[Mitchell Hashimoto reported losing access to review during an outage](https://mitchellh.com/writing/ghostty-leaving-github). If the checks request fails, a loaded diff stays readable and the review form keeps its draft. If the review service also fails, the app shows that the draft has yet to reach GitHub.
+
 A required check with no corresponding run says `No run reported for this commit`. The app shows the expected check name and the source of the requirement if it can read them. It offers no retry button for a job that does not exist. If the app cannot read branch rules, it says which information is unavailable. A missing result cannot establish that a merge is safe.
 
 ## Screens that make the client useful outside review
-
-[The maintainer screens](./github-maintainer-screens.md) follow a change from issue triage through file history to a release.
 
 - The author’s PR list separates changes waiting on me, changes waiting on others and changes with failing checks. Expanding a row shows what changed since I opened the list. A link from a failing check takes me to the relevant attempt. A link from a requested change takes me to the reviewer’s exact question.
 - The stack view draws each PR beside its base branch. Selecting a row shows just that PR’s contribution against its base, with a switch to the cumulative diff. The reviewer can see that a lower PR changed since they reviewed a higher one. Approval applies to the selected PR alone. When a branch has several plausible parents the app shows the ambiguity.
 - The repository screen opens at a branch or commit and keeps the revision through file navigation, search and links. A path search such as `lsp_proxy.rs` can run against the selected tree. The results say which revision was searched and whether the tree is complete.
 - The file screen puts source, blame and the PR that introduced a line side by side. Selecting an earlier commit preserves the path when possible and offers the previous path after a rename. A permalink always uses a commit. The explanation link for this screen leads to the Isograph client’s source. The permalink leads to the code being read.
 - The issue screen keeps reproduction steps visible beside the linked changes and their release status. Triage can filter issues with no response, no owner or a merged fix. The issue composer previews Markdown and the destination repository. A failed write preserves the text.
-- The activity screen groups repeated notifications for one change and opens at the first unread human reply. The reader can postpone a thread until the author replies or the checks finish. The app distinguishes a private reminder from marking a notification read on GitHub.
+- The activity screen groups events for one change and opens at the first human reply since the reader’s last visit in the app. The reader can postpone a thread until the author replies or the checks finish. These reminders and read positions belong to the client. GitHub’s [notifications API](https://docs.github.com/en/rest/activity/notifications#list-notifications-for-the-authenticated-user) rejects GitHub App user and installation tokens. With that login the app builds its own inbox from accessible PRs, issues and review activity. It cannot mark GitHub notifications as read.
 - The contributor screen combines the upstream profile and repository list with open requests between that person and the viewer. Selecting `Waiting on me` opens the same filtered inbox. An organization, a bot and an unavailable author each get a useful display without requiring a user profile.
 - The merge screen shows the exact head, base, strategy and resulting commit message. A changed head invalidates the preview. GitHub’s [merge endpoint](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request) can require the expected head SHA. Opening a review or approving a change never merges it.
 
 ## The small explanations beside the feature
-
-[The design ideas for Pico and cells](./github-pico-and-cells.md) cover how to explain changes to data as a reader works.
 
 The app has one persistent switch, `Show how Isograph works`. A public tour could start with it on. A person using the client for work could start with it off. The same preference applies across routes. Changing it leaves the current URL, scroll position, drafts, request state and keyboard focus intact. When it is off, the app hides every explanation and removes its controls from keyboard navigation. A single control in settings can turn them back on.
 
@@ -142,4 +144,4 @@ The access screen explains which operations each grant enables. Reading reviews 
 
 Implementation starts after the [GraphQL plugin work](./graphql-plugin-status.md). The proposed destination is `demos/github-demo` in `i2`. The [upstream demo](https://github.com/isographlabs/isograph/tree/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo) supplies the repository, profile, PR and comment screens. The port replaces [local route state](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/GithubDemo.tsx#L31-L69) with links that survive reloads and replaces [links to the moving main branch](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/RepoGitHubLink.tsx#L8-L18) with links to the deployed revision. The new app has its own config and regenerates its artifacts with the compiler in `i2`. It joins `pnpm watch` alongside Pets and Presidents.
 
-The first usable release connects an inbox row to a real diff, a private draft, a submitted review and a second review after a push. The author and reviewer can verify the resulting conversation in GitHub. The next release adds the checks and stack views so a maintainer can decide what to land. Repository browsing, issues, notifications and merging then extend the same client to the rest of the working day. Each screen ships with its own optional explanation.
+A first usable version could connect an inbox row to a real diff, a private draft, a submitted review and a second review after a push. The author and reviewer could verify the resulting conversation in GitHub. The rest of these screens are candidates for the same client.
