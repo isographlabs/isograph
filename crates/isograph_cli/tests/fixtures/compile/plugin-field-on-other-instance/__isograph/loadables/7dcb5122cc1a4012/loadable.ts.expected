@@ -98,6 +98,6 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
   ],
 });
 export default (globals: {}) =>
-  execute(getRecordPlan0().steps, [], globals, null) as ItemCleanupPair<
+  execute(getRecordPlan0(), [], globals, null) as ItemCleanupPair<
     Root__Page__output_type
   >;

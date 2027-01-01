@@ -2,7 +2,6 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
   NestedPlan,
-  ReadonlyCell,
   SelectionName,
   ValueIndex,
   VariableIndex,
@@ -109,22 +108,6 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: (input: {
-        readonly data: ReadonlyCell<{
-          readonly value: unknown;
-        }>;
-      }) => input.data.getUnsafe().value,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'value' as SelectionName,
-          valueIndex: 2 as ValueIndex,
-        },
-      ],
     },
   ],
   selectionSets: [
@@ -1121,6 +1104,6 @@ const getRecordPlan18 = (): NestedPlan => (recordPlan18 ??= {
 export default (globals: {
   readonly cache: ResponseCache;
 }, ...parameters: readonly [termId: TermId]) =>
-  execute(getRecordPlan0().steps, parameters, globals, null) as ItemCleanupPair<
+  execute(getRecordPlan0(), parameters, globals, null) as ItemCleanupPair<
     Root__LineagePage__output_type
   >;

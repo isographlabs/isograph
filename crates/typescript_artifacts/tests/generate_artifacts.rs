@@ -1255,10 +1255,7 @@ fn a_loadable_passes_an_empty_list_of_variables() {
         in_loadable("fn() => a", "loadable.ts").as_str(),
     );
     let loadable = without_whitespace(loadable);
-    for expected in [
-        "exportdefault(globals:{})=>execute(",
-        "().steps,[],globals,null)",
-    ] {
+    for expected in ["exportdefault(globals:{})=>execute(", "(),[],globals,null)"] {
         assert!(loadable.contains(expected), "{loadable}");
     }
 }
@@ -1457,7 +1454,7 @@ fn a_parameter_of_a_loadable_does_not_shadow_the_globals() {
     let loadable = without_whitespace(loadable);
     position(
         loadable.as_str(),
-        "(globals:{},...parameters:readonly[globals:Int])=>execute(getRecordPlan0().steps,parameters,globals,null)",
+        "(globals:{},...parameters:readonly[globals:Int])=>execute(getRecordPlan0(),parameters,globals,null)",
     );
 }
 
@@ -2444,12 +2441,10 @@ fn a_step_after_the_last_one_does_not_change_the_value_of_a_fn() {
     );
     let artifacts = artifacts_of(db.reference());
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => name"));
-    assert!(
-        position(plan.as_str(), "field:log,")
-            < position(
-                plan.as_str(),
-                "data:[{alias:'value'asSelectionName,valueIndex:0asValueIndex,},]",
-            )
+    position(plan.as_str(), "field:log,");
+    position(
+        plan.as_str(),
+        "readFields([{alias:'value'asSelectionName,valueIndex:0asValueIndex,},])",
     );
 }
 

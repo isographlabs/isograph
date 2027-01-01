@@ -88,7 +88,8 @@ type LoadableStep = {
  * entry of a reader with a selection set reads the values of `steps`. The entry
  * of a reader without one is `readRecord`, which comes first.
  *
- * A `fn` runs only `steps`. Its value is the last value of `steps`.
+ * The plan of a `fn` has one reader, which returns an object with the value of
+ * the `fn` under the key `value`.
  *
  * A step holds a function that returns the `NestedPlan`, so that a step of a
  * `NestedPlan` can hold that same `NestedPlan`.
@@ -297,23 +298,25 @@ type DisposableOpaqueFieldFn<TInput> = (
  * stops the reverse walk.
  */
 export function execute(
-  plan: ExecutionPlan,
+  plan: NestedPlan,
   variables: Variables,
   globals: Globals,
   record: unknown,
   capturedValues: ReadonlyArray<unknown> = [],
 ): ItemCleanupPair<unknown> {
-  const [{ values }, dispose] = runPlan(
-    plan,
+  const [constructedRecord, dispose] = runPlan(
+    plan.steps,
     variables,
     globals,
     record,
     capturedValues,
   );
-  if (values.length === 0) {
+  const [read] = plan.selectionSets;
+  if (read == null) {
     throw new Error('The plan of a `fn` has no value to return.');
   }
-  return [values[values.length - 1], dispose];
+  const { value } = read(constructedRecord) as { readonly value: unknown };
+  return [value, dispose];
 }
 
 function runPlan(
@@ -322,9 +325,7 @@ function runPlan(
   globals: Globals,
   record: unknown,
   capturedValues: ReadonlyArray<unknown>,
-): ItemCleanupPair<
-  ConstructedRecord & { readonly values: ReadonlyArray<unknown> }
-> {
+): ItemCleanupPair<ConstructedRecord> {
   const values = [...capturedValues];
   const cleanups = new Set<CleanupFn>();
   // Two steps can return the same function, and the set must hold both.
@@ -457,7 +458,7 @@ function constructLoadable(
       );
     }
     const [value, dispose] = execute(
-      step.plan().steps,
+      step.plan(),
       [...capturedVariables, ...parameters],
       globals,
       record,

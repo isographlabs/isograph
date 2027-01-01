@@ -667,6 +667,6 @@ export default (
     someList: Option<ReadonlyArray<Option<number>>>,
   ]
 ) =>
-  execute(getRecordPlan0().steps, parameters, globals, null) as ItemCleanupPair<
+  execute(getRecordPlan0(), parameters, globals, null) as ItemCleanupPair<
     Root__Page__output_type
   >;

@@ -206,7 +206,6 @@ pub(crate) enum Expression {
     Object(Vec<ObjectProperty>),
     As(Box<AsExpression>),
     Call(Box<CallExpression>),
-    Member(Box<MemberExpression>),
     Arrow(Box<ArrowFunction>),
     NullishAssign(Box<NullishAssign>),
 }
@@ -227,12 +226,6 @@ pub(crate) struct AsExpression {
 pub(crate) struct CallExpression {
     pub callee: Expression,
     pub args: Vec<Expression>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct MemberExpression {
-    pub object: Expression,
-    pub property: PropertyName,
 }
 
 #[derive(Clone, Debug, PartialEq)]

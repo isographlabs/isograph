@@ -275,7 +275,9 @@ The two `Disposable` kinds are for fields with `@disposable` and for added steps
 
 The key `plan` of a `Loadable` step is the function that returns the plan of the nested `fn`, which is a variable of the same file.
 
-A plugin of the compiler can add steps at any place in a plan. If such a step is the last one in the plan of a `fn`, the compiler adds a `ConstructOpaqueField` step after it that returns the value of the `fn`.
+A plugin of the compiler can add steps at any place in a plan.
+
+The plan of a `fn` has one entry in `selectionSets`. It reads the value of the `fn` under the key `value`.
 
 A plan imports the function of each field from your source file, with the extension of the file. It imports the function of a field that a plugin defines, and of a step that a plugin adds, from the folder `plugins`. TypeScript needs [an option](../quickstart.md#allow-imports-with-a-typescript-extension) for such an import.
 
@@ -286,7 +288,7 @@ The file of a top-level `fn` exports the function that the app calls. This is th
 ```ts title="src/__isograph/loadables/e41582c70e86fda3/loadable.ts"
 export default (globals: {}, ...parameters: readonly [id: PetId]) =>
   execute(
-    getRecordPlan0().steps,
+    getRecordPlan0(),
     parameters,
     globals,
     null,

@@ -463,6 +463,6 @@ export default (globals: {
   readonly graphqlFetch: GraphQLFetch;
   readonly graphqlStore: GraphQLStore;
 }) =>
-  execute(getRecordPlan0().steps, [], globals, null) as ItemCleanupPair<
+  execute(getRecordPlan0(), [], globals, null) as ItemCleanupPair<
     Root__HomePage__output_type
   >;

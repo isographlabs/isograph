@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use common_lang_types::{DiagnosticResult, SelectableName, VariableName};
 use indexmap::IndexSet;
@@ -14,17 +14,14 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::generated_names::{STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
+use crate::generated_names::{VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, RuntimeTypeName};
 use crate::iso_type_alias::{WrapperForm, wrapper_form};
 use crate::module::{
-    ArrowFunction, AsExpression, CallExpression, Const, Expression, Member, MemberExpression,
-    MemberKey, NullishAssign, ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptType,
-    TypedName,
+    ArrowFunction, AsExpression, CallExpression, Const, Expression, NullishAssign, ObjectProperty,
+    TypeScriptItem, TypeScriptKeyword, TypeScriptType, TypedName,
 };
-
-const VALUE: &str = "value";
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum GeneratedPlan {
@@ -354,47 +351,6 @@ fn selection_set_step_expression(
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         imports.runtime_function(RuntimeFunctionName::ReturnData)?,
-        None,
-        Vec::new(),
-        selection_set_expression(selection_set, positions, imports)?,
-        None,
-    )
-}
-
-fn read_value_step_expression(
-    selection_set: &PlanSelectionSet,
-    positions: &[ValueIndex],
-    imports: &mut ModuleImports,
-) -> Result<Expression, IdentifierError> {
-    let (data, get_unsafe, value) = ("data".parse()?, "getUnsafe".parse()?, VALUE.parse()?);
-    let object_type = |name: PropertyName, type_: TypeScriptType| {
-        let member = (MemberKey::Named(name), Member::undescribed(type_));
-        TypeScriptType::Object(BTreeMap::from([member]))
-    };
-    let member = |object: Expression, property: PropertyName| {
-        Expression::Member(MemberExpression { object, property }.boxed())
-    };
-    let object = object_type(value, TypeScriptType::Keyword(TypeScriptKeyword::Unknown));
-    let cell = imports.generic_runtime_type(RuntimeTypeName::ReadonlyCell, object.wrap_vec())?;
-    let input = imports.identifier(LocalName::Generated("input"))?;
-    let object = CallExpression {
-        callee: member(member(Expression::Identifier(input), data), get_unsafe),
-        args: Vec::new(),
-    };
-    let field = ArrowFunction {
-        type_params: Vec::new(),
-        params: TypedName {
-            name: input,
-            type_: object_type(data, cell),
-        }
-        .wrap_vec(),
-        rest: None,
-        return_type: None,
-        body: member(Expression::Call(object.boxed()), value),
-    };
-    step_object(
-        SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
-        Expression::Arrow(field.boxed()),
         None,
         Vec::new(),
         selection_set_expression(selection_set, positions, imports)?,
@@ -758,24 +714,12 @@ fn record_plan_expression<TProfile: CompilationProfile>(
     } = plan.contents(db, client)?;
     let positions = value_positions(key.captured_values().len(), steps.as_slice());
     let positions = positions.as_slice();
-    let last_is_added = matches!(steps.last(), Some(GeneratedStep::Added(_)));
-    let mut steps = steps
+    let steps = steps
         .iter()
         .map(|step| step_expression(db, client, plan, step, positions, plans, imports))
         .collect::<DiagnosticResult<Vec<_>>>()?;
-    if let (
-        GeneratedPlan::WithAdditions(PlanWithAdditions {
-            plan: PlanIndex(0), ..
-        }),
-        true,
-        [PlanReader::Fields(value)],
-    ) = (plan, last_is_added, selection_sets)
-    {
-        // The runtime returns the last value of the plan of a `fn`.
-        steps.push(read_value_step_expression(value, positions, imports)?);
-    }
     Expression::Object(vec![
-        property(STEPS, Expression::Array(steps))?,
+        property("steps", Expression::Array(steps))?,
         property(
             "selectionSets",
             Expression::Array(

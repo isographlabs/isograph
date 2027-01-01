@@ -2,7 +2,6 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
   NestedPlan,
-  ReadonlyCell,
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
@@ -234,22 +233,6 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: (input: {
-        readonly data: ReadonlyCell<{
-          readonly value: unknown;
-        }>;
-      }) => input.data.getUnsafe().value,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'value' as SelectionName,
-          valueIndex: 8 as ValueIndex,
-        },
-      ],
     },
   ],
   selectionSets: [
@@ -1007,6 +990,6 @@ export default (globals: {
   readonly cache: ResponseCache;
   readonly voice: Voice;
 }) =>
-  execute(getRecordPlan0().steps, [], globals, null) as ItemCleanupPair<
+  execute(getRecordPlan0(), [], globals, null) as ItemCleanupPair<
     Root__MountRushmorePage__output_type
   >;

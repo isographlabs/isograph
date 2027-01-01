@@ -17,7 +17,6 @@ pub(crate) const VARIANT_VALUE: &str = "value";
 
 pub(crate) const WRAPPER_VALUE: &str = "value";
 
-pub(crate) const STEPS: &str = "steps";
 pub(crate) const READER_SELECTION_SET: &str = "readerSelectionSet";
 
 pub(crate) const READONLY_ARRAY: &str = "ReadonlyArray";

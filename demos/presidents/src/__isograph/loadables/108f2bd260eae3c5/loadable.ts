@@ -2,7 +2,6 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
   NestedPlan,
-  ReadonlyCell,
   SelectionName,
   ValueIndex,
   VariableIndex,
@@ -47,11 +46,6 @@ import type { Root__GalleryPage__output_type } from '../../entities/Root/fields/
 import { log } from '../../plugins/test/functions/log_6a13bf395934c728';
 import type { ResponseCache, TermId } from '../../types';
 
-type Type0 = {
-  readonly data: ReadonlyCell<{
-    readonly value: unknown;
-  }>;
-};
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -253,18 +247,6 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
       data: null,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: (input: Type0) => input.data.getUnsafe().value,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'value' as SelectionName,
-          valueIndex: 7 as ValueIndex,
-        },
-      ],
     },
   ],
   selectionSets: [
@@ -1651,18 +1633,6 @@ const getRecordPlan27 = (): NestedPlan => (recordPlan27 ??= {
       ],
       data: null,
     },
-    {
-      kind: 'ConstructOpaqueField',
-      field: (input: Type0) => input.data.getUnsafe().value,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'value' as SelectionName,
-          valueIndex: 4 as ValueIndex,
-        },
-      ],
-    },
   ],
   selectionSets: [
     readFields([
@@ -1697,6 +1667,6 @@ const getRecordPlan28 = (): NestedPlan => (recordPlan28 ??= {
 export default (globals: {
   readonly cache: ResponseCache;
 }, ...parameters: readonly [termId: TermId]) =>
-  execute(getRecordPlan0().steps, parameters, globals, null) as ItemCleanupPair<
+  execute(getRecordPlan0(), parameters, globals, null) as ItemCleanupPair<
     Root__GalleryPage__output_type
   >;

@@ -46,7 +46,7 @@ export default (globals: {
   readonly cache: ResponseCache;
 }, ...parameters: readonly [termId: TermId]) =>
   execute(
-    getRecordPlan0().steps,
+    getRecordPlan0(),
     parameters,
     globals,
     null,
@@ -551,7 +551,7 @@ export default (globals: {
   readonly cache: ResponseCache;
 }, ...parameters: readonly [termId: TermId]) =>
   execute(
-    getRecordPlan0().steps,
+    getRecordPlan0(),
     parameters,
     globals,
     null,
@@ -566,7 +566,7 @@ export default (globals: {
   readonly cache: ResponseCache;
 }) =>
   execute(
-    getRecordPlan0().steps,
+    getRecordPlan0(),
     [],
     globals,
     null,

@@ -24,11 +24,19 @@ import {
 } from '../src/index';
 import type { ExecutionPlan } from '../src/executionPlan';
 
+/** The value of the `fn` is the last value of `steps`. */
+const planOfFn = (steps: ExecutionPlan): NestedPlan => ({
+  steps,
+  selectionSets: [
+    ({ values }) => ({ value: (values as ReadonlyArray<unknown>).at(-1) }),
+  ],
+});
+
 const execute = (
-  plan: ExecutionPlan,
+  steps: ExecutionPlan,
   variables: ReadonlyArray<unknown>,
   record: unknown,
-) => executeWithGlobals(plan, variables, {}, record, []);
+) => executeWithGlobals(planOfFn(steps), variables, {}, record, []);
 
 let log: Array<string> = [];
 beforeEach(() => {
@@ -227,9 +235,9 @@ test('the values and the variables of a plan reject the index of the other', () 
 });
 
 test('a `fn` whose plan has no value throws', () => {
-  expect(() => execute([], [], null)).toThrow(
-    'The plan of a `fn` has no value to return.',
-  );
+  expect(() =>
+    executeWithGlobals({ steps: [], selectionSets: [] }, [], {}, null),
+  ).toThrow('The plan of a `fn` has no value to return.');
 });
 
 describe('execute', () => {
@@ -263,9 +271,17 @@ describe('execute', () => {
       expect(log).toEqual(['construct a', 'construct b', 'construct c']);
     });
 
-    test("the loadable's value is the last step's value", () => {
-      const [value] = execute(threeSteps(), [], null);
-      expect(value).toBe('c');
+    test('the value of a `fn` is the one that the reader of its plan reads', () => {
+      const [value] = executeWithGlobals(
+        {
+          steps: threeSteps(),
+          selectionSets: [readFields([select('value', 1)])],
+        },
+        [],
+        {},
+        null,
+      );
+      expect(value).toBe('b');
     });
 
     test('a field receives the object built from its braces', () => {
@@ -451,7 +467,7 @@ describe('execute', () => {
         },
         {
           kind: 'Loadable',
-          plan: () => ({ steps: [step], selectionSets: [] }),
+          plan: () => planOfFn([step]),
           capturedVariables: [],
           capturedValues: [],
         },
@@ -467,7 +483,7 @@ describe('execute', () => {
         readonly cache: unknown;
         readonly list: ReadonlyArray<unknown>;
       };
-      const [value] = executeWithGlobals(plan, [], { cache }, null);
+      const [value] = executeWithGlobals(planOfFn(plan), [], { cache }, null);
       const { own, nested, later } = value as {
         readonly own: Received;
         readonly nested: { readonly received: Received };
@@ -2163,7 +2179,7 @@ describe('execute', () => {
       capturedValues: ReadonlyArray<number>,
     ): ExecutionPlan[number] => ({
       kind: 'Loadable',
-      plan: () => ({ steps, selectionSets: [] }),
+      plan: () => planOfFn(steps),
       capturedVariables: [],
       capturedValues: capturedValues.map((index) => index as ValueIndex),
     });
@@ -2294,8 +2310,8 @@ describe('execute', () => {
       const plan: ExecutionPlan = [
         {
           kind: 'Loadable',
-          plan: () => ({
-            steps: [
+          plan: () =>
+            planOfFn([
               {
                 kind: 'ConstructOpaqueField',
                 field: ({ self }: Input) => self,
@@ -2303,9 +2319,7 @@ describe('execute', () => {
                 args: [],
                 data: null,
               },
-            ],
-            selectionSets: [],
-          }),
+            ]),
           capturedVariables: [],
           capturedValues: [],
         },

@@ -175,8 +175,8 @@ pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ValueIndex(pub usize);
 
-/// The key of the plan that a loadable runs on the value of `Root`. The last
-/// value of that plan's steps is the value of the selection.
+/// The key of the plan that a loadable runs on the value of `Root`. The one
+/// reader of that plan reads the value of the selection.
 #[memo]
 pub fn loadable_record_plan_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

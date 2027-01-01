@@ -99,6 +99,6 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
 export default (globals: {
   readonly token: string;
 }, ...parameters: readonly [id: PresidentId]) =>
-  execute(getRecordPlan0().steps, parameters, globals, null) as ItemCleanupPair<
+  execute(getRecordPlan0(), parameters, globals, null) as ItemCleanupPair<
     Root__HomePage__output_type
   >;

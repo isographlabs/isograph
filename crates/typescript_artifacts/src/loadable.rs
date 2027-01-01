@@ -9,14 +9,13 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::generated_names::{GeneratedFile, GeneratedModule, STEPS, loadable_hash};
+use crate::generated_names::{GeneratedFile, GeneratedModule, loadable_hash};
 use crate::generated_plan::{generated_root, record_plan_items};
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
-    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, Member,
-    MemberExpression, MemberKey, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType,
-    TypedName,
+    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, Member, MemberKey,
+    TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::native_type::ROOT_VALUE;
 use crate::param_type::item_type;
@@ -80,13 +79,7 @@ where
         CallExpression {
             callee: imports.runtime_function(RuntimeFunctionName::Execute)?,
             args: vec![
-                Expression::Member(
-                    MemberExpression {
-                        object: plan,
-                        property: STEPS.parse::<PropertyName>()?,
-                    }
-                    .boxed(),
-                ),
+                plan,
                 arguments,
                 Expression::Identifier(globals.name),
                 ROOT_VALUE,
