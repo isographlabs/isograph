@@ -5,34 +5,35 @@ Arguments: []
 ## The first call
 
 Request 1:
-query ($v0: ID!, $v1: Boolean!, $v2: Boolean, $v3: [Boolean!]!, $v4: String!, $v5: String!, $v6: Float!, $v7: Float, $v8: [Float!]!, $v9: ID, $v10: [ID!]!, $v11: Int!, $v12: Int, $v13: [Int]!, $v14: [Int], $v15: [String!], $v16: [[Int!]!]!, $v17: Boolean, $v18: Float, $v19: ID, $v20: Int, $v21: [String!], $v22: String, $v23: [String!]!, $v24: String!, $v25: String, $v26: [String!]!) {
+query ($v0: ID!, $v1: Boolean!, $v2: Boolean, $v3: [Boolean!]!, $v4: String!, $v5: String!, $v6: Float!, $v7: Float, $v8: [Float!]!, $v9: ID, $v10: [ID!]!, $v11: Int!, $v12: Int, $v13: [Int]!, $v14: [Int], $v15: [String!], $v16: [[Int!]!]!, $v17: [[Int]], $v18: Boolean, $v19: Float, $v20: ID, $v21: Int, $v22: [String!], $v23: String, $v24: [String!]!, $v25: String!, $v26: String, $v27: [String!]!) {
   anId__v0: anId(value: $v0)
   boolean__v1: boolean(value: $v1)
   booleanOrNull__v2: booleanOrNull(value: $v2)
-  booleanOrNull__v17: booleanOrNull(value: $v17)
+  booleanOrNull__v18: booleanOrNull(value: $v18)
   booleans__v3: booleans(value: $v3)
   float__v6: float(value: $v6)
   floatOrNull__v7: floatOrNull(value: $v7)
-  floatOrNull__v18: floatOrNull(value: $v18)
+  floatOrNull__v19: floatOrNull(value: $v19)
   floats__v8: floats(value: $v8)
   idOrNull__v9: idOrNull(value: $v9)
-  idOrNull__v19: idOrNull(value: $v19)
+  idOrNull__v20: idOrNull(value: $v20)
   ids__v10: ids(value: $v10)
   int__v11: int(value: $v11)
   intOrNull__v12: intOrNull(value: $v12)
-  intOrNull__v20: intOrNull(value: $v20)
+  intOrNull__v21: intOrNull(value: $v21)
   intsOrNull__v13: intsOrNull(value: $v13)
   listOfIntsOrNull__v14: listOfIntsOrNull(value: $v14)
   listOrNull__v15: listOrNull(value: $v15)
-  listOrNull__v21: listOrNull(value: $v21)
+  listOrNull__v22: listOrNull(value: $v22)
   lists__v16: lists(value: $v16)
+  nested__v17: nested(value: $v17)
   string__v4: string(value: $v4)
   string__v5: string(value: $v5)
-  string__v24: string(value: $v24)
-  stringOrNull__v22: stringOrNull(value: $v22)
-  stringOrNull__v25: stringOrNull(value: $v25)
-  strings__v23: strings(value: $v23)
-  strings__v26: strings(value: $v26)
+  string__v25: string(value: $v25)
+  stringOrNull__v23: stringOrNull(value: $v23)
+  stringOrNull__v26: stringOrNull(value: $v26)
+  strings__v24: strings(value: $v24)
+  strings__v27: strings(value: $v27)
 }
 Variables: {
   v0: '1',
@@ -52,73 +53,78 @@ Variables: {
   v14: [ 1, null ],
   v15: [ 'Makayla' ],
   v16: [ [ 1, 2 ], [] ],
-  v17: null,
-  v18: null,
-  v19: null,
-  v20: null,
-  v21: null,
-  v22: null,
-  v23: [],
-  v24: 'Makayla',
+  v17: [ null, [ null ] ],
+  v24: [],
   v25: 'Makayla',
-  v26: [ 'Makayla', 'Mimi' ]
+  v26: 'Makayla',
+  v27: [ 'Makayla', 'Mimi' ]
 }
 Response: {
   data: {
     anId__v0: '"1"',
     boolean__v1: 'false',
     booleanOrNull__v2: 'false',
-    booleanOrNull__v17: 'null',
+    booleanOrNull__v18: 'omitted',
     booleans__v3: '[true,false]',
     float__v6: '4.5',
     floatOrNull__v7: '4.5',
-    floatOrNull__v18: 'null',
+    floatOrNull__v19: 'omitted',
     floats__v8: '[0.5,1]',
     idOrNull__v9: '"1"',
-    idOrNull__v19: 'null',
+    idOrNull__v20: 'omitted',
     ids__v10: '["1","2"]',
     int__v11: '-2',
     intOrNull__v12: '0',
-    intOrNull__v20: 'null',
+    intOrNull__v21: '10',
     intsOrNull__v13: '[1,null]',
     listOfIntsOrNull__v14: '[1,null]',
     listOrNull__v15: '["Makayla"]',
-    listOrNull__v21: 'null',
+    listOrNull__v22: 'omitted',
     lists__v16: '[[1,2],[]]',
+    nested__v17: '[null,[null]]',
     string__v4: '""',
     string__v5: '"\\"Kiki\\""',
-    string__v24: '"Makayla"',
-    stringOrNull__v22: 'null',
-    stringOrNull__v25: '"Makayla"',
-    strings__v23: '[]',
-    strings__v26: '["Makayla","Mimi"]'
+    string__v25: '"Makayla"',
+    stringOrNull__v23: 'omitted',
+    stringOrNull__v26: '"Makayla"',
+    strings__v24: '[]',
+    strings__v27: '["Makayla","Mimi"]'
   }
 }
 
 Store: {
   "Query.anId(value: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"1"' } },
   'Query.boolean(value: false)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'false' } },
-  "Query.booleanOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
+  "Query.booleanOrNull(value: { kind: 'Option.None', value: null })": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
   "Query.booleanOrNull(value: { kind: 'Option.Some', value: false })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'false' } },
   'Query.booleans(value: [ true, false ])': {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '[true,false]' }
   },
   'Query.float(value: 4.5)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '4.5' } },
-  "Query.floatOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
+  "Query.floatOrNull(value: { kind: 'Option.None', value: null })": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
   "Query.floatOrNull(value: { kind: 'Option.Some', value: 4.5 })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '4.5' } },
   'Query.floats(value: [ 0.5, 1 ])': {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '[0.5,1]' }
   },
-  "Query.idOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
+  "Query.idOrNull(value: { kind: 'Option.None', value: null })": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
   "Query.idOrNull(value: { kind: 'Option.Some', value: '1' })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"1"' } },
   "Query.ids(value: [ '1', '2' ])": {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '["1","2"]' }
   },
   'Query.int(value: -2)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '-2' } },
-  "Query.intOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
+  "Query.intOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '10' } },
   "Query.intOrNull(value: { kind: 'Option.Some', value: 0 })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '0' } },
   "Query.intsOrNull(value: [ { kind: 'Option.Some', value: 1 }, { kind: 'Option.None', value: null } ])": {
     kind: 'Async.Ready',
@@ -128,7 +134,10 @@ Store: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '[1,null]' }
   },
-  "Query.listOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
+  "Query.listOrNull(value: { kind: 'Option.None', value: null })": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
   "Query.listOrNull(value: { kind: 'Option.Some', value: [ 'Makayla' ] })": {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '["Makayla"]' }
@@ -136,6 +145,10 @@ Store: {
   'Query.lists(value: [ [ 1, 2 ], [] ])': {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '[[1,2],[]]' }
+  },
+  "Query.nested(value: {\n  kind: 'Option.Some',\n  value: [\n    { kind: 'Option.None', value: null },\n    { kind: 'Option.Some', value: [ { kind: 'Option.None', value: null } ] }\n  ]\n})": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '[null,[null]]' }
   },
   `Query.string(value: '"Kiki"')`: {
     kind: 'Async.Ready',
@@ -146,7 +159,10 @@ Store: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '"Makayla"' }
   },
-  "Query.stringOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
+  "Query.stringOrNull(value: { kind: 'Option.None', value: null })": {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
   "Query.stringOrNull(value: { kind: 'Option.Some', value: 'Makayla' })": {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '"Makayla"' }
@@ -200,12 +216,31 @@ Page: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: '[[1,2],[]]' }
   },
-  noBoolean: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
-  noFloat: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
-  noId: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
-  noInt: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
-  noList: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
-  noString: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'null' } },
+  nested: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '[null,[null]]' }
+  },
+  noBoolean: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
+  noFloat: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
+  noId: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
+  noInt: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '10' } },
+  noList: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
+  noString: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
   noStrings: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '[]' } },
   string: {
     kind: 'Async.Ready',

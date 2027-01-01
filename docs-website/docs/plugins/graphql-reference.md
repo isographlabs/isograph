@@ -113,7 +113,7 @@ A selection passes arguments by position, in the order of the schema.
 - A selection passes every argument, including one that can be `null` or that has a default value.
 - The types are those of [scalars](#scalars). An argument that can be `null` is an `Option`, so the selection passes `Option.Some(2)` or `Option.None`.
 - An argument is a value in the literal, such as `"pet-1"`, `2`, `true` or `["a", "b"]`, or a parameter of the enclosing field or `fn`. [Parameters](../parameters.md#passing-arguments) has the complete list.
-- `Option.Some(2)` is sent as `2`, and `Option.None` is sent as `null`.
+- `Option.Some(2)` sends `2`. `Option.None` omits the variable, so the server applies the argument's default if it has one. A selection cannot send an explicit `null` argument. Inside a list, `Option.None` sends `null` at the same index.
 
 For the field `checkIns(limit: Int, skip: Int! = 0): [CheckIn!]!` of `Pet`, this selection asks for the two latest check-ins:
 
@@ -229,11 +229,14 @@ A nested `fn` leaves its fields out of the query of the page and requests them w
 
 `loadDetails: fn() => PetDetails` in a selection on a `Pet` gives the component a function `loadDetails`. A call sends this query:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_6cab4ba4fbdda96c.ts"
-query ($id: ID!) {
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_719d217e971ad84a.ts"
+query ($id: ID!, $v0: Int, $v1: Int!) {
   node(id: $id) {
     ... on Pet {
       id
+      checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) {
+        id
+      }
       favoritePhrase
       nicknames
     }
@@ -374,6 +377,5 @@ In these cases, no query contains a field that the page reads. The compiler repo
 
 - The plugin has no mutations and no subscriptions. A field that the project declares can [send a mutation](../mutations.md), but the plugin does not write the response into the store.
 - The plugin does not combine requests. If a list has 100 items and the app calls a nested `fn` on each of them, it sends 100 requests.
-- An argument cannot be left out. `Option.None` is sent as `null`, so the server does not use its default value.
 - One entry in `errors` makes the whole request fail, even if the error concerns only one field.
 - The plugin does not coordinate requests that run at the same time and contain the same field. The response that arrives last decides the value, even if its request started first. If one request fails while another is running, a field without a value has the error until the other response arrives. If a second call removes an error and is cleaned up before its response, a page that showed the error waits until another call.

@@ -1,4 +1,5 @@
-const echo = ({ value }: { value: unknown }) => JSON.stringify(value);
+const echo = ({ value }: { readonly value?: unknown }) =>
+  JSON.stringify(value) ?? 'omitted';
 
 export const rootValue = {
   string: echo,
@@ -19,6 +20,7 @@ export const rootValue = {
   listOrNull: echo,
   listOfIntsOrNull: echo,
   lists: echo,
+  nested: echo,
 };
 
 export const args = {

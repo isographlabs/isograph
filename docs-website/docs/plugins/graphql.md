@@ -181,13 +181,16 @@ In the schema, the type of this field is `Pet` without a `!`, so the server can 
 
 ## Load more after a click
 
-The button on this page loads the pet's nicknames and favorite phrase. They're in a component of their own:
+The button on this page loads the pet's check-ins, nicknames and favorite phrase. The component counts all the check-ins because `Option.None` omits the limit.
 
 ```tsx title="demos/pets/src/PetDetails.tsx"
 export const PetDetails = iso(`
-  field Pet.PetDetails => Cell* Result* Async(*await) {
-    *await nicknames
-    *_ favoritePhrase
+  field Pet.PetDetails => {
+    checkIns(Option.None, 0)
+    details: Cell* Result* Async(*await) {
+      *await nicknames
+      *_ favoritePhrase
+    }
   }
 `)(({ data }) => {
 ```
@@ -214,11 +217,14 @@ export function ShowMore({
 
 When you click the button, `load()` sends a second query, and only this part of the page shows `Loading…` while it runs:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_6cab4ba4fbdda96c.ts"
-query ($id: ID!) {
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_719d217e971ad84a.ts"
+query ($id: ID!, $v0: Int, $v1: Int!) {
   node(id: $id) {
     ... on Pet {
       id
+      checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) {
+        id
+      }
       favoritePhrase
       nicknames
     }

@@ -5,5 +5,5 @@ export const inputOption =
   (convert: ConvertInput): ConvertInput =>
   (value) => {
     const option = value as Option<unknown>;
-    return option.kind === 'Option.None' ? null : convert(option.value);
+    return option.kind === 'Option.None' ? undefined : convert(option.value);
   };

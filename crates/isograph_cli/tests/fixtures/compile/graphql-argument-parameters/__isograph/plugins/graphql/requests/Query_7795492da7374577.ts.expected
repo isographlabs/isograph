@@ -2,7 +2,7 @@ import { sendRequest } from '../fetch';
 import { inputList } from '../inputList';
 import { inputOption } from '../inputOption';
 
-export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: [String!]!, $v5: String, $v6: [Int], $v7: Int!, $v8: Int, $v9: [Int], $v10: Int, $v11: String!, $v12: [String!]!) { anId__v0: anId(value: $v0) boolean__v1: boolean(value: $v1) float__v2: float(value: $v2) floatOrNull__v3: floatOrNull(value: $v3) int__v7: int(value: $v7) intOrNull__v8: intOrNull(value: $v8) intOrNull__v10: intOrNull(value: $v10) listOfIntsOrNull__v6: listOfIntsOrNull(value: $v6) listOfIntsOrNull__v9: listOfIntsOrNull(value: $v9) string__v11: string(value: $v11) stringOrNull__v5: stringOrNull(value: $v5) strings__v4: strings(value: $v4) strings__v12: strings(value: $v12) }", 'Query', 'Query', [
+export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: [String!]!, $v5: String, $v6: [Int], $v7: Int!, $v8: Int, $v9: [Int], $v10: [[Int]], $v11: Int, $v12: String!, $v13: [String!]!) { anId__v0: anId(value: $v0) boolean__v1: boolean(value: $v1) float__v2: float(value: $v2) floatOrNull__v3: floatOrNull(value: $v3) int__v7: int(value: $v7) intOrNull__v8: intOrNull(value: $v8) intOrNull__v11: intOrNull(value: $v11) listOfIntsOrNull__v6: listOfIntsOrNull(value: $v6) listOfIntsOrNull__v9: listOfIntsOrNull(value: $v9) nested__v10: nested(value: $v10) string__v12: string(value: $v12) stringOrNull__v5: stringOrNull(value: $v5) strings__v4: strings(value: $v4) strings__v13: strings(value: $v13) }", 'Query', 'Query', [
   {
     "responseKey": "anId__v0",
     "field": "anId",
@@ -70,12 +70,12 @@ export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Float!,
     "link": null
   },
   {
-    "responseKey": "intOrNull__v10",
+    "responseKey": "intOrNull__v11",
     "field": "intOrNull",
     "args": [
       [
         "value",
-        10
+        11
       ]
     ],
     "link": null
@@ -103,12 +103,23 @@ export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Float!,
     "link": null
   },
   {
-    "responseKey": "string__v11",
+    "responseKey": "nested__v10",
+    "field": "nested",
+    "args": [
+      [
+        "value",
+        10
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "string__v12",
     "field": "string",
     "args": [
       [
         "value",
-        11
+        12
       ]
     ],
     "link": null
@@ -136,14 +147,14 @@ export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Float!,
     "link": null
   },
   {
-    "responseKey": "strings__v12",
+    "responseKey": "strings__v13",
     "field": "strings",
     "args": [
       [
         "value",
-        12
+        13
       ]
     ],
     "link": null
   }
-], [(value) => value, (value) => value, (value) => value, inputOption((value) => value), inputList((value) => value), inputOption((value) => value), inputOption(inputList(inputOption((value) => value))), (value) => value, inputOption((value) => value), inputOption(inputList(inputOption((value) => value))), inputOption((value) => value), (value) => value, inputList((value) => value)]);
+], [(value) => value, (value) => value, (value) => value, inputOption((value) => value), inputList((value) => value), inputOption((value) => value), inputOption(inputList(inputOption((value) => value))), (value) => value, inputOption((value) => value), inputOption(inputList(inputOption((value) => value))), inputOption(inputList(inputOption(inputList(inputOption((value) => value))))), inputOption((value) => value), (value) => value, inputList((value) => value)]);
