@@ -26,7 +26,7 @@ import {
   type StoreLayerWithData,
 } from './optimisticProxy';
 import type { ReaderLinkedField, ReaderScalarField } from './reader';
-import { type Argument, type ArgumentValue, isArray, stableCopy } from './util';
+import { type ArgumentValue, isArray, stableCopy } from './util';
 
 export const TYPENAME_FIELD_NAME = '__typename';
 
@@ -445,15 +445,15 @@ export function getParentRecordKey(
     | ReaderScalarField,
   variables: Variables,
 ): ParentRecordKey {
-  let parentRecordKey = astNode.fieldName;
-  const fieldParameters = astNode.arguments;
-  if (fieldParameters != null) {
-    for (const fieldParameter of fieldParameters) {
-      parentRecordKey += getStoreKeyChunkForArgument(fieldParameter, variables);
-    }
-  }
-
-  return parentRecordKey as ParentRecordKey;
+  const { fieldName, arguments: args } = astNode;
+  if (args == null || args.length === 0) return fieldName as ParentRecordKey;
+  return JSON.stringify([
+    fieldName,
+    args.map(([name, value]) => [
+      name,
+      stableCopy(getStoreKeyChunkForArgumentValue(value, variables)),
+    ]),
+  ]) as ParentRecordKey;
 }
 
 function getStoreKeyChunkForArgumentValue(
@@ -485,15 +485,6 @@ function getStoreKeyChunkForArgumentValue(
       return argumentValue.value;
     }
   }
-}
-
-function getStoreKeyChunkForArgument(argument: Argument, variables: Variables) {
-  const [argumentName, argumentValue] = argument;
-  const chunk = JSON.stringify(
-    stableCopy(getStoreKeyChunkForArgumentValue(argumentValue, variables)),
-  );
-
-  return `${FIRST_SPLIT_KEY}${argumentName}${SECOND_SPLIT_KEY}${chunk}`;
 }
 
 export type NetworkResponseKey = string;
@@ -601,18 +592,11 @@ function getDataIdOfNetworkResponse(
     return dataId as DataId;
   }
 
-  let storeKey = `${parentRecordLink.__typename}:${parentRecordLink.__link}.${astNode.fieldName}`;
+  const fieldKey = getParentRecordKey(astNode, variables);
+  let storeKey = `${parentRecordLink.__typename}:${parentRecordLink.__link}.${fieldKey}`;
   for (const index of indexes) {
     storeKey += `.${index}`;
   }
 
-  const fieldParameters = astNode.arguments;
-  if (fieldParameters == null) {
-    return storeKey as DataId;
-  }
-
-  for (const fieldParameter of fieldParameters) {
-    storeKey += getStoreKeyChunkForArgument(fieldParameter, variables);
-  }
   return storeKey as DataId;
 }

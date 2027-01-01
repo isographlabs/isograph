@@ -8,6 +8,7 @@ import {
   type TypeName,
 } from '../core/IsographEnvironment';
 import { normalizeData } from '../core/cache';
+import type { NormalizationLinkedField } from '../core/entrypoint';
 import { getOrCreateCacheForArtifact } from '../core/getOrCreateCacheForArtifact';
 import type { StoreLayer } from '../core/optimisticProxy';
 import {
@@ -44,6 +45,40 @@ function getBaseStoreLayer(node: StoreLayer) {
   }
   return getBaseStoreLayer(node.parentStoreLayer);
 }
+
+test('a field name and a field with arguments keep separate values and child records', () => {
+  const pet: NormalizationLinkedField = {
+    kind: 'Linked',
+    fieldName: 'pet',
+    arguments: [['n', { kind: 'Literal', value: 1 }]],
+    concreteType: 'Pet',
+    isFallible: false,
+    selections: [
+      { kind: 'Scalar', fieldName: 'name', arguments: null, isFallible: false },
+    ],
+  };
+  normalizeData(
+    environment,
+    getBaseStoreLayer(environment.store),
+    [pet, { ...pet, fieldName: 'pet____n___1', arguments: null }],
+    { pet____n___l_1: { name: 'Makayla' }, pet____n___1: { name: 'Mimi' } },
+    {},
+    { __link: ROOT_ID, __typename: 'Query' as TypeName },
+    new Map(),
+  );
+
+  const firstId = 'Query:__ROOT.["pet",[["n",1]]]';
+  const secondId = 'Query:__ROOT.pet____n___1';
+  expect(store).toEqual({
+    Query: {
+      __ROOT: {
+        '["pet",[["n",1]]]': { __typename: 'Pet', __link: firstId },
+        pet____n___1: { __typename: 'Pet', __link: secondId },
+      },
+    },
+    Pet: { [firstId]: { name: 'Makayla' }, [secondId]: { name: 'Mimi' } },
+  });
+});
 
 describe('normalize undefined field', () => {
   test('should normalize scalar field to null', () => {
@@ -139,7 +174,7 @@ describe('nested Query', () => {
       },
       Query: {
         [ROOT_ID]: {
-          'node____id___"1"': {
+          '["node",[["id","1"]]]': {
             __typename: 'Economist',
             __link: '1',
           },
@@ -162,7 +197,7 @@ describe('nested Query', () => {
       },
       Query: {
         __ROOT: {
-          'node____id___"1"': {
+          '["node",[["id","1"]]]': {
             __typename: 'Economist',
             __link: '1',
           },

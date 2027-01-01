@@ -11,15 +11,15 @@ import type { Query__startUpdate__param } from './__isograph/Query/startUpdate/p
 const getDefaultStore = () => ({
   Query: {
     __ROOT: {
-      node____id___0: {
+      '["node",[["id",0]]]': {
         __link: '0',
         __typename: 'Economist',
       },
-      'node____id___"0"': {
+      '["node",[["id","0"]]]': {
         __link: '0',
         __typename: 'Economist',
       },
-      node____id___1: {
+      '["node",[["id",1]]]': {
         __link: '1',
         __typename: 'Economist',
       },
@@ -136,7 +136,7 @@ describe('startUpdate', () => {
         },
         Query: {
           __ROOT: {
-            node____id___0: {
+            '["node",[["id",0]]]': {
               __link: '1',
               __typename: 'Economist',
             },

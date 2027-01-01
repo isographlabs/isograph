@@ -16,7 +16,7 @@ const getDefaultStore = () => ({
     __ROOT: {
       me: { __link: '0', __typename: 'Economist' },
       you: { __link: '1', __typename: 'Economist' },
-      node____id___0: {
+      '["node",[["id",0]]]': {
         __link: '0',
         __typename: 'Economist',
       },
