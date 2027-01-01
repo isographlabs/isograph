@@ -107,11 +107,10 @@ The owner approves it, after a subagent that did not write the PR has reviewed i
 
 ### The owner decides
 
-- Can a field that is declared on `Cell<T>` still be selected in the braces of a member of the type `Cell<Pet>`? Before this PR, the braces on such a member are on the `Cell`, so `field<T> Cell<T>.describe` can be selected there.
-  - No. This file is written with this option, which is what a field with a function has since [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md). Such a field is selected after a type whose braces are on the `Cell`, which no form of a selection gives for a member.
-  - Yes, in braces without a `Cell` in front. Then the braces on a member are on the value in the cell with `Cell*` and on the `Cell` without it, and the generated plan needs a step for each of the two.
+No question of this PR needs the owner before the build.
 
 ### Built as written
 
+- A field that is declared on `Cell<T>`, such as `field<T> Cell<T>.describe`, cannot be selected in the braces after such a member any more. Before this PR, those braces are on the `Cell`, so it can. The owner decided that a reader can only remove a `Cell` for now, with a `Cell` in front of a selection set. Fields on `Cell<T>` are a postponed idea in `~/code/pico/plan-iso/i2/known-bugs.md`.
 - The plan has `constructOnCellValue(…)` around `selectMember(…)` for every selection of such a member, also for one without braces. Its reader gets a `ReadonlyCell` of the value, which is another object than the cell that the struct holds.
 - The demo is `SillyPet.mood`, whose cell never changes.
