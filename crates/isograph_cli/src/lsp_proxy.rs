@@ -27,6 +27,7 @@ pub(crate) const CRASH_PERIOD: Duration = Duration::from_mins(3);
 #[derive(Debug)]
 pub(crate) enum ProxyEvent {
     Editor(StreamEvent),
+    Connected,
     DaemonMessage(Frame),
     DaemonClosed(DaemonClosedEvent),
     ReconnectFailed(ReconnectFailedEvent),
@@ -97,6 +98,16 @@ struct ServerConnection {
     diagnosed: BTreeSet<lsp_types::Uri>,
 }
 
+impl ProxyState {
+    pub(crate) fn is_connected(&self) -> bool {
+        matches!(self.connection, Connection::Open)
+            && matches!(
+                self.handshake,
+                Handshake::Answered(_) | Handshake::Initialized(_)
+            )
+    }
+}
+
 #[derive(Default)]
 enum Handshake {
     #[default]
@@ -126,6 +137,7 @@ enum Connection {
 
 pub(crate) fn handle(state: &mut ProxyState, event: ProxyEvent) -> Vec<ProxyEffect> {
     match event {
+        ProxyEvent::Connected => Vec::new(),
         ProxyEvent::Editor(StreamEvent::Message(frame)) => from_editor(state, frame),
         ProxyEvent::Editor(StreamEvent::Ended) => ProxyEffect::Exit(ExitCode::SUCCESS).wrap_vec(),
         ProxyEvent::Editor(StreamEvent::Failed(error)) => vec![
@@ -487,7 +499,7 @@ mod tests {
         DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Initialized,
         Notification as _, PublishDiagnostics, ShowMessage,
     };
-    use lsp_types::request::{Initialize, Request as _, Shutdown};
+    use lsp_types::request::{HoverRequest, Initialize, Request as _, Shutdown};
     use prelude::Postfix;
 
     use super::{
@@ -695,18 +707,53 @@ mod tests {
             exit: DaemonExit::Stopped,
             error: None,
         };
-        handle(&mut state, ProxyEvent::DaemonClosed(stopped));
+        let reconnect = handle(&mut state, ProxyEvent::DaemonClosed(stopped));
+        assert!(matches!(reconnect.as_slice(), [
+            ProxyEffect::Reconnect,
+            ProxyEffect::WriteDaemon(Outgoing::Composed(Message::Request(request)))
+        ] if request.id == proxy_initialize_id()));
+        let changed = Notification::new(
+            DidChangeTextDocument::METHOD.to_owned(),
+            serde_json::json!({
+                "textDocument": { "uri": open, "version": 3 },
+                "contentChanges": [{ "text": "d" }]
+            }),
+        )
+        .to::<Message>();
+        let hover = Request::new(
+            RequestId::from(2),
+            HoverRequest::METHOD.to_owned(),
+            serde_json::json!({
+                "textDocument": { "uri": open }, "position": { "line": 0, "character": 0 }
+            }),
+        )
+        .to::<Message>();
+        let [changed_bytes, hover_bytes] = [changed, hover].map(|message| {
+            let mut bytes = Vec::new();
+            message.clone().write(&mut bytes).unwrap();
+            let frame = Frame {
+                bytes: bytes.clone(),
+                message,
+            };
+            assert!(handle(&mut state, ProxyEvent::Editor(StreamEvent::Message(frame))).is_empty());
+            bytes
+        });
+        assert!(handle(&mut state, ProxyEvent::Connected).is_empty());
 
         let effects = handle(&mut state, initialized_by_daemon(proxy_initialize_id()));
         let [
             ProxyEffect::WriteDaemon(Outgoing::Composed(Message::Notification(initialized))),
             ProxyEffect::WriteDaemon(Outgoing::Composed(Message::Notification(opened))),
+            ProxyEffect::WriteDaemon(Outgoing::Forwarded(change)),
+            ProxyEffect::WriteDaemon(Outgoing::Forwarded(request)),
         ] = effects.as_slice()
         else {
-            panic!("the proxy sends `initialized` and opens one document");
+            panic!("the proxy initializes, opens the document and forwards the queued messages");
         };
         assert_eq!(initialized.method, Initialized::METHOD);
         assert_eq!(opened.method, DidOpenTextDocument::METHOD);
+        assert_eq!(change, &changed_bytes);
+        assert_eq!(request, &hover_bytes);
         assert_eq!(
             opened.params,
             serde_json::json!({ "textDocument": document(open, 2, "b") })
