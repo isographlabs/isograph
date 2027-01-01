@@ -3,11 +3,13 @@ use nonempty::NonEmpty;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::keyword::{BooleanOrNullKeyword, DefinitionKeyword, EXTEND, ExtensionKeyword, ON};
+use crate::graphql_keyword::{
+    BooleanOrNullKeyword, DefinitionKeyword, EXTEND, ExtensionKeyword, ON,
+};
+use crate::graphql_string_value::consume_string_value_if;
 use crate::recovery::skip_failed_definition;
-use crate::string_value::consume_string_value_if;
 use crate::token_cursor::TokenCursor;
-use crate::tokenize::tokenize;
+use crate::tokenize_schema::tokenize;
 use crate::type_annotation::parse_type_annotation;
 use crate::value::parse_constant_value;
 use crate::{

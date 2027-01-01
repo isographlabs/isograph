@@ -475,7 +475,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::completion_at_lsp_position;
-    use crate::test_profile::{client, db_with, db_with_silly_plugin, source_path};
+    use crate::lsp_test_profile::{client, db_with, db_with_silly_plugin, source_path};
 
     const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet @description(\"Who owns it.\")`) iso(`field Pet.name`) iso(`field Pet.plain`)";
 

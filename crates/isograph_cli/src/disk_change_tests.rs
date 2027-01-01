@@ -12,13 +12,13 @@ use notify_debouncer_full::DebouncedEvent;
 use prelude::Postfix;
 use tokio::sync::mpsc::unbounded_channel;
 
+use crate::cli_test_profile::{PLUGINS, TestProfile};
 use crate::compile::{CompilerErrorReport, project_errors};
 use crate::daemon::perform;
 use crate::discover::{ConfigPath, ProjectFiles, config_path};
 use crate::effect::IsographEffect;
 use crate::event::IsographEvent;
 use crate::state::{IsographState, handle};
-use crate::test_profile::{PLUGINS, TestProfile};
 use crate::watch::{
     changed_artifacts, config_edit, read_plugin_files, read_project, scan_changes, warn_unreadable,
 };

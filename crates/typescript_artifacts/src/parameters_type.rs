@@ -1,8 +1,8 @@
+use crate::generated_names::{FieldArtifact, GeneratedModule};
 use crate::identifier::PropertyName;
 use crate::imports::{LocalName, ModuleImports};
-use crate::iso_type::typescript_parameters;
+use crate::iso_type_alias::typescript_parameters;
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
-use crate::names::{FieldArtifact, GeneratedModule};
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 use common_lang_types::DiagnosticResult;
 use intern::Lookup;

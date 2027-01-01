@@ -943,4 +943,4 @@ fn check_response_names<TProfile: CompilationProfile>(
 }
 
 #[cfg(test)]
-mod tests;
+mod rename_tests;

@@ -85,7 +85,7 @@ The existing `pub use` already names `LineChar`, `LiteralId`, `iso_literal_extra
 `literal_id_at_location` and this function both look up the `DiskFile` after another memo has already returned `Some` for this path. Promote the test-only `disk_file` helper in `database.rs` onto `IsographState`. A miss does not `tracked()` the map: the caller already subscribed via extract / `parsed_iso_literals_in_file`. Extract is the first lookup of a path and on miss must `tracked()` the map. It does not call `disk_file`.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 pub fn disk_file(&self, path: RelativePathToSourceFile) -> Option<&DiskFile> {
     let source_id = self.get_disk_file_map().untracked().0.get(&path).copied()?;
     self.get(source_id).wrap_some()

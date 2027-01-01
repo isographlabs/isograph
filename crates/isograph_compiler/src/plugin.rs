@@ -17,10 +17,10 @@ use prelude::{ErrClone, Postfix};
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
-use crate::database::DiskFile;
 use crate::declaration::{check_type, check_type_parameter_name};
 use crate::declaration_index::{definitions_of_entity, lowercase, names_by_key, possible_owners};
 use crate::entity_definition::{EntityDefinitionId, declared_key, entity_body};
+use crate::isograph_database::DiskFile;
 use crate::project_config::{compiler_config, config_directory};
 use crate::resolve_selection::definitions_on;
 use crate::schema::loadable_literals;

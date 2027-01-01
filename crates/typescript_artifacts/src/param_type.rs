@@ -11,15 +11,15 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::generated_names::{FieldArtifact, GeneratedModule, PROPERTY_KEY, RECORD, RETURN_TYPE};
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{ImportedName, LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
-use crate::iso_type::typescript_entity_type;
+use crate::iso_type_alias::typescript_entity_type;
 use crate::loadable::loadable_function_type;
 use crate::module::{
     Member, MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
     TypeScriptType,
 };
-use crate::names::{FieldArtifact, GeneratedModule, PROPERTY_KEY, RECORD, RETURN_TYPE};
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
@@ -193,11 +193,11 @@ fn nested_type<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<TypeScriptType> {
     match nested {
         ReaderBody::Fields(fields) => object_type(db, client, owner, fields, imports),
-        ReaderBody::Match(matched) => {
-            crate::iso_type::tagged_union(matched.entity, matched.arms.reference(), |payload| {
-                nested_type(db, client, owner, payload, imports)
-            })
-        }
+        ReaderBody::Match(matched) => crate::iso_type_alias::tagged_union(
+            matched.entity,
+            matched.arms.reference(),
+            |payload| nested_type(db, client, owner, payload, imports),
+        ),
     }
 }
 

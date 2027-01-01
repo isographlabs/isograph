@@ -46,7 +46,7 @@ Prefactors first.
 
 ## Known gap
 
-Closed. Change 3 did not ship. Upstream isograph #994 (change 1 of `refactors/past/pico-missing-key-dependency.md`), as reworked by upstream isograph #1000, makes a memo that reads a tracked map whose counter was never written depend on the counter's key at the initial epoch, and the first counter write advances the epoch, so a `file_contents(client, path)` miss before the first `set_editor_buffer` or `insert_disk_file` sees that later write. `read_before_first_editor_buffer_write_sees_the_later_open` (`crates/isograph_compiler/src/database.rs`) asserts the buffer text after the open. The `file_contents`, `sources`, `compiler_errors_in_file`, and `extract_iso_literals` tests no longer write an unrelated map entry before the first read.
+Closed. Change 3 did not ship. Upstream isograph #994 (change 1 of `refactors/past/pico-missing-key-dependency.md`), as reworked by upstream isograph #1000, makes a memo that reads a tracked map whose counter was never written depend on the counter's key at the initial epoch, and the first counter write advances the epoch, so a `file_contents(client, path)` miss before the first `set_editor_buffer` or `insert_disk_file` sees that later write. `read_before_first_editor_buffer_write_sees_the_later_open` (`crates/isograph_compiler/src/isograph_database.rs`) asserts the buffer text after the open. The `file_contents`, `sources`, `compiler_errors_in_file`, and `extract_iso_literals` tests no longer write an unrelated map entry before the first read.
 
 Deltas from the snippets below, as landed:
 
@@ -738,7 +738,7 @@ pub(crate) struct ClientId(pub u64);
 After:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 /// A reader of file text.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct ClientId(pub u64);
@@ -762,7 +762,7 @@ Requires change 4.
 ### Types
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 #[derive(Debug, Db)]
 pub struct IsographDb<THostLanguage: HostLanguage> {
     storage: Storage<Self>,
@@ -806,7 +806,7 @@ pub use database::{ClientId, DiskFile, DiskFileMap, IsographDb, file_contents};
 ### `file_contents`
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 /// The text of `path` as `client` reads it: that client's editor buffer, otherwise disk.
 #[memo]
 pub fn file_contents<TProfile: CompilationProfile>(
@@ -842,7 +842,7 @@ An open or close re-invokes only the `file_contents` slot of that client and pat
 Called only by `handle` (change 6), never inside a memo.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 impl<THostLanguage: HostLanguage> IsographDb<THostLanguage> {
     pub fn set_editor_buffer(
         &mut self,
@@ -895,7 +895,7 @@ impl<THostLanguage: HostLanguage> IsographDb<THostLanguage> {
 
 ### Tests
 
-`crates/isograph_compiler/src/database.rs` `#[cfg(test)]`, `TestHostLanguage`. Paths are interned; tests call writers and read `file_contents(&db, client, path)`. Observed results only.
+`crates/isograph_compiler/src/isograph_database.rs` `#[cfg(test)]`, `TestHostLanguage`. Paths are interned; tests call writers and read `file_contents(&db, client, path)`. Observed results only.
 
 - fresh database, no `DiskFile`, no buffer: `file_contents(ClientId(1), path)` is `None`
 - `insert_disk_file(path, "disk")`: `file_contents(ClientId(1), path)` is `Some("disk")`

@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { iso } from './__isograph/iso';
 import type { GraphQLFetch } from './__isograph/plugins/graphql/fetch';
 import { createGraphQLStore } from './__isograph/plugins/graphql/store';
-import { ErrorBoundary } from './ErrorBoundary';
+import { ErrorBoundary } from './RequestErrorBoundary';
 
 const graphqlStore = createGraphQLStore();
 

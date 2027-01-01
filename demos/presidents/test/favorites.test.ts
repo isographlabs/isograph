@@ -5,7 +5,7 @@ import { noCache } from '../src/data-layer/fetchCache';
 import { presidents } from '../src/data-layer/fields';
 
 // This module needs `window`.
-vi.mock('../src/storage', () => ({ favorite: () => null }));
+vi.mock('../src/favorites', () => ({ favorite: () => null }));
 
 test('Root.presidents keeps only the presidents with the given IDs', async ({
   onTestFinished,

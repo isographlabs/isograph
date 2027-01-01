@@ -22,7 +22,7 @@ export const refetched = iso(`
 `)(({ self }) => president({ data: null, parameters: { id: self }, self: null }));
 ```
 
-`self` is the ID of the president, because the key `id` has `@id` ([store.md](../runtime/store.md#the-model)).
+`self` is the ID of the president, because the key `id` has `@id` ([runtime-stores.md](../runtime/runtime-stores.md#the-model)).
 
 - Code that has only an id selects `president(id) { ... }` on `Root`.
 - Code that has a president selects `refetched { ... }` on it. `fn() => refetched { when Some { Card } }` sends a request at the call and constructs `Card` on the new record.
@@ -34,7 +34,7 @@ The last line of `refetched` says which field of `Root` is the canonical one and
 - A `fn` inside a field: no problem. The function holds the record that it was read from, and `President.funFact` fetches by `self`. A call does not fetch the president again. `fn() => Card` on an old record shows the old name.
 - A page opened from a URL that has only the id: works today. The page is a field of `Root` with the parameter `id`, and it selects `president(id)`. The demo does the same with a term number.
 - A list with some of the data and a page that needs the rest: the author writes a field. The function of `President.biography` fetches by `self`. If the list returns less than a `President`, its rows need a type of their own, because a `struct` has all of its keys. `field PresidentSummary.full to Option<President>` then leads to the rest.
-- A refetch of one president that is shown in several places: the author writes `refetched`, and that updates one place. The other places keep their copies. Updating them needs a map outside the fields, as [mutations.md](../runtime/mutations.md) describes.
+- A refetch of one president that is shown in several places: the author writes `refetched`, and that updates one place. The other places keep their copies. Updating them needs a map outside the fields, as [mutations-without-store.md](../runtime/mutations-without-store.md) describes.
 - A mutation that changed one president: the same. The response of the `POST` can contain the new president, and then no fetch is needed at all. The copies still have to be found.
 - A GraphQL plugin: a nested `fn() => bio` on a `User` works today if `User` implements `Node`. The first step of the nested `fn` requests `bio` with `node(id)` ([graphql-store.md](../graphql-store.md#a-nested-fn-on-an-object)).
 - A record that crosses from a server to a browser: a `struct` of plain values can be sent as JSON and used as a record on the other side. An `entity` can hold functions or cells, so only its id can be sent, and the browser starts at `Root.president(id)`. The author writes that today. Generated code cannot do it, and running a plan on a server is not designed.
@@ -82,7 +82,7 @@ The compiler can report a second `@canonical` field for one type, and it can wri
 
 Whether two records are the same president is a separate question, and it comes first. The demo compares presidents without fetching one: `favorite(self)` gives both terms of Cleveland the same medal. A row of a list can have an id and no endpoint. In the other direction, a fetch by id is of little use to a page with three copies until something finds the copies.
 
-Option 6 of mutations.md compares the ids of the old and the new rows. Only the function of the list field has the rows, because the runtime calls `mergedSelectionSet` and never receives a list. So that function is where the key is needed, and it can be an argument of the helper:
+Option 6 of mutations-without-store.md compares the ids of the old and the new rows. Only the function of the list field has the rows, because the runtime calls `mergedSelectionSet` and never receives a list. So that function is where the key is needed, and it can be an argument of the helper:
 
 ```ts
 // a sketch, not code in the repository

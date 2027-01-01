@@ -262,7 +262,7 @@ Tests: `an_invalid_config_is_an_error_of_every_reader` in `project_config.rs`, a
 ## Step 3: the list of source files comes from the config
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 /// Returns the source file paths on disk and the paths of `client`'s editor
 /// buffers.
 #[memo]
@@ -308,7 +308,7 @@ The rule for an invalid config is needed because an empty list would stop most a
 Today each write of a file's text marks the map of files as changed. After this step only a new path does, as `set_editor_buffer` already does it:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
     pub fn insert_disk_file(&mut self, path: RelativePathToSourceFile, contents: String) {
         let source_id = self.set(DiskFile { path, contents });
         if self.get_disk_file_map().untracked().0.contains_key(path.reference()) {

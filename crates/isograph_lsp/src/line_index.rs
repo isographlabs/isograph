@@ -239,7 +239,7 @@ mod tests {
     use span::Span;
 
     use super::{LineBreak, LineIndex, iso_literal_line_index, line_breaks};
-    use crate::test_profile::{client, db_with, source_path};
+    use crate::lsp_test_profile::{client, db_with, source_path};
 
     fn at(line: u32, character: u32) -> Position {
         Position { line, character }

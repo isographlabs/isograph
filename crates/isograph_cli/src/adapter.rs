@@ -568,8 +568,8 @@ fn format_iso_literals<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use crate::cli_test_profile::{PLUGINS, TestProfile, db_with, source_path};
     use crate::discover::{absolute_path_for_test, config_path_for_test};
-    use crate::test_profile::{PLUGINS, TestProfile, db_with, source_path};
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
     use isograph_compiler::{ClientId, ConfigFile, ConfigText, IsographDb};
     use pico::Database;

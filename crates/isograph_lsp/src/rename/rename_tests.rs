@@ -5,7 +5,7 @@ use lsp_types::{Position, Range};
 use prelude::Postfix;
 
 use super::{LSPRuntimeError, prepare_rename, rename};
-use crate::test_profile::{db_with, db_with_silly_plugin, source_path};
+use crate::lsp_test_profile::{db_with, db_with_silly_plugin, source_path};
 
 const CLIENT: ClientId = ClientId(1);
 const FIELD: &str = "src/page.ts";

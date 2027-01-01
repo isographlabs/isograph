@@ -9,11 +9,11 @@ use serde_json::{Value, json};
 use super::iso_plugin::{Call, calls};
 use super::project_fixtures::PLUGINS;
 use super::{TestClient, change, did_open, live_client, request_result};
+use crate::cli_test_profile::{TestProfile, file_saved, path_deleted};
 use crate::compile::compile;
 use crate::discover::config_path_for_test;
 use crate::event::{ConfigChangedEvent, DiskScanEvent, IsographEvent};
 use crate::state::{IsographState, handle};
-use crate::test_profile::{TestProfile, file_saved, path_deleted};
 
 const COMPILER: ClientId = ClientId(0);
 

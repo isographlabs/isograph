@@ -19,6 +19,7 @@ use super::fixtures::{check_fixtures, read_folder};
 use super::iso_plugin::IsoPlugin;
 use super::{handle, lsp_request, start_client};
 use crate::ConfigFlag;
+use crate::cli_test_profile::TestProfile;
 use crate::compile::{CompileRequest, CompilerErrorReport};
 use crate::daemon::perform;
 use crate::discover::{ConfigPath, config_path};
@@ -27,7 +28,6 @@ use crate::errors::write_reports;
 use crate::event::{IsographEvent, ProjectReadEvent};
 use crate::format::{FormatArgs, format_project};
 use crate::state::IsographState;
-use crate::test_profile::TestProfile;
 use crate::watch::{DiskRequest, read_plugin_files, try_read_project};
 use crate::write_artifacts::ArtifactWriter;
 

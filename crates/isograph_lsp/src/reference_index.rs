@@ -272,7 +272,7 @@ mod tests {
     use super::{
         LiteralReferences, entity_uses, literal_references, selectable_uses, uses_of_parameter,
     };
-    use crate::test_profile::{TestProfile, db_with, source_path};
+    use crate::lsp_test_profile::{TestProfile, db_with, source_path};
     use isograph_compiler::{
         ClientId, FileSpan, IsographDb, LiteralId, LiteralSpan, SelectableKey,
     };

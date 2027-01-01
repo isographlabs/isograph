@@ -4,7 +4,7 @@ mod matches;
 mod members;
 mod names_in_another_case;
 mod values;
-mod variables;
+mod variable_uses;
 
 use common_lang_types::RelativePathToSourceFile;
 use prelude::Postfix;

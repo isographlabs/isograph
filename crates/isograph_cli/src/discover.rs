@@ -513,7 +513,7 @@ fn first_runtime(config: &Path) -> Option<JsRuntime> {
         .map(|()| tsx_cli(config).map_or(JsRuntime::Node, JsRuntime::Tsx))
 }
 
-const EXPORT_TO_JSON: &str = include_str!("export_to_json.js");
+const EXPORT_TO_JSON: &str = include_str!("../../../libs/isograph-babel-plugin/export_to_json.js");
 
 pub fn config_json(config: &ConfigPath) -> Result<ConfigText, LoadError> {
     let path = config.path().as_path();

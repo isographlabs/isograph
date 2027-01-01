@@ -203,7 +203,7 @@ The overloads of declarations come first, in the order of `overload_order`. The 
 ## Change 2: the folder of a literal is the hash of its text
 
 ```rust
-// from crates/typescript_artifacts/src/names.rs, before
+// from crates/typescript_artifacts/src/generated_names.rs, before
 pub(crate) struct LoadableFile {
     entity: EntityName,
     selectable: SelectableName,
@@ -212,7 +212,7 @@ pub(crate) struct LoadableFile {
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/names.rs, after
+// from crates/typescript_artifacts/src/generated_names.rs, after
 /// The folder of one text, by the hash of the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct LoadableFile(u64);

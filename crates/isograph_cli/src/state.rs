@@ -192,7 +192,9 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
     {
         let body = crate::compile::watch_errors(state, after.client(), incoming.request.params);
         let mut effects = send_lsp_response(state.live_sessions.reference(), after, body);
-        effects.extend(crate::garbage_collection::arm_garbage_collection(state));
+        effects.extend(crate::garbage_collection_timer::arm_garbage_collection(
+            state,
+        ));
         return effects;
     }
     if incoming.request.method
@@ -338,7 +340,9 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
             return no_effects();
         }
     };
-    effects.extend(crate::garbage_collection::arm_garbage_collection(state));
+    effects.extend(crate::garbage_collection_timer::arm_garbage_collection(
+        state,
+    ));
     effects
 }
 
@@ -523,7 +527,9 @@ fn answer_after_read<TProfile: CompilationProfile>(
         request,
         body,
     ));
-    effects.extend(crate::garbage_collection::arm_garbage_collection(state));
+    effects.extend(crate::garbage_collection_timer::arm_garbage_collection(
+        state,
+    ));
     effects
 }
 
@@ -555,7 +561,7 @@ mod tests {
     use lsp_types::request::Request;
     use prelude::Postfix;
 
-    use crate::test_profile::{
+    use crate::cli_test_profile::{
         TestProfile, armed_timer, assert_diagnostics_timers, diagnostics_capabilities, file_saved,
         fire_timer, path_deleted, source_path, start_session,
     };
@@ -2591,7 +2597,7 @@ mod tests {
         let mut state = IsographState::<TestProfile>::new(
             config_path,
             ClientId(0),
-            crate::test_profile::PLUGINS,
+            crate::cli_test_profile::PLUGINS,
         );
         state.db.set(ConfigFile::Readable(ConfigText::Json(
             r#"{"source_files":[],"plugins":{"test":{"file":"a.txt"}}}"#.to_owned(),
@@ -3579,10 +3585,10 @@ mod tests {
         use isograph_compiler::{ConfigFile, ConfigText};
 
         use super::*;
+        use crate::cli_test_profile::written;
         use crate::compile::{CompilerErrorReport, ErrorLocation, compile, project_errors};
         use crate::discover::absolute_path_for_test;
         use crate::event::ConfigChangedEvent;
-        use crate::test_profile::written;
 
         const CLEAN: &str = "export const x = iso(`field Root.x`)(() => null)";
 

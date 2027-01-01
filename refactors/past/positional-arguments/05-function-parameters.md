@@ -7,7 +7,7 @@ This is change 5 of [../positional-arguments.md](../positional-arguments.md). It
 - The owner decided what the function receives in these words: "Parameters containing a tuple seems like the right move. Actually, no, I think you're right: a tuple after the object seems fine." This doc reads "a tuple after the object" as the arguments following the object as the function's own parameters, `({ data }, size) => ...`, with one generated tuple type for all of them. The other reading is one second parameter that holds a tuple, `({ data }, [size]) => ...`. Under that reading the rest parameters of this doc become one parameter, in `isoTypes.ts`, in the four step function types and at the four calls in `runPlan`, and nothing else changes.
 - The owner decided that nothing is omitted, so every position of a step's `args` and of the entrypoint's arguments has a value, and the runtime has no default and no absent case.
 - The discussion doc has no open question, so nothing in this change waits for an answer.
-- `context` and `item`, which [../runtime/parameters.md](../runtime/parameters.md) plans as properties of the object, are not part of this work. This doc neither adds them nor reserves a place for them.
+- `context` and `item`, which [../runtime/parameters-and-context.md](../runtime/parameters-and-context.md) plans as properties of the object, are not part of this work. This doc neither adds them nor reserves a place for them.
 
 ## Upstream
 
@@ -426,7 +426,7 @@ Two lines of the printer change, so that the generated files match the runtime's
                 Expression::Array(Vec::new()),
 ```
 
-`step_expression` in `crates/typescript_artifacts/src/execution_plan.rs` still writes `property("args", Expression::Array(Vec::new()))`, which is a valid `Args` before and after. The parser, validation, the planner, `iso.rs`, the transforms and the editor extensions do not change.
+`step_expression` in `crates/typescript_artifacts/src/generated_plan.rs` still writes `property("args", Expression::Array(Vec::new()))`, which is a valid `Args` before and after. The parser, validation, the planner, `iso.rs`, the transforms and the editor extensions do not change.
 
 ## The demo
 

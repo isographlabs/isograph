@@ -125,7 +125,7 @@ Before PR 7, the backend reads entity exports by name and has no built-in conver
 After
 
 ```rust
-// from crates/typescript_artifacts/src/built_in.rs at c76851623:1–39
+// from crates/typescript_artifacts/src/native_type.rs at c76851623:1–39
 use intern::Lookup;
 use iso_types::BuiltIn;
 
@@ -180,7 +180,7 @@ Before PR 7, the backend builds its parameter tuples from bare names in `paramet
 After
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs at c76851623:1–223, with revised struct and enum properties
+// from crates/typescript_artifacts/src/iso_type_alias.rs at c76851623:1–223, with revised struct and enum properties
 use std::collections::BTreeMap;
 
 use intern::Lookup;

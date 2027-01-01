@@ -90,7 +90,7 @@ Errors with no site in a literal. They stay log lines of the compile.
 - `database.rs:110` and `:112`, no config or no `output_directory`: the daemon's config. `generate_artifacts` in `compile.rs` returns before generating when `state.artifact_folder` is `None`.
 - `artifacts.rs:33`, an `ArtifactPath` with an empty, `.` or `..` segment: built from entity and field names, which are identifiers.
 - `typescript_artifacts/src/project.rs:91`, a source file with no relative path from the artifact folder: the config.
-- `typescript_artifacts/src/format.rs:44` and `swc.rs:60`: a generated module that dprint or swc cannot format or print.
+- `typescript_artifacts/src/format_typescript.rs:44` and `swc.rs:60`: a generated module that dprint or swc cannot format or print.
 
 The 11 test calls build expected values. The execution plan tests change with change 2. The others are unchanged.
 

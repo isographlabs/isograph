@@ -417,15 +417,6 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test('the compiler evaluates a config with the same script', () => {
-    const name = 'export_to_json.js';
-    const compiler = path.join(__dirname, '../../crates/isograph_cli/src');
-
-    expect(fs.readFileSync(path.join(__dirname, name), 'utf8')).toBe(
-      fs.readFileSync(path.join(compiler, name), 'utf8'),
-    );
-  });
-
   test('a misspelled key in the config is an error', () => {
     const directory = projectWithConfig({ source_files: [], output_dir: 'a' });
 

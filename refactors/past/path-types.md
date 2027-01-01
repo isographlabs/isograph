@@ -1481,7 +1481,7 @@ Tests: `disk_changed_of_a_relative_path_returns_no_effects_and_interns_nothing` 
 Behavior-preserving. The type moves to `paths.rs` and leaves the macro. Most of the PR is the change of the test helpers.
 
 ```diff
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
                  matches!(
 -                    globs.should_include_source_file::<TProfile>(path.as_ref()),
 +                    globs.should_include_source_file::<TProfile>(path.dereference()),

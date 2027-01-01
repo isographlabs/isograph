@@ -25,13 +25,13 @@ mod tests {
     use prelude::Postfix;
 
     use crate::adapter::{references_response, rename_response, uri_for_path};
+    use crate::cli_test_profile::{
+        TestProfile, armed_timer, diagnostics_capabilities, file_saved, source_path, start_session,
+    };
     use crate::compile::compile;
     use crate::diagnostics::{DiagnosticsScope, publish_diagnostics};
     use crate::effect::IsographEffect;
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{
-        TestProfile, armed_timer, diagnostics_capabilities, file_saved, source_path, start_session,
-    };
     use crate::timer::{TimerPayload, Timers};
 
     fn state() -> IsographState<TestProfile> {

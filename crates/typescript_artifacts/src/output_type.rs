@@ -7,13 +7,15 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::generated_names::{
+    CONSTRUCTED_FIELD, FieldArtifact, GeneratedModule, READER_SELECTION_SET,
+};
 use crate::identifier::{IdentifierError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeTypeName};
 use crate::module::{
     FunctionSignature, FunctionType, IndexedAccess, TypeAlias, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{CONSTRUCTED_FIELD, FieldArtifact, GeneratedModule, READER_SELECTION_SET};
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 
 #[memo(raw)]

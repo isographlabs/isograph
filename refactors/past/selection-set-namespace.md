@@ -294,7 +294,7 @@ After:
 Before:
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
+// from crates/typescript_artifacts/src/generated_plan.rs
     let common = [
         property("args", Expression::Array(Vec::new())),
         property(
@@ -319,7 +319,7 @@ fn property(name: &str, value: Expression) -> (String, Expression) {
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
+// from crates/typescript_artifacts/src/generated_plan.rs
 fn to_properties<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     to: &ToStep,
@@ -347,7 +347,7 @@ fn to_properties<TProfile: CompilationProfile>(
 After:
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
+// from crates/typescript_artifacts/src/generated_plan.rs
     let common = [
         property("kind", Expression::String(kind.to_owned())),
         property("field", field),
@@ -375,7 +375,7 @@ fn property(name: &str, value: Expression) -> ObjectProperty {
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
+// from crates/typescript_artifacts/src/generated_plan.rs
 fn to_properties<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     to: &ToStep,
@@ -405,7 +405,7 @@ fn to_properties<TProfile: CompilationProfile>(
 Before:
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
+// from crates/typescript_artifacts/src/generated_plan.rs
                 Expression::Object(BTreeMap::from([
                     property(
                         "alias",
@@ -424,7 +424,7 @@ Before:
 After:
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
+// from crates/typescript_artifacts/src/generated_plan.rs
                 Expression::Object(vec![
                     property(
                         "alias",
@@ -445,7 +445,7 @@ After:
 Before:
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
+// from crates/typescript_artifacts/src/generated_plan.rs
                 Expression::Object(BTreeMap::from([
                     property(
                         "alias",
@@ -464,7 +464,7 @@ Before:
 After:
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
+// from crates/typescript_artifacts/src/generated_plan.rs
                 Expression::Object(vec![
                     property(
                         "alias",
@@ -501,7 +501,7 @@ Each `Vec` has one of four classes.
 
 - `crates/isograph_compiler/src/execution_plan.rs:39`, `ExecutionPlan(pub Vec<ExecutionPlanStep>)`, is (a). The runtime runs the steps in order, and a `ValueIndex` is a position in the values that the steps append in that order.
 - `crates/isograph_compiler/src/execution_plan.rs:77`, `NestedPlan.selection_sets`, is (a). Entry `i` belongs to selection set `i` of the key, and the step of the field appends the value of selection set `i` at the matching position.
-- `crates/isograph_compiler/src/database.rs:98`, `CompilerConfig.source_files`, is (a). The patterns are those of the config file in written order, and the last pattern that matches a path decides (`crates/isograph_cli/src/watch.rs:249`).
+- `crates/isograph_compiler/src/isograph_database.rs:98`, `CompilerConfig.source_files`, is (a). The patterns are those of the config file in written order, and the last pattern that matches a path decides (`crates/isograph_cli/src/watch.rs:249`).
 - `crates/isograph_cli/src/watch.rs:249`, `Globs.patterns`, is (a) for the same reason.
 - `crates/isograph_cli/src/watch.rs:66`, `StartedWatcher.boot`, and the `Vec<SourceFileEvent>` that the watcher's channel carries (`watch.rs:71`, `:85`, `crates/isograph_cli/src/daemon.rs:53`, `:203`) are (a). `apply` handles the events of a batch in order, and a create followed by a remove of one path differs from the reverse.
 - `crates/isograph_cli/src/discover.rs:184`, `Executor.prefix`, is (a). It is the arguments of a command line.
@@ -546,7 +546,7 @@ After PR 1132 and PR 1129, the production code of the five crates has two.
 
 PR 1129 deleted the two `IndexSet`s named `reached` and `selected`, with the functions that held them.
 
-The test modules of `crates/isograph_compiler/src/database.rs` and `crates/isograph_cli/src/state.rs` build `HashSet`s and `HashMap`s to compare without order.
+The test modules of `crates/isograph_compiler/src/isograph_database.rs` and `crates/isograph_cli/src/state.rs` build `HashSet`s and `HashMap`s to compare without order.
 
 Outside the five crates:
 

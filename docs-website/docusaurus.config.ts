@@ -4,7 +4,7 @@ import { themes as prismThemes } from 'prism-react-renderer';
 
 import inlineCss from './plugins/inlineCss';
 import isoTokens from './plugins/isoTokens';
-import picoDemos from './plugins/picoDemos';
+import picoDemos from './plugins/picoDemoPages';
 
 const lightTheme = prismThemes.oneLight;
 lightTheme.plain.backgroundColor = 'rgba(0, 0, 0, 0.02)';

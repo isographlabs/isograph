@@ -106,12 +106,12 @@ These tests are deleted here. memoized-parse-iso-literal.md writes them again:
 
 filesystem-events.md puts `IsographState`, `DiskFile`, and `DiskFileMap` in `crates/isograph_cli/src/state.rs`. Memos over those sources cannot live in `isograph_compiler` if the compiler would depend on the CLI.
 
-Move the pico types to `crates/isograph_compiler/src/database.rs`. `handle` stays in the CLI as a free function. That is the isograph split: `IsographDatabase` in `isograph_schema`, the event loop outside.
+Move the pico types to `crates/isograph_compiler/src/isograph_database.rs`. `handle` stays in the CLI as a free function. That is the isograph split: `IsographDatabase` in `isograph_schema`, the event loop outside.
 
 Origin of the move: filesystem-events.md `state.rs`. Delta: crate `isograph_compiler`; `handle` is no longer a method; `set` plus the map insert is `insert_disk_file` / `remove_disk_file` on `IsographState` (origin isograph `insert_iso_literal` / `remove_iso_literal`), so the CLI does not name pico.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 

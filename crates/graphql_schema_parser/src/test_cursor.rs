@@ -1,5 +1,5 @@
 use crate::token_cursor::TokenCursor;
-use crate::tokenize::tokenize;
+use crate::tokenize_schema::tokenize;
 
 pub(crate) fn with_cursor<R>(text: &str, parse: impl FnOnce(&mut TokenCursor<'_>) -> R) -> R {
     let items = tokenize(text);

@@ -161,7 +161,7 @@ pub(crate) fn entity_literal<TProfile: CompilationProfile>(
 Upstream looks up a named entity in a memoized map at `../isograph/crates/isograph_schema/src/new_data_model/data_model_access.rs:51–58`. In i2 the compiler checks the dependencies of a single declaration on demand. Before, generating an alias asked for both host validity and iso validity.
 
 ```rust
-// from crates/typescript_artifacts/src/types.rs
+// from crates/typescript_artifacts/src/types_artifact.rs
 entity_host_validity(db, client, name).as_ref().ok()?;
 let entity = entity_shape(db, client, name).ok()?;
 ```
@@ -218,7 +218,7 @@ std::iter::once(iso::iso_artifact(db, client).clone_err())
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs
+// from crates/typescript_artifacts/src/iso_type_alias.rs
 fn form(name: EntityName) -> TypeScriptForm;
 ```
 
@@ -235,12 +235,12 @@ After, the iterator starts with both shared modules. The conversion and the gene
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs
+// from crates/typescript_artifacts/src/iso_type_alias.rs
 pub(crate) fn form(name: EntityName) -> TypeScriptForm;
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/types.rs
+// from crates/typescript_artifacts/src/types_artifact.rs
 use common_lang_types::DiagnosticResult;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, entity_host_validity,

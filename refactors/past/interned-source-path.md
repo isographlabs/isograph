@@ -33,7 +33,7 @@ No new interned type. `RelativePathToSourceFile` is Copy, Hash, Eq, Display, `As
 `DiskChanged.path` stays `PathBuf`. event-model.md: the event path is absolute and canonical. A relative path is resolved by the source that built the event, never by `handle`. `handle` does the other conversion: absolute OS path to interned project-relative identity. After that conversion, `insert_disk_file` takes only `RelativePathToSourceFile`. The compiler crate does not mention `PathBuf` in production APIs.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 use std::collections::HashMap;
 use std::marker::PhantomData;
 
@@ -115,7 +115,7 @@ pub fn file_literals<'a>(
 Who calls `file_literals`: tests in this crate. lsp-parse-diagnostics.md later.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 impl<THostLanguage: HostLanguage> IsographState<THostLanguage> {
     pub fn insert_disk_file(&mut self, path: RelativePathToSourceFile, contents: String) {
         let source_id = self.set(DiskFile { path, contents });

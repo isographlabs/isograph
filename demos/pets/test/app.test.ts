@@ -45,7 +45,7 @@ test('a call of loadDetails requests the details of the pet', async ({
   onTestFinished,
 }) => {
   const globals = createGlobals();
-  // `App.tsx` has a literal with this exact text.
+  // `PetsApp.tsx` has a literal with this exact text.
   const [page, disposePage] = iso(`fn(id: String) => PetPage(id)`)(
     globals,
     'pet-1',

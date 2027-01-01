@@ -290,7 +290,7 @@ mod tests {
 
     use super::{FormatArgs, format_file, format_project};
     use crate::ConfigFlag;
-    use crate::test_profile::TestProfile;
+    use crate::cli_test_profile::TestProfile;
 
     #[test]
     fn formatting_a_project_formats_a_file_with_a_long_path() {

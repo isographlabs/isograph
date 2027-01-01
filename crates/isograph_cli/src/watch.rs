@@ -804,10 +804,10 @@ mod tests {
         DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts, scan,
         scan_project, start, warn_unreadable,
     };
+    use crate::cli_test_profile::source_path;
     use crate::discover::{ConfigPath, ProjectFiles, absolute_path_for_test};
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
-    use crate::test_profile::source_path;
 
     #[derive(Clone, Debug, PartialEq, Eq)]
     struct InHost;

@@ -128,10 +128,10 @@ mod tests {
     use prelude::Postfix;
 
     use super::TimerPayload;
+    use crate::cli_test_profile::{TestProfile, armed_timer, file_saved, start_session};
     use crate::effect::IsographEffect;
     use crate::event::ClientConnectionEvent;
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, armed_timer, file_saved, start_session};
     use isograph_compiler::ClientId;
 
     fn state() -> IsographState<TestProfile> {

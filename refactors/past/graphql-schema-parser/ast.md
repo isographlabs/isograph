@@ -1,6 +1,6 @@
 # GraphQL schema parser: AST
 
-Requires parsing-standards.md.
+Requires graphql-parsing-standards.md.
 
 What `parse_schema` returns. Every type follows the spec production it names (GraphQL September 2025; section numbers are that edition's). Origin: upstream isograph `crates/graphql_lang_types` (`graphql_sdl.rs`, `graphql_type_annotation.rs`, `graphql_directives.rs`, `value.rs`) in `../isograph`, and iso `crates/isograph_parser` for wrappers, values, and type annotations. Delta from upstream isograph:
 
@@ -11,11 +11,11 @@ What `parse_schema` returns. Every type follows the spec production it names (Gr
 - `DirectiveDefinition.repeatable` is `DirectiveRepeatability`, not `Option<WithEmbeddedLocation<()>>`.
 - `NonNull` follows spec 2.12 `NonNullType : NamedType ! | ListType !`, so `[String!]!!` is not representable.
 - `FloatValue` has no `From<f64>`, `From<i64>`, or `Display`; `DirectiveLocation` has no `Display`. Nothing reads them.
-- A description is any spec `StringValue` (block or not) and its value is decoded (parsing-standards.md, String values).
+- A description is any spec `StringValue` (block or not) and its value is decoded (graphql-parsing-standards.md, String values).
 
 String keys from `common_lang_types`: `EntityName`, `SelectableName`, `InputValueName`, `ArgumentName`, `ValueKeyName`, `DirectiveName`, `EnumLiteralValue`, `StringLiteralValue`, `DescriptionValue`.
 
-No type derives `ResolvePosition` (parsing-standards.md, Later). Every type is `pub` because `graphql_network_protocol` reads it.
+No type derives `ResolvePosition` (graphql-parsing-standards.md, Later). Every type is `pub` because `graphql_network_protocol` reads it.
 
 ## Parsed schema
 

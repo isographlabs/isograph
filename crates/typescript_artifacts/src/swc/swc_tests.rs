@@ -5,6 +5,7 @@ use intern::string_key::Intern;
 use prelude::Postfix;
 
 use super::print;
+use crate::generated_names::GeneratedModule;
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ResolvedImports};
 use crate::module::{
@@ -12,7 +13,6 @@ use crate::module::{
     ImportClause, ImportKind, IndexedAccess, Member, MemberKey, ThrowingFunction, TypeAlias,
     TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::GeneratedModule;
 
 fn id(name: &str) -> Identifier {
     name.parse::<Identifier>()

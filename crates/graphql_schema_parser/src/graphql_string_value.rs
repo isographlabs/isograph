@@ -6,8 +6,8 @@ use nonempty::NonEmpty;
 use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
+use crate::graphql_token_kind::{StringToken, VariableWidthEscape};
 use crate::token_cursor::{TokenCursor, TokenText};
-use crate::token_kind::{StringToken, VariableWidthEscape};
 use crate::{GraphQLTokenKind, ParseError};
 
 pub(crate) fn consume_string_value_if<T: From<intern::string_key::StringKey>>(

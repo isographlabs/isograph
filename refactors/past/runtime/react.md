@@ -9,7 +9,7 @@ The user's direction: upstream's APIs are held as they are (names, signatures, b
 Prerequisites, in their own docs:
 
 - `refactors/pending/graphql-protocol/normalization-ast.md` changes 1 to 4.
-- `refactors/pending/runtime/store.md` changes 1 to 7: `Store`, `StoreLink` (`{ entityName, id }`), `Link`, `Variables`, `normalize`, `check`, `garbageCollect`, `RetainedQuery`, `stableStringify`, required parameters and input object fields.
+- `refactors/past/runtime/store.md` changes 1 to 7: `Store`, `StoreLink` (`{ entityName, id }`), `Link`, `Variables`, `normalize`, `check`, `garbageCollect`, `RetainedQuery`, `stableStringify`, required parameters and input object fields.
 - `refactors/pending/runtime/reader-ast.md` changes 1 to 6: `ReaderArtifact`, `ResolverParam`, `SelectionSetData`, `read`, `ReadResult`, `ReadMissingData`, real `resolver_reader.ts` artifacts, the typed `IsographEntrypoint.readerArtifact`, `NamedImport`, `DeclaredConst`, `ExportDefaultBinding`.
 - `refactors/pending/runtime/network-and-subscriptions.md` changes 1 to 6: `IsographEnvironment`, `createIsographEnvironment`, `IsographNetworkFunction`, `ExtractParameters`, `PromiseWrapper` and its functions, `FetchOptions`, `ShouldFetch`, `fetchEntrypoint`, `getOrCreateCacheForArtifact`, `garbageCollectEnvironment`, `readButDoNotEvaluate`, `readAndSubscribe`, `subscriptionSnapshot`, `SubscriptionResult`; `@isograph/disposable-types` with `CacheItem` and `ParentCache`.
 
@@ -1280,7 +1280,7 @@ The package files; `src/core/*`; `src/index.ts` exporting the core names; the fi
 
 ## Docs this doc amends
 
-- `refactors/pending/runtime/store.md`: `stableStringify` is exported from the package index.
+- `refactors/past/runtime/store.md`: `stableStringify` is exported from the package index.
 - `refactors/pending/runtime/network-and-subscriptions.md`, Subscriptions: `Subscription` gains `listeners`, `listenToSubscription` is added and exported, and `callSubscriptions` calls the listeners after the callback (Reading, `useReadAndSubscribe`).
 
 ## Later

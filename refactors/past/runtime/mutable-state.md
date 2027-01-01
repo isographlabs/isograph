@@ -7,7 +7,7 @@ Clicking Favorite on the nameplate adds a medal to the portrait. The favorite su
 The app calls `createLocalStorage()` once at startup. All pages share one browser listener. The app removes it on unmount.
 
 ```ts
-// from demos/presidents/src/storage.ts
+// from demos/presidents/src/favorites.ts
 import { brand, createLocalStorage } from '@isograph/runtime';
 import type { PresidentId } from './__isograph/types';
 

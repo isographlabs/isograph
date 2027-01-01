@@ -54,7 +54,7 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::{TestProfile, client, db_with, source_path};
+    use crate::lsp_test_profile::{TestProfile, client, db_with, source_path};
     use common_lang_types::RelativePathToSourceFile;
     use isograph_compiler::IsographDb;
     use prelude::Postfix;

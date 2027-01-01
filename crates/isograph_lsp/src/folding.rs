@@ -78,7 +78,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::folding_ranges;
-    use crate::test_profile::{db_with, source_path};
+    use crate::lsp_test_profile::{db_with, source_path};
 
     #[test]
     fn line_only_folding_keeps_the_outer_range_and_leaves_its_closing_line_visible() {

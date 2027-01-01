@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import Buttons from '../Buttons';
-import styles from './styles.module.css';
+import styles from './header.module.css';
 
 export default function HomepageHeader() {
   return (

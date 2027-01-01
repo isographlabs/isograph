@@ -2,7 +2,6 @@ mod anonymous_field;
 mod built_ins_file;
 mod check_value;
 mod compiler_errors;
-mod database;
 mod declaration;
 mod declaration_index;
 mod directive_set;
@@ -18,6 +17,7 @@ mod host_language;
 mod iso_literals;
 #[cfg(test)]
 mod iso_type_tests;
+mod isograph_database;
 mod loadable_step;
 mod plugin;
 mod project_config;
@@ -45,10 +45,6 @@ pub use common_lang_types::{
 pub use compiler_errors::{
     checked_files, compiler_errors_in_file, editable_literal_start, literal_has_errors,
     loadable_has_errors, unreadable_source_files,
-};
-pub use database::{
-    DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
-    file_contents, source_file_paths,
 };
 pub use declaration::{
     entity_host_shape, entity_name_error, type_parameter_name_error, variant_name_error,
@@ -91,6 +87,10 @@ pub use iso_types::{
     ARRAY, BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING, root_type, string_type,
 };
 pub use iso_value_check::ConstructorShape;
+pub use isograph_database::{
+    DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
+    file_contents, source_file_paths,
+};
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use plugin::{
     AddedStep, Addition, AnyPlugin, Entity, EntityBody, ExportOfPlugin, Field, FieldParameter,

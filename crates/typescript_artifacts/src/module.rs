@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use common_lang_types::{DescriptionValue, NumberLiteralText};
 use isograph_parser::Boolean;
 
+use crate::generated_names::GeneratedModule;
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::ResolvedImports;
-use crate::names::GeneratedModule;
 
 pub(crate) struct TypeScriptModule {
     pub file: GeneratedModule,

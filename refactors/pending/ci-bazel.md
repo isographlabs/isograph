@@ -198,7 +198,7 @@ rust_library(
     name = "isograph_cli",
     srcs = glob(["src/**/*.rs"]),
     compile_data = [
-        "src/export_to_json.js",
+        "//libs/isograph-babel-plugin:export_to_json.js",
         "//demos/presidents:iso_sources",
     ],
     # The rest of the attributes follow crates/isograph_parser/BUILD.bazel.

@@ -280,7 +280,7 @@ pub(crate) mod tests {
     use prelude::Postfix;
 
     use super::{Diagram, diagram};
-    use crate::test_profile::db_with;
+    use crate::cli_test_profile::db_with;
 
     pub(crate) const EACH_KIND: &str = "\
         iso(`struct User { id: String }`);

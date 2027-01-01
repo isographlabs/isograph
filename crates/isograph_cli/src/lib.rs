@@ -9,6 +9,8 @@ use isograph_compiler::{CompilationProfile, Plugins};
 use prelude::Postfix;
 
 mod adapter;
+#[cfg(test)]
+mod cli_test_profile;
 mod compile;
 mod config_path;
 mod daemon;
@@ -23,7 +25,7 @@ mod errors;
 mod event;
 mod excerpt;
 mod format;
-mod garbage_collection;
+mod garbage_collection_timer;
 mod graph;
 mod graphviz;
 mod lsp_client;
@@ -38,8 +40,6 @@ mod mermaid;
 mod same_build;
 mod start;
 mod state;
-#[cfg(test)]
-mod test_profile;
 mod timer;
 mod tokens;
 mod watch;

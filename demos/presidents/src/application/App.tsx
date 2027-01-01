@@ -7,10 +7,10 @@ import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import { voice } from '../__isograph/plugins/test/voice';
 import type { TermId } from '../__isograph/types';
-import { createCell } from '../data-layer/cell';
+import { createCell } from '../data-layer/createCell';
 import { noCache, type ResponseCache } from '../data-layer/fetchCache';
 import { log } from '../log';
-import { favoriteIds } from '../storage';
+import { favoriteIds } from '../favorites';
 import { Log } from './Log';
 import { loadFavoritesPage } from './pages/FavoritesPage';
 

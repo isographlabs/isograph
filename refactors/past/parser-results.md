@@ -811,7 +811,7 @@ fn parse_bracket_interior_type(
 
 ## Readers
 
-Every function in the workspace that reads `Slot.item`, `ParsedIsoLiteral.item` or `ListTypeAnnotation.inner` has a subsection. `typescript_artifacts` and `isograph_cli` have no production reader of the three. `crates/isograph_parser/src/format.rs`, `crates/isograph_lsp/src/semantic_tokens.rs`, `file_semantic_tokens.rs:22`, `document_highlight.rs:48` and `crates/isograph_cli/src/adapter.rs:396` read `ParsedIsoLiteral.tokens` and `.errors` only and do not change. `crates/isograph_compiler/src/host_language.rs:74` declares `literal_errors(extraction, parsed: &ParsedIsoLiteral)` and passes the value through unread.
+Every function in the workspace that reads `Slot.item`, `ParsedIsoLiteral.item` or `ListTypeAnnotation.inner` has a subsection. `typescript_artifacts` and `isograph_cli` have no production reader of the three. `crates/isograph_parser/src/format_iso_literal.rs`, `crates/isograph_lsp/src/semantic_tokens.rs`, `file_semantic_tokens.rs:22`, `document_highlight.rs:48` and `crates/isograph_cli/src/adapter.rs:396` read `ParsedIsoLiteral.tokens` and `.errors` only and do not change. `crates/isograph_compiler/src/host_language.rs:74` declares `literal_errors(extraction, parsed: &ParsedIsoLiteral)` and passes the value through unread.
 
 ### `resolve_offset` (`crates/isograph_parser/src/parse_iso_literal.rs:169`)
 

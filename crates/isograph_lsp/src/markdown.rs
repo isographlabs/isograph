@@ -254,7 +254,7 @@ mod tests {
     use super::{
         DocumentIsoLiteral, LiteralId, document_iso_literal, iso_blocks, markdown_iso_literals,
     };
-    use crate::test_profile::{db_with, source_path};
+    use crate::lsp_test_profile::{db_with, source_path};
 
     fn literal_id(path: RelativePathToSourceFile, index: usize) -> LiteralId {
         LiteralId {

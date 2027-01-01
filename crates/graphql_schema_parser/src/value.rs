@@ -3,9 +3,9 @@ use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::ast::ValueKeyNameWrapper;
-use crate::keyword::BooleanOrNullKeyword;
+use crate::graphql_keyword::BooleanOrNullKeyword;
+use crate::graphql_string_value::consume_string_value_if;
 use crate::parse_schema::parse_group_after_open;
-use crate::string_value::consume_string_value_if;
 use crate::token_cursor::{TokenCursor, TokenText};
 use crate::{Expectation, GraphQLTokenKind, ParseError};
 

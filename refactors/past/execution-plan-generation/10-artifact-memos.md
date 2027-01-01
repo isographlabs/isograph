@@ -350,7 +350,7 @@ Upstream keeps the config as a singleton, `CompilerConfig` with `#[derive(Single
 `CompilerConfig` is not `IsographProjectConfig`. `IsographProjectConfig` is what serde reads from the config file: it holds a `PathBuf`, which `pico.md:48` keeps out of the database, and it derives neither `Clone` nor `Eq`. Upstream has the same two types. `CompilerConfig` has no `$schema`, which is a hint for the editor of the config file and not a value of the config. It lives in `isograph_compiler`, next to `DiskFile`, and not in `isograph_config`, which is in the SWC plugin's dependency chain and does not depend on pico.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 /// The config file's values, as the database holds them.
 #[derive(Clone, Debug, PartialEq, Eq, Singleton)]
 pub struct CompilerConfig {
@@ -1993,7 +1993,7 @@ Both memos read results that hold a span or a parsed declaration, and return a r
 Before:
 
 ```rust
-// from crates/typescript_artifacts/src/format.rs
+// from crates/typescript_artifacts/src/format_typescript.rs
     .map_err(|error| {
         ArtifactFormatError {
             path: path.clone(),
@@ -2007,7 +2007,7 @@ Before:
 After:
 
 ```rust
-// from crates/typescript_artifacts/src/format.rs
+// from crates/typescript_artifacts/src/format_typescript.rs
     .map_err(|error| {
         Diagnostic::new(
             format!(
@@ -2054,7 +2054,7 @@ fn printed(module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)>
 Each artifact memo is its module builder followed by `printed`. Each builder keeps its name and its place, takes `db`, `client` and the key in place of `project` and a declaration, and is plain, because it has one caller, the memo, with the memo's arguments.
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs
+// from crates/typescript_artifacts/src/generated_plan.rs
 /// `<E>/<f>/execution_plan.ts` of `entrypoint entity.selectable`.
 #[memo]
 pub(crate) fn execution_plan_artifact<TProfile: CompilationProfile>(

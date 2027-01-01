@@ -123,7 +123,7 @@ Outside a component, `pet.name.getUnsafe()` returns the current `PromiseWrapper`
 
 The app passes these two values in the first argument of an entrypoint. They are [globals](../parameters.md#globals), so no selection passes them.
 
-```tsx title="demos/pets/src/App.tsx"
+```tsx title="demos/pets/src/PetsApp.tsx"
 iso(`fn() => HomePage`)({ graphqlStore, graphqlFetch });
 ```
 

@@ -26,7 +26,7 @@ iso(`field Pet.fullName { owner { fullName } }`)
 ## Source file paths
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 /// Every source file path `client` reads: disk paths and `client`'s open paths, sorted.
 #[memo]
 pub fn source_file_paths<TProfile: CompilationProfile>(

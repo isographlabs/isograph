@@ -131,7 +131,7 @@ The shape is `Opaque`, as for `String`. A unit enum would also have one value, b
 The TypeScript backend has one file that knows how `Root` looks in TypeScript. It lists the types that TypeScript already has.
 
 ```rust
-// from crates/typescript_artifacts/src/built_in.rs, before
+// from crates/typescript_artifacts/src/native_type.rs, before
 /// A type that TypeScript already has.
 pub(crate) enum NativeType {
     String,
@@ -143,7 +143,7 @@ pub(crate) enum NativeType {
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/built_in.rs, after
+// from crates/typescript_artifacts/src/native_type.rs, after
 /// A type that TypeScript already has.
 pub(crate) enum NativeType {
     String,
@@ -156,7 +156,7 @@ pub(crate) enum NativeType {
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/built_in.rs, after
+// from crates/typescript_artifacts/src/native_type.rs, after
 /// `None` when `types.ts` has a generated type for the entity.
 pub(crate) fn native_type(name: EntityName) -> Option<NativeType> {
     match name.lookup() {
@@ -173,7 +173,7 @@ pub(crate) fn native_type(name: EntityName) -> Option<NativeType> {
 A wrapper of a string, a number or a boolean is the primitive with a brand. A wrapper of `Root` cannot have that form. `null` with a brand is `null & { ... }`, which TypeScript reduces to `never`. A wrapper of `Root` is therefore an object, like a wrapper of an array: `struct Boxed(Root)` has the type `{ readonly value: null }` with its brand.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs, inside typescript_entity_type
+// from crates/typescript_artifacts/src/iso_type_alias.rs, inside typescript_entity_type
     let name = match native_type(entity.name()) {
         Some(NativeType::String) => {
             return TypeScriptType::Keyword(TypeScriptKeyword::String).wrap_ok();
@@ -196,7 +196,7 @@ A wrapper of a string, a number or a boolean is the primitive with a brand. A wr
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs, after
+// from crates/typescript_artifacts/src/iso_type_alias.rs, after
 pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
     match payload.entity_name().and_then(native_type) {
         Some(NativeType::String | NativeType::Number | NativeType::Boolean) => {
@@ -334,10 +334,10 @@ Upstream has a rule of the same kind. An entrypoint on a type that is not one of
 
 ## Change 5: the generated function supplies the value of `Root`
 
-`executeLoadable(plan, variables, record)` in `@isograph/runtime` does not change. The runtime does not know `Root`. The file that the compiler generates for a loadable passes the value, and `crates/typescript_artifacts/src/built_in.rs` holds it next to the native type of `Root`.
+`executeLoadable(plan, variables, record)` in `@isograph/runtime` does not change. The runtime does not know `Root`. The file that the compiler generates for a loadable passes the value, and `crates/typescript_artifacts/src/native_type.rs` holds it next to the native type of `Root`.
 
 ```rust
-// from crates/typescript_artifacts/src/built_in.rs
+// from crates/typescript_artifacts/src/native_type.rs
 /// The value of `Root`, whose type is `NativeType::Null`.
 pub(crate) const ROOT_VALUE: Expression = Expression::Null;
 ```
@@ -470,7 +470,7 @@ A GraphQL plugin provides `field Root.query to Query`, as [graphql-plugin.md](..
 
 A schema can name its query type `Root`. The name is then taken by the built-in entity, so the plugin has to provide that type under another name. How a plugin maps names is not designed.
 
-[mutations.md](../../pending/runtime/mutations.md) uses only fields on `Root` and does not change. [react-api.md](../../pending/react-api.md) passes the record as the first argument of every hook and loads a field of `President`. Its hooks lose the record argument, and `President.Lineage` is selected in a field of `Root`.
+[mutations-without-store.md](../../pending/runtime/mutations-without-store.md) uses only fields on `Root` and does not change. [react-api.md](../../pending/react-api.md) passes the record as the first argument of every hook and loads a field of `President`. Its hooks lose the record argument, and `President.Lineage` is selected in a field of `Root`.
 
 ## The mental model
 
@@ -537,7 +537,7 @@ The plugin also provides the selectable `Root.query`, whose target is `Query`. T
 
 - `root_is_opaque_and_takes_no_type_arguments` in `iso_types/src/built_in.rs`: the entry `Root` has no type parameters and the shape `Opaque`. It joins the existing test `primitive_types_and_arrays_are_opaque`.
 - In `typescript_artifacts`: `field Root.a` has `readonly self: null`, `types.ts` has no `Root`, and `Option<Root>` in a parameter is `Option<null>`.
-- In `typescript_artifacts/src/iso_type/tests.rs`: `struct Boxed(Root)` is an object with the key `value` and the brand, and a plan writes the argument `Boxed(root)` as an object.
+- In `typescript_artifacts/src/iso_type_alias/iso_type_alias_tests.rs`: `struct Boxed(Root)` is an object with the key `value` and the brand, and a plan writes the argument `Boxed(root)` as an object.
 - `entity Root` is an error at the name, and so is a type parameter named `Root`. Both are new rows of the existing tests that use `String` or `Option`.
 - `a_loadable_checks_its_entity_then_its_field` in `file_diagnostics.rs`: `loadable Ownr.missing` reports the unknown entity, `loadable Owner.displayName` and `loadable Owner.missing` report only `LoadableNotOnRoot` at `Owner`, `loadable Root.missing` reports the unknown field, and `loadable Root.page` reports nothing.
 - `a_loadable_on_another_type_keeps_hover_and_definition` in `definition.rs`: both answer on `Pet` and on `name` in `loadable Pet.name`.

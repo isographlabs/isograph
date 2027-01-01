@@ -264,7 +264,7 @@ Until the schema exists, hover on a selection name (`id` in `field Pet.fullName 
 
 ## Test profile in isograph_compiler
 
-The `TestProfile` in `database.rs`'s test module moves verbatim (with `TestHostError`, `TestHostLanguage`, `TestNetworkProtocol`) to `crates/isograph_compiler/src/test_profile.rs` as `pub(crate)` items under `#[cfg(test)] mod test_profile;`, so `parent_and_selectable_for_path.rs` tests use it. Delta: `pub(crate)` on the four items. `database.rs` tests import `crate::test_profile::TestProfile`. This mirrors `crates/isograph_lsp/src/test_profile.rs`.
+The `TestProfile` in `database.rs`'s test module moves verbatim (with `TestHostError`, `TestHostLanguage`, `TestNetworkProtocol`) to `crates/isograph_compiler/src/test_profile.rs` as `pub(crate)` items under `#[cfg(test)] mod test_profile;`, so `parent_and_selectable_for_path.rs` tests use it. Delta: `pub(crate)` on the four items. `database.rs` tests import `crate::test_profile::TestProfile`. This mirrors `crates/isograph_lsp/src/lsp_test_profile.rs`.
 
 ```rust
 // from crates/isograph_compiler/src/test_profile.rs

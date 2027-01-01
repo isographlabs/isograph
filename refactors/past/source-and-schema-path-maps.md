@@ -13,7 +13,7 @@ Nothing changes. Diagnostics are still published for every source file a client 
 ## Types
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 /// Every source file path on disk, and every open buffer of a source file path.
 #[derive(Debug, Default)]
 pub struct SourcePathMap {
@@ -41,7 +41,7 @@ pub struct FileMembership {
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 #[derive(Debug, Db)]
 pub struct IsographDb<TProfile: CompilationProfile> {
     storage: Storage<Self>,
@@ -72,7 +72,7 @@ pub struct OpenFileKey {
 After:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 #[derive(Debug, Db)]
 pub struct IsographDb<TProfile: CompilationProfile> {
     storage: Storage<Self>,
@@ -107,7 +107,7 @@ Every writer of `disk_file_map` or `open_file_map` also writes the two path maps
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 pub fn set_open_file(&mut self, client: ClientId, path: RelativePathToSourceFile, contents: String)
 pub fn remove_open_file(&mut self, client: ClientId, path: RelativePathToSourceFile)
 pub fn remove_open_files_of_client(&mut self, client: ClientId)
@@ -121,7 +121,7 @@ pub fn remove_disk_files_from_path(&mut self, path: RelativePathToSourceFile)
 After:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 pub fn set_open_file(
     &mut self,
     client: ClientId,
@@ -145,7 +145,7 @@ pub fn remove_disk_files_from_path(&mut self, path: RelativePathToSourceFile)
 `insert_schema_file` is gone: `insert_disk_file` with `schema_file: Include` is that call. `open_paths_of_client` is gone: its only reader was `client_diagnostics`, which now reads `open_source_paths_of_client`.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 pub fn insert_disk_file(
     &mut self,
     path: RelativePathToSourceFile,
@@ -185,7 +185,7 @@ pub fn remove_disk_file(&mut self, path: RelativePathToSourceFile) {
 `remove_disk_files_from_path` retains, in each map's `disk`, the paths not under `path`, writing a map only when one of its paths is under `path` (the existing `schema_file_set` pattern). `set_open_file` inserts `OpenFileKey { client, path }` into each map's `open` whose membership is `Include` and which lacks the key. `remove_open_file` removes the key from each map's `open` that has it. `remove_open_files_of_client` removes every key of `client` from each map's `open` that has one.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 /// Every source file path `client` has open.
 pub fn open_source_paths_of_client(&self, client: ClientId) -> Vec<RelativePathToSourceFile> {
     self.get_source_path_map()
@@ -297,7 +297,7 @@ pico records no dependency when a memo reads a tracked map whose counter was nev
 
 ## Tests
 
-`crates/isograph_compiler/src/database.rs` (the `schema_file_set` tests migrate):
+`crates/isograph_compiler/src/isograph_database.rs` (the `schema_file_set` tests migrate):
 
 - `insert_disk_file` with source membership lists the path in `source_path_map.disk` and not in `schema_path_map.disk`; with schema membership the reverse; with both, both; with neither, neither, and `file_contents` still reads the text.
 - a second `insert_disk_file` of a listed path lists it once and reads the second text.

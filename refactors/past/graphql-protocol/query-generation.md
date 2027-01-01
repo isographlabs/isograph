@@ -1480,7 +1480,7 @@ pub trait NetworkProtocol: Sized + 'static {
 Before, `query_text` took only `operation`. `isograph_compiler` gains the `isograph_config` dependency for `IsographProjectConfig`; `isograph_config` depends only on `serde`.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 /// The network protocol's options, a singleton source.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ProtocolOptions<TOptions>(pub TOptions);
@@ -1568,7 +1568,7 @@ impl NetworkProtocol for GraphQLNetworkProtocol {
 }
 ```
 
-The test protocols (`crates/isograph_compiler/src/test_profile.rs`, `crates/isograph_cli/src/test_profile.rs`, `crates/isograph_lsp/src/test_profile.rs`, and the one in `crates/isograph_extract_typescript/src/lib.rs`'s tests) have no options:
+The test protocols (`crates/isograph_compiler/src/test_profile.rs`, `crates/isograph_cli/src/cli_test_profile.rs`, `crates/isograph_lsp/src/lsp_test_profile.rs`, and the one in `crates/isograph_extract_typescript/src/lib.rs`'s tests) have no options:
 
 ```rust
 // from crates/isograph_compiler/src/test_profile.rs

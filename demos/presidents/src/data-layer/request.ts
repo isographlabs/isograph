@@ -1,6 +1,6 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { PromiseWrapper, ReadonlyCell } from '@isograph/runtime';
-import { createCell } from './cell';
+import { createCell } from './createCell';
 import type { ResponseCache } from './fetchCache';
 
 export type Request<T> = {

@@ -241,10 +241,10 @@ The readers of `ReaderSelection.arguments` are these.
 
 - The planner's `insert_selection_set` tests `selection.arguments.is_empty()` and returns "A selection of `{key}` passes arguments, which execution plans do not support yet." That code compiles unchanged.
 - `param_type.rs` reads the names and the nesting of a selection set and no argument.
-- `push_selection_set_text` in `crates/typescript_artifacts/src/names.rs` writes the arguments into the text that names a record plan file. It writes the values, so that two keys that are not equal still have different texts.
+- `push_selection_set_text` in `crates/typescript_artifacts/src/generated_names.rs` writes the arguments into the text that names a record plan file. It writes the values, so that two keys that are not equal still have different texts.
 
 ```rust
-// from crates/typescript_artifacts/src/names.rs
+// from crates/typescript_artifacts/src/generated_names.rs
             if !selection.arguments.is_empty() {
                 text.push('(');
                 text.push_str(
@@ -261,7 +261,7 @@ The readers of `ReaderSelection.arguments` are these.
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/names.rs, after this change
+// from crates/typescript_artifacts/src/generated_names.rs, after this change
             if !selection.arguments.is_empty() {
                 text.push('(');
                 push_separated(text, selection.arguments.iter(), push_argument_value_text);
@@ -270,7 +270,7 @@ The readers of `ReaderSelection.arguments` are these.
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/names.rs, after this change
+// from crates/typescript_artifacts/src/generated_names.rs, after this change
 /// Calls `push` for each item, with one space between two items.
 fn push_separated<T>(
     text: &mut String,

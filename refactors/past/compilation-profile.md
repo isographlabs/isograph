@@ -154,7 +154,7 @@ pub fn extract_iso_literals<TProfile: CompilationProfile>(
 Database, before and after:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 #[derive(Debug, Db)]
 pub struct IsographDb<TProfile: CompilationProfile> {
     storage: Storage<Self>,
@@ -221,7 +221,7 @@ Each crate whose tests build an `IsographDb` defines its own profile under `#[cf
 `isograph_compiler` `database.rs` tests, beside `TestHostLanguage`:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
     struct TestNetworkProtocol;
 
     impl NetworkProtocol for TestNetworkProtocol {}
@@ -238,10 +238,10 @@ Each crate whose tests build an `IsographDb` defines its own profile under `#[cf
 
 `isograph_extract_typescript` second test module (the one that builds a database): the same two items with `type HostLanguage = TypeScriptHostLanguage;`. `IsographDb::<TypeScriptHostLanguage>` and `IsographDb<TypeScriptHostLanguage>` become `TestProfile`. `IsoLiteralExtraction<TypeScriptHostLanguage>` and `TypeScriptHostLanguage::should_skip_source_file` stay.
 
-`isograph_lsp` and `isograph_cli`: one module per crate, declared `#[cfg(test)] mod test_profile;` in `lib.rs`, used by every test module in that crate.
+`isograph_lsp` and `isograph_cli`: one module per crate, declared `#[cfg(test)] mod lsp_test_profile;` or `#[cfg(test)] mod cli_test_profile;` in `lib.rs`, used by every test module in that crate.
 
 ```rust
-// from crates/isograph_lsp/src/test_profile.rs
+// from crates/isograph_lsp/src/lsp_test_profile.rs
 use isograph_compiler::{CompilationProfile, NetworkProtocol};
 use isograph_extract_typescript::TypeScriptHostLanguage;
 
@@ -257,7 +257,7 @@ impl CompilationProfile for TestProfile {
 }
 ```
 
-`crates/isograph_cli/src/test_profile.rs` is the same file. In tests, `use isograph_extract_typescript::TypeScriptHostLanguage;` becomes `use crate::test_profile::TestProfile;` and `TypeScriptHostLanguage` becomes `TestProfile` (`IsographDb::<_>`, `IsographState<_>`, `lsp_semantic_tokens_for_file::<_>`).
+`crates/isograph_cli/src/cli_test_profile.rs` is the same file. In tests, `use isograph_extract_typescript::TypeScriptHostLanguage;` becomes `use crate::cli_test_profile::TestProfile;` and `TypeScriptHostLanguage` becomes `TestProfile` (`IsographDb::<_>`, `IsographState<_>`, `lsp_semantic_tokens_for_file::<_>`).
 
 `isograph_cli` `watch.rs` tests keep `InHost` and add:
 
@@ -271,7 +271,7 @@ impl CompilationProfile for TestProfile {
     }
 ```
 
-with `use crate::test_profile::TestNetworkProtocol;`. `IsographState<InHost>`, `IsographDb::<InHost>`, `apply::<InHost>`, and `start::<InHost>` take `InHostProfile`.
+with `use crate::cli_test_profile::TestNetworkProtocol;`. `IsographState<InHost>`, `IsographDb::<InHost>`, `apply::<InHost>`, and `start::<InHost>` take `InHostProfile`.
 
 ## Docs
 

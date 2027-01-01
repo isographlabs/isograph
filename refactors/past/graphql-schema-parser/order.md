@@ -1,10 +1,10 @@
 # GraphQL schema parser: order
 
-Requires parsing-standards.md and ast.md. This file is the work list for `crates/graphql_schema_parser`. Each change is independently shippable, lands with the tests named here, and is one commit. When every change is done, `parse_schema` covers spec 3 (Type System) and 3.1 (Type System Extensions) with the lexical grammar of spec 2.1 and 2.10. integration.md is the work in `graphql_network_protocol` that reads the result; it lands after change 11.
+Requires graphql-parsing-standards.md and ast.md. This file is the work list for `crates/graphql_schema_parser`. Each change is independently shippable, lands with the tests named here, and is one commit. When every change is done, `parse_schema` covers spec 3 (Type System) and 3.1 (Type System Extensions) with the lexical grammar of spec 2.1 and 2.10. integration.md is the work in `graphql_network_protocol` that reads the result; it lands after change 11.
 
 ## End-user experience
 
-A schema file is any file the config's `schema` globs match (integration.md). The user writes definitions and `extend` blocks in any of those files, in any order. A file with a syntax error in one definition still contributes every other definition: a lookup that reaches the broken definition's name fails with that definition's error, and every other lookup is unaffected. Errors are not shown to the user yet: there are no diagnostics, semantic tokens, or other LSP features on `.graphql` files (parsing-standards.md, Later). Every keystroke in an open schema file reparses that whole file.
+A schema file is any file the config's `schema` globs match (integration.md). The user writes definitions and `extend` blocks in any of those files, in any order. A file with a syntax error in one definition still contributes every other definition: a lookup that reaches the broken definition's name fails with that definition's error, and every other lookup is unaffected. Errors are not shown to the user yet: there are no diagnostics, semantic tokens, or other LSP features on `.graphql` files (graphql-parsing-standards.md, Later). Every keystroke in an open schema file reparses that whole file.
 
 ## Crate
 
@@ -39,7 +39,7 @@ Each change lists the functions it adds. A function's span comes from `spanning`
 
 Status: landed
 
-The crate, `GraphQLTokenKind`, `TokenKindExtras`, `StringToken`, `VariableWidthEscape`, `BlockStringToken`, `lex_string`, `lex_block_string`, `fail_with`, `fixed_width_code_unit`, `variable_width_escape`, and `tokenize`, as parsing-standards.md (Tokenizer).
+The crate, `GraphQLTokenKind`, `TokenKindExtras`, `StringToken`, `VariableWidthEscape`, `BlockStringToken`, `lex_string`, `lex_block_string`, `fail_with`, `fixed_width_code_unit`, `variable_width_escape`, and `tokenize`, as graphql-parsing-standards.md (Tokenizer).
 
 Tests (`tokenize` kinds and spans):
 
@@ -63,7 +63,7 @@ Tests (`tokenize` kinds and spans):
 
 Status: landed
 
-`decode_string_value`, `decode_code_units`, `TokenText` (copied, with `sub_span`, in `token_cursor.rs`), `intern_block_string_value`, `clean_block_string`, `get_common_indent`, `block_string_lines`, `line_is_whitespace`, `is_not_whitespace`, as parsing-standards.md (String values). `ParseError`, `ExpectedFound`, `Expectation`, `Found`, and `ParseError::expected` (parsing-standards.md, Errors) land here because `decode_string_value` returns `WithSpan<ParseError>`. `consume_string_value_if` lands in change 3 with the cursor.
+`decode_string_value`, `decode_code_units`, `TokenText` (copied, with `sub_span`, in `token_cursor.rs`), `intern_block_string_value`, `clean_block_string`, `get_common_indent`, `block_string_lines`, `line_is_whitespace`, `is_not_whitespace`, as graphql-parsing-standards.md (String values). `ParseError`, `ExpectedFound`, `Expectation`, `Found`, and `ParseError::expected` (graphql-parsing-standards.md, Errors) land here because `decode_string_value` returns `WithSpan<ParseError>`. `consume_string_value_if` lands in change 3 with the cursor.
 
 Tests call `decode_string_value` on the interior of a tokenized `StringLiteral` (`TokenText` built from the token's span, `exclude_ends(1)`) and `clean_block_string` on literal interiors:
 
@@ -80,7 +80,7 @@ Tests call `decode_string_value` on the interior of a tokenized `StringLiteral` 
 
 Status: landed. `GraphQLTokenKind`, `Expectation`, and iso's `IsographLangTokenKind` derive `derive_more::Display`, which formats the string, so `'{{'` displays one brace. `strum::Display` writes a unit variant's `to_string` verbatim and rejects a lone brace.
 
-`TokenIndex`, `TokenCursor`, `consume_string_value_if`, `DefinitionKeyword`, `ExtensionKeyword`, `BooleanOrNullKeyword` (in `keyword.rs`), the `with_cursor` test helper, and `span_of` (copied), as parsing-standards.md (`TokenCursor`, Keyword dispatch, Errors, String values, Tests).
+`TokenIndex`, `TokenCursor`, `consume_string_value_if`, `DefinitionKeyword`, `ExtensionKeyword`, `BooleanOrNullKeyword` (in `keyword.rs`), the `with_cursor` test helper, and `span_of` (copied), as graphql-parsing-standards.md (`TokenCursor`, Keyword dispatch, Errors, String values, Tests).
 
 Tests (through `with_cursor`):
 
@@ -146,7 +146,7 @@ fn parse_directives(cursor: &mut TokenCursor<'_>) -> Result<Vec<WithSpan<Directi
 
 fn parse_directive(cursor: &mut TokenCursor<'_>) -> Result<Directive, WithSpan<ParseError>>
 fn parse_argument(cursor: &mut TokenCursor<'_>) -> Result<WithSpan<Argument>, WithSpan<ParseError>>
-fn parse_optional_nonempty_group<T>(...)    // parsing-standards.md, Groups
+fn parse_optional_nonempty_group<T>(...)    // graphql-parsing-standards.md, Groups
 fn parse_nonempty_group_after_open<T>(...)
 fn parse_group_after_open<T>(...)
 ```
@@ -232,7 +232,7 @@ Tests (through `with_cursor`):
 
 Status: landed
 
-`DefinitionError`, `DefinitionName`, `DefinitionError::unnamed`, `parse_after_entity_name` (parsing-standards.md, Recovery), and:
+`DefinitionError`, `DefinitionName`, `DefinitionError::unnamed`, `parse_after_entity_name` (graphql-parsing-standards.md, Recovery), and:
 
 ```rust
 // from crates/graphql_schema_parser/src/parse_schema.rs
@@ -337,7 +337,7 @@ fn parse_input_value_definition(
     cursor: &mut TokenCursor<'_>,
 ) -> Result<InputValueDefinition, WithSpan<ParseError>>
 
-fn parse_separated_nonempty<T>(...)    // parsing-standards.md, Groups
+fn parse_separated_nonempty<T>(...)    // graphql-parsing-standards.md, Groups
 ```
 
 - `parse_interface_type_definition`: the same body as objects building `InterfaceTypeDefinition` (spec 3.7 allows `implements` on interfaces).
@@ -472,7 +472,7 @@ fn parse_directive_location(
 - `parse_schema_definition`: `parse_directives`, `require_token(OpenBrace)`, `parse_root_operation_types_after_open`; every error mapped with `DefinitionError::unnamed`.
 - `parse_root_operation_types_after_open`: `parse_nonempty_group_after_open(cursor, CloseBrace, |cursor| cursor.spanning(parse_root_operation_type_definition))`.
 - `parse_root_operation_type_definition`: `consume_identifier_of::<OperationType>()` mapped to `OperationTypeWrapper`, `Expectation::OperationType` when absent; `require_token(Colon)`; `parse_entity_name`.
-- `parse_after_directive_name` lands here (parsing-standards.md, Recovery).
+- `parse_after_directive_name` lands here (graphql-parsing-standards.md, Recovery).
 - `parse_directive_definition`: `parse_after_directive_name`, then `parse_arguments_definition`, `repeatable`: `consume_keyword_if("repeatable")` is `Repeatable` when `Some`, `NotRepeatable` when `None`; `require_keyword("on")` mapped to `Expectation::Keyword("on")`; `locations`: `parse_separated_nonempty(cursor, Pipe, parse_directive_location)`.
 - `parse_directive_definition_name`: `require_token(At)`, then `require_token(Identifier)` interned as `DirectiveNameWrapper`; the result's span is the identifier's (the `@` is not part of the name), so there is no `spanning`.
 - `parse_directive_location`: `consume_identifier_of::<DirectiveLocation>()` mapped to `DirectiveLocationWrapper`, `Expectation::DirectiveLocation` when absent.
@@ -590,7 +590,7 @@ Tests (`with_cursor`, the change 6 convention):
 
 Status: landed
 
-`parse_schema`, `ParsedSchema`, `parse_definition_or_extension_or_skip`, `BracketDepth`, `skip_failed_definition`, `starts_definition`, `is_top_level_keyword` (parsing-standards.md, Pipeline and Recovery), and:
+`parse_schema`, `ParsedSchema`, `parse_definition_or_extension_or_skip`, `BracketDepth`, `skip_failed_definition`, `starts_definition`, `is_top_level_keyword` (graphql-parsing-standards.md, Pipeline and Recovery), and:
 
 ```rust
 // from crates/graphql_schema_parser/src/parse_schema.rs

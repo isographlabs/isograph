@@ -3,7 +3,7 @@ use std::str::FromStr;
 use span::WithSpan;
 
 use crate::GraphQLTokenKind;
-use crate::keyword::{DefinitionKeyword, EXTEND};
+use crate::graphql_keyword::{DefinitionKeyword, EXTEND};
 use crate::token_cursor::{TokenCursor, TokenIndex};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

@@ -220,7 +220,7 @@ DeclaredFieldTarget::To(name) => {
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs, after
+// from crates/typescript_artifacts/src/iso_type_alias.rs, after
 pub(crate) fn typescript_entity_type(
     entity: &EntityType,
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,

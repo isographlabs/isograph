@@ -8,11 +8,11 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::built_in::native_type;
+use crate::generated_names::GeneratedModule;
 use crate::imports::{EntityExport, ModuleImports};
-use crate::iso_type::iso_type_alias;
+use crate::iso_type_alias::iso_type_alias;
 use crate::module::TypeScriptModule;
-use crate::names::GeneratedModule;
+use crate::native_type::native_type;
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 
 #[memo(raw)]

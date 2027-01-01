@@ -14,15 +14,15 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::generated_names::{STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, RuntimeTypeName};
-use crate::iso_type::{WrapperForm, wrapper_form};
+use crate::iso_type_alias::{WrapperForm, wrapper_form};
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Const, Expression, Member, MemberExpression,
     MemberKey, NullishAssign, ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptType,
     TypedName,
 };
-use crate::names::{STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
 
 const VALUE: &str = "value";
 
@@ -791,9 +791,9 @@ mod tests {
     use prelude::Postfix;
 
     use super::{argument_value_expression, match_expression};
+    use crate::generated_names::GeneratedModule;
     use crate::imports::ModuleImports;
     use crate::module::{Expression, TypeScriptItem, TypeScriptModule};
-    use crate::names::GeneratedModule;
     use crate::swc;
 
     fn number(text: &str) -> ArgumentValue<LocalOrGlobal> {

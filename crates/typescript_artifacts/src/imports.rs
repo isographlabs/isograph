@@ -11,15 +11,15 @@ use isograph_compiler::{
 };
 use prelude::{ErrClone, Postfix};
 
-use crate::identifier::{Identifier, IdentifierError, PropertyName};
-use crate::iso_type::typescript_entity_type;
-use crate::module::TypeParam;
-use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
-use crate::names::{
+use crate::generated_names::{
     DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, PROPERTY_KEY,
     PluginModule, READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, constructed_field_name,
     entity_alias, field_type_name, loadable_import_name, read_name, resolver_alias,
 };
+use crate::identifier::{Identifier, IdentifierError, PropertyName};
+use crate::iso_type_alias::typescript_entity_type;
+use crate::module::TypeParam;
+use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext};
 

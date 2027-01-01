@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests;
+mod swc_tests;
 mod type_aliases;
 
 use common_lang_types::{DescriptionValue, Diagnostic, DiagnosticResult};
@@ -28,13 +28,13 @@ use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter, Node};
 use swc_ecma_visit::{VisitMut, VisitMutWith};
 
+use crate::generated_names::GeneratedFile;
 use crate::identifier::{Identifier, PropertyName};
 use crate::module::{
     Const, Expression, FunctionSignature, Import, ImportClause, ImportKind, MemberKey,
     ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
     TypeScriptType, TypedName,
 };
-use crate::names::GeneratedFile;
 
 pub(crate) fn print(module: &mut TypeScriptModule) -> DiagnosticResult<String> {
     let path = GeneratedFile::Module(module.file).path()?;

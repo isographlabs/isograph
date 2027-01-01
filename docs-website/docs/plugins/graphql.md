@@ -31,7 +31,7 @@ The plugin is part of the `isograph` compiler, so there's no package to install.
 
 The plugin doesn't know the address of your server or how your users log in, so you write the function that sends a query. You also create a store, which keeps the data from the responses:
 
-```tsx title="demos/pets/src/App.tsx"
+```tsx title="demos/pets/src/PetsApp.tsx"
 const graphqlStore = createGraphQLStore();
 
 const graphqlFetch: GraphQLFetch = async (query, variables) => {
@@ -121,7 +121,7 @@ export const HomePage = iso(`
 
 To get the page, the app calls an entrypoint with the store and the function from above:
 
-```tsx title="demos/pets/src/App.tsx"
+```tsx title="demos/pets/src/PetsApp.tsx"
 iso(`fn() => HomePage`)({ graphqlStore, graphqlFetch });
 ```
 
@@ -185,7 +185,7 @@ export const PetPage = iso(`
 
 You pass arguments by position, in the order of the schema, so it's `pet(id)`. The app passes the actual ID when it calls the entrypoint:
 
-```tsx title="demos/pets/src/App.tsx"
+```tsx title="demos/pets/src/PetsApp.tsx"
 iso(`fn(id: String) => PetPage(id)`)({ graphqlStore, graphqlFetch }, petId);
 ```
 
@@ -234,7 +234,7 @@ For this to work, your schema needs the field `node(id: ID!): Node`, and the typ
 
 You decide with `Suspense` what people see while a request is running. If the request fails, the components that need its data throw, so you also want an error boundary. The demo puts both around the page:
 
-```tsx title="demos/pets/src/App.tsx"
+```tsx title="demos/pets/src/PetsApp.tsx"
 <ErrorBoundary key={hash}>
   <Suspense fallback={<p>Loading…</p>}>
     <Page />

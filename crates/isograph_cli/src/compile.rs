@@ -585,11 +585,13 @@ mod tests {
         CompilerErrorReport, ErrorLocation, ProjectErrorsError, client_with_same_files, compile,
         project_errors, watch_errors,
     };
+    use crate::cli_test_profile::{
+        TestProfile, file_saved, path_deleted, source_path, start_session,
+    };
     use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
     use crate::event::ClientConnectionEvent;
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, file_saved, path_deleted, source_path, start_session};
     use pico::Database;
 
     const BROKEN: &str = "iso(`fn`)";
@@ -998,6 +1000,10 @@ mod generation_tests {
     use pico::Database;
     use prelude::Postfix;
 
+    use crate::cli_test_profile::{
+        TestProfile, armed_timer, assert_diagnostics_timers, file_saved, fire_timer, source_path,
+        start_session, written,
+    };
     use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
     use crate::effect::IsographEffect;
     use crate::event::{
@@ -1005,10 +1011,6 @@ mod generation_tests {
         IsographEvent, LspEvent, LspRequest, ProjectReadEvent,
     };
     use crate::state::{ArtifactFiles, IsographState, ProjectVersion, handle};
-    use crate::test_profile::{
-        TestProfile, armed_timer, assert_diagnostics_timers, file_saved, fire_timer, source_path,
-        start_session, written,
-    };
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
 

@@ -7,8 +7,8 @@ import {
 import { iso } from '../__isograph/iso';
 import type { Connection, Option, President, Term } from '../__isograph/types';
 import { log, logLifetime } from '../log';
-import { favorite } from '../storage';
-import { createCell } from './cell';
+import { favorite } from '../favorites';
+import { createCell } from './createCell';
 import { promisedRecord, promisedRecords } from './promisedRecord';
 import { sendRequest } from './request';
 

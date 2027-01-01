@@ -15,11 +15,11 @@ use super::{
     start_with_capabilities, with_config,
 };
 use crate::adapter::tests::apply_text_edits;
+use crate::cli_test_profile::{TestProfile, armed_timer, fire_timer, source_path};
 use crate::discover::config_for_test;
 use crate::effect::IsographEffect;
 use crate::event::{ConfigChangedEvent, DiskScanEvent, IsographEvent};
 use crate::state::IsographState;
-use crate::test_profile::{TestProfile, armed_timer, fire_timer, source_path};
 use crate::timer::TimerPayload;
 
 #[test]

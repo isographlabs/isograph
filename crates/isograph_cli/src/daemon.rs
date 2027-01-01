@@ -438,6 +438,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{perform, run_effect_loop, run_event_loop};
+    use crate::cli_test_profile::{PLUGINS, TestProfile, source_path};
     use crate::discover::{
         ProjectFiles, absolute_path_for_test, artifact_folder_for_test, config_path_for_test,
         port_file,
@@ -447,7 +448,6 @@ mod tests {
         AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions, ProjectRequest,
     };
     use crate::state::IsographState;
-    use crate::test_profile::{PLUGINS, TestProfile, source_path};
     use crate::timer::TimerPayload;
     use crate::watch::DiskRequest;
     use isograph_compiler::ClientId;

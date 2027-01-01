@@ -57,7 +57,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-cargo-clippy-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('crates/**', 'relay-crates/**', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
+          key: passed-cargo-clippy-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('crates/**', 'relay-crates/**', 'libs/isograph-babel-plugin/export_to_json.js', 'demos/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'clippy.toml', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -89,7 +89,7 @@ jobs:
         id: inputs
         shell: bash
         run: |
-          key=$(git ls-tree HEAD -- crates relay-crates libs/isograph-compiler demos Cargo.toml Cargo.lock .cargo clippy.toml rustfmt.toml scripts .github/workflows/ci.yml .github/workflows/rust.yml | git hash-object --stdin)
+          key=$(git ls-tree HEAD -- crates relay-crates libs/isograph-compiler libs/isograph-babel-plugin/export_to_json.js demos Cargo.toml Cargo.lock .cargo clippy.toml rustfmt.toml scripts .github/workflows/ci.yml .github/workflows/rust.yml | git hash-object --stdin)
           echo "key=$key" >> "$GITHUB_OUTPUT"
       - name: Check for a previous pass
         id: passed
@@ -153,7 +153,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-unused-dependencies-${{ hashFiles('crates/**', 'relay-crates/**', 'zed-extension/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', '.github/workflows/rust.yml') }}
+          key: passed-unused-dependencies-${{ hashFiles('crates/**', 'relay-crates/**', 'libs/isograph-babel-plugin/export_to_json.js', 'zed-extension/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', '.github/workflows/rust.yml') }}
       # cargo udeps needs a nightly compiler. With `build-warnings: warn`, a new
       # warning of that compiler does not fail the job.
       - name: Install Rust

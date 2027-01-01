@@ -324,7 +324,7 @@ The early return means an open file with no errors does not compute or store a l
 ### `open_paths_of_client`
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 impl<THostLanguage: HostLanguage> IsographDb<THostLanguage> {
     /// Every path `client` has open.
     pub fn open_paths_of_client(&self, client: ClientId) -> Vec<RelativePathToSourceFile> {
@@ -828,7 +828,7 @@ Existing tests that change:
 - `src/./a.ts` is `file:///tmp/proj/src/a.ts`.
 - No `CurrentWorkingDirectory` is `MissingWorkingDirectory`.
 
-### `open_paths_of_client` (`crates/isograph_compiler/src/database.rs` tests)
+### `open_paths_of_client` (`crates/isograph_compiler/src/isograph_database.rs` tests)
 
 Empty database is empty; disk paths only is empty; one client's open path is returned; a path both on disk and open appears once; another client's open path is excluded; after `remove_open_file` the path is gone.
 

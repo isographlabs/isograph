@@ -1,12 +1,12 @@
 mod ast;
-mod keyword;
-mod parse_error;
+mod graphql_keyword;
+mod graphql_parse_error;
+mod graphql_string_value;
+mod graphql_token_kind;
 mod parse_schema;
 mod recovery;
-mod string_value;
 mod token_cursor;
-mod token_kind;
-mod tokenize;
+mod tokenize_schema;
 mod type_annotation;
 mod value;
 
@@ -18,9 +18,9 @@ mod span_of;
 mod test_cursor;
 
 pub use ast::*;
-pub use parse_error::{Expectation, ExpectedFound, Found, ParseError};
+pub use graphql_parse_error::{Expectation, ExpectedFound, Found, ParseError};
+pub use graphql_token_kind::GraphQLTokenKind;
 pub use parse_schema::{DefinitionError, DefinitionName, ParsedSchema, parse_schema};
-pub use token_kind::GraphQLTokenKind;
 pub use type_annotation::{
     ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation, NullableTypeAnnotation,
     TypeAnnotation,

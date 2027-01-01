@@ -188,7 +188,7 @@ mod tests {
     use span::Span;
 
     use super::{DefinitionTarget, definition_at_lsp_position};
-    use crate::test_profile::{
+    use crate::lsp_test_profile::{
         SILLY_TEXT, TestProfile, client, db_with, db_with_silly_plugin, hover_text, source_path,
     };
     use crate::{ReferencesUnderCursor, references_at_lsp_position};

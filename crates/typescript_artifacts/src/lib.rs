@@ -1,19 +1,19 @@
-mod built_in;
-mod execution_plan;
-mod format;
+mod format_typescript;
+mod generated_names;
+mod generated_plan;
 mod identifier;
 mod imports;
 mod iso;
-mod iso_type;
+mod iso_type_alias;
 mod loadable;
 mod module;
-mod names;
+mod native_type;
 mod output_type;
 mod param_type;
 mod parameters_type;
 mod project;
 mod swc;
-mod types;
+mod types_artifact;
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -29,9 +29,9 @@ use pico::MemoRef;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::generated_names::{GeneratedFile, GeneratedModule, PluginModule};
 pub use crate::loadable::{loadable_function_type_text, loadable_path};
 use crate::module::TypeScriptModule;
-use crate::names::{GeneratedFile, GeneratedModule, PluginModule};
 
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true,\n        \"allowImportingTsExtensions\": true,\n        \"noEmit\": true\n    }\n}\n";
 
@@ -128,7 +128,7 @@ where
     let loadables = literals.map(|text| loadable::loadable_artifact(db, client, text));
     [
         Artifact::File(iso::iso_artifact(db, client)),
-        Artifact::File(types::types_artifact(db, client)),
+        Artifact::File(types_artifact::types_artifact(db, client)),
     ]
     .into_iter()
     .chain(fields)
@@ -207,6 +207,10 @@ fn tsconfig_artifact<TProfile: CompilationProfile>(
 fn printed(mut module: TypeScriptModule) -> DiagnosticResult<(ArtifactPath, String)> {
     let printed = swc::print(&mut module)?;
     let path = GeneratedFile::Module(module.file).path()?;
-    let text = format::formatted(format::configuration().reference(), path, printed)?;
+    let text = format_typescript::formatted(
+        format_typescript::configuration().reference(),
+        path,
+        printed,
+    )?;
     (path, text).wrap_ok()
 }

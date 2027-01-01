@@ -6,10 +6,10 @@ use iso_types::{EntityType, IsoType, NamedEntity, Parameter, Payload, Shape, uni
 use prelude::Postfix;
 
 use super::{iso_type_alias, typescript_parameters};
+use crate::generated_names::GeneratedModule;
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{EntityExport, LocalName, ModuleImports};
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
-use crate::names::GeneratedModule;
 use crate::swc;
 
 fn printed(item: TypeScriptItem) -> String {

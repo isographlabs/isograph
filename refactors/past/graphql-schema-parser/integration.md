@@ -1,6 +1,6 @@
 # GraphQL schema parser: integration
 
-Requires parsing-standards.md, ast.md, and every change in order.md. This file is how `graphql_network_protocol` reads schema files and how the core lookups (`entity_named`, `selectable_named`, `selectables_for_entity` in `crates/isograph_compiler/src/schema.rs`) merge what the schema defines with what source files declare. The protocol data the core carries (`EntityOrigin`, `SelectableKind::Server`, `GraphQLEntityData`, `GraphQLSelectableData`) is `refactors/pending/graphql-protocol/entrypoints.md`; its changes 2 and 3 (query-generation.md, Changes) land with this doc's changes 2 and 3.
+Requires graphql-parsing-standards.md, ast.md, and every change in order.md. This file is how `graphql_network_protocol` reads schema files and how the core lookups (`entity_named`, `selectable_named`, `selectables_for_entity` in `crates/isograph_compiler/src/schema.rs`) merge what the schema defines with what source files declare. The protocol data the core carries (`EntityOrigin`, `SelectableKind::Server`, `GraphQLEntityData`, `GraphQLSelectableData`) is `refactors/pending/graphql-protocol/entrypoints.md`; its changes 2 and 3 (query-generation.md, Changes) land with this doc's changes 2 and 3.
 
 The goal is isolation: many schema files, any of them broken in places, and a lookup succeeds whenever the definitions on its own path parse and agree. A lookup uses `?` only on the parse results of the name it asks for.
 
@@ -52,7 +52,7 @@ Error rules, each an error of that name only:
 - A field named `asPet` on a union or interface that also has the refinement `asPet` is an error of that selectable only.
 - An unreadable or deleted schema file contributes nothing. A field whose type names an entity that does not exist fails only when something resolves that field's target.
 
-Adding or removing a schema file changes lookups without a restart. An open, edited schema buffer is what that client's lookups read. Schema errors are not shown as diagnostics yet (parsing-standards.md, Later); they reach the user as a failed hover, go-to-definition, or completion, and validation does not report a selection whose lookup fails with a schema error.
+Adding or removing a schema file changes lookups without a restart. An open, edited schema buffer is what that client's lookups read. Schema errors are not shown as diagnostics yet (graphql-parsing-standards.md, Later); they reach the user as a failed hover, go-to-definition, or completion, and validation does not report a selection whose lookup fails with a schema error.
 
 Entities are object, interface, union, enum, scalar, and input object types. `ID`, `String`, `Int`, `Float`, and `Boolean` are entities only when a schema file defines them; nothing reads a built-in scalar yet. Selectables are fields of objects and interfaces, and refinements. Input object fields are not selectables: input objects are never selection targets, and argument validation, their only reader, will add them (likely as a `GraphQLSelectableData::InputField` variant).
 
@@ -68,7 +68,7 @@ A refinement `asT`: on a union `U`, for each member type `T` of the definition a
 ```
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 /// Every schema file path on disk, and every open buffer of a schema file path.
 #[derive(Debug, Default)]
 pub struct SchemaPathMap {
@@ -144,7 +144,7 @@ pub(crate) struct SchemaEntry<'db> {
 }
 ```
 
-`schema_file_paths` is `source_file_paths` (`crates/isograph_compiler/src/database.rs`) over `schema_path_map`. It iterates the map, so it reads `tracked()` (AGENTS.md, pico tracked maps). `file_contents` is the client's open buffer, otherwise disk. Each keystroke in an open schema file re-invokes `parsed_schema_file` for that client and path and reparses the whole file. The parse runs once per client per file text version.
+`schema_file_paths` is `source_file_paths` (`crates/isograph_compiler/src/isograph_database.rs`) over `schema_path_map`. It iterates the map, so it reads `tracked()` (AGENTS.md, pico tracked maps). `file_contents` is the client's open buffer, otherwise disk. Each keystroke in an open schema file re-invokes `parsed_schema_file` for that client and path and reparses the whole file. The parse runs once per client per file text version.
 
 Known gap: pico records no dependency when a memo reads a tracked map whose counter was never written (refactors/pending/pico-missing-key-dependency.md). In the daemon the boot scan writes the map before the first request; tests insert their schema files before the first lookup.
 

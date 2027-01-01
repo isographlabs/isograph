@@ -148,7 +148,7 @@ pub struct SelectionMapError {
 
 This change is compiler-errors.md change 9, which it replaces.
 
-`schema_file_paths` moves verbatim from `crates/graphql_network_protocol/src/schema_files.rs` to `crates/isograph_compiler/src/database.rs`, beside `source_file_paths`; it reads only `schema_path_map`. `IsographDb::editor_buffer_schema_paths_of_client` mirrors `editor_buffer_paths_of_client` over `schema_path_map`.
+`schema_file_paths` moves verbatim from `crates/graphql_network_protocol/src/schema_files.rs` to `crates/isograph_compiler/src/isograph_database.rs`, beside `source_file_paths`; it reads only `schema_path_map`. `IsographDb::editor_buffer_schema_paths_of_client` mirrors `editor_buffer_paths_of_client` over `schema_path_map`.
 
 ```rust
 // from crates/isograph_compiler/src/host_language.rs

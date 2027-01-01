@@ -13,13 +13,13 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::generated_names::{FieldArtifact, GeneratedModule, loadable_hash};
 use crate::identifier::IdentifierError;
 use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
 use crate::module::{
     ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{FieldArtifact, GeneratedModule, loadable_hash};
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 
 const LITERAL_TYPE_PARAM: &str = "T";

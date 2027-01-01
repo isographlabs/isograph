@@ -52,10 +52,10 @@ A field that no entrypoint reaches, and that declares variables or passes argume
 
 ## Names and import paths
 
-`crates/typescript_artifacts/src/names.rs` holds every name, so that two files that refer to one thing cannot disagree. Step 4 adds the file with `EXECUTION_PLAN`, `RUNTIME`, `EXECUTION_PLAN_FILE`, `resolver_alias`, `field_folder` and `artifact_path`. This step adds the rest.
+`crates/typescript_artifacts/src/generated_names.rs` holds every name, so that two files that refer to one thing cannot disagree. Step 4 adds the file with `EXECUTION_PLAN`, `RUNTIME`, `EXECUTION_PLAN_FILE`, `resolver_alias`, `field_folder` and `artifact_path`. This step adds the rest.
 
 ```rust
-// from crates/typescript_artifacts/src/names.rs
+// from crates/typescript_artifacts/src/generated_names.rs
 pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
 pub(crate) const EXECUTION_PLAN: &str = "executionPlan";

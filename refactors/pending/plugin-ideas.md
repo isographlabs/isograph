@@ -396,7 +396,7 @@ The app reads the file before it shows a link. The plugin can also add a first s
 
 ## 10. Typed fields in local storage
 
-`createLocalStorage` keeps only strings. The author builds the key, converts the value to a string and back, and calls the function once in a file of its own. The presidents demo does this in `storage.ts`.
+`createLocalStorage` keeps only strings. The author builds the key, converts the value to a string and back, and calls the function once in a file of its own. The presidents demo does this in `favorites.ts`.
 
 ```json
 { "storage": { "prefix": "pets:", "fields": { "Pet.isFavorite": { "type": "Boolean", "default": false } } } }

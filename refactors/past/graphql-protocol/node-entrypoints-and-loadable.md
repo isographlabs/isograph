@@ -487,7 +487,7 @@ pub enum EntrypointWrapper {
 
 `Wrapped` has no payload in the first version, because nothing reads the path: `entrypoint_fetch_plan` reports it as `WrappedNotSupported`. Later it becomes `Wrapped(WrappedEntrypoint)` (Later: entrypoints on Node entities).
 
-The test protocols (`crates/isograph_compiler/src/test_profile.rs`, `crates/isograph_cli/src/test_profile.rs`, `crates/isograph_lsp/src/test_profile.rs`, `crates/isograph_extract_typescript/src/lib.rs`) rename `root_entities` to `entrypoint_wrapper` and wrap their `RootEntities` body in `EntrypointWrapper::Unwrapped(..)`.
+The test protocols (`crates/isograph_compiler/src/test_profile.rs`, `crates/isograph_cli/src/cli_test_profile.rs`, `crates/isograph_lsp/src/lsp_test_profile.rs`, `crates/isograph_extract_typescript/src/lib.rs`) rename `root_entities` to `entrypoint_wrapper` and wrap their `RootEntities` body in `EntrypointWrapper::Unwrapped(..)`.
 
 ## The GraphQL fetch plan
 

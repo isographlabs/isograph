@@ -172,7 +172,7 @@ cursor.require_token(
 ## Printer
 
 ```rust
-// from crates/isograph_parser/src/format.rs
+// from crates/isograph_parser/src/format_iso_literal.rs
 // after
 pub fn format_recorded(
     text: &str,
@@ -959,7 +959,7 @@ Facts:
 
 ### Change 2: `format_recorded` and the handler body
 
-#### `crates/isograph_parser/src/format.rs`
+#### `crates/isograph_parser/src/format_iso_literal.rs`
 
 New file. The `format_recorded` body in Printer, exactly, plus the tests below.
 
@@ -1310,10 +1310,10 @@ isograph_parser = { path = "../isograph_parser" }
 
 next to `isograph_lsp`.
 
-#### `crates/isograph_parser/src/format.rs` tests
+#### `crates/isograph_parser/src/format_iso_literal.rs` tests
 
 ```rust
-// from crates/isograph_parser/src/format.rs
+// from crates/isograph_parser/src/format_iso_literal.rs
 // after
 #[cfg(test)]
 mod tests {

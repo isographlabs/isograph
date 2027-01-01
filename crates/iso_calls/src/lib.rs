@@ -1,5 +1,5 @@
 mod keyword;
-mod loadable;
+mod loadable_hash;
 mod parse;
 
 use std::borrow::Cow;
@@ -15,7 +15,7 @@ use swc_ecma_ast::{
 use swc_ecma_visit::{Visit, VisitWith};
 
 use keyword::Keyword;
-pub use loadable::{ArtifactPathUnavailable, LoadableHash};
+pub use loadable_hash::{ArtifactPathUnavailable, LoadableHash};
 pub use parse::{input, parse_file, parser_panicked, syntax, visit_unmarked_iso_calls};
 
 pub const ISO: &str = "iso";

@@ -134,7 +134,7 @@ fn handle_disk_changed<THostLanguage: HostLanguage>(
 `remove_disk_file` is unchanged: one map key.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
     pub fn remove_disk_files_from_path(&mut self, path: RelativePathToSourceFile) {
         let ids: Vec<_> = self
             .get_disk_file_map_mut()

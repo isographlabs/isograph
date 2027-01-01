@@ -22,15 +22,15 @@ use prelude::Postfix;
 use serde::Deserialize;
 use typescript_artifacts::TypeScriptArtifact;
 
+mod graphql_schema;
 mod request;
-mod schema;
 
-use crate::request::{Request, RequestRoot, request};
-use crate::schema::{
+use crate::graphql_schema::{
     GraphQLType, NonNullType, ObjectField, has_id, object_description, object_field,
     object_field_description, object_field_location, object_fields, object_location, object_names,
     parsed_schema, query_type,
 };
+use crate::request::{Request, RequestRoot, request};
 
 const STORE: &str = "GraphQLStore";
 

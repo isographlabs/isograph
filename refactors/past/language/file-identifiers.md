@@ -123,7 +123,7 @@ let self_type = imports.iso_type(field, parent)?;
 Upstream formats nested array elements with the same recursive conversion as the outer annotation in `isograph/crates/artifact_content/src/format_parameter_type.rs:5–40`. i2 passes the file and type owner to that recursion. The same registration method handles every level.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs, before
+// from crates/typescript_artifacts/src/iso_type_alias.rs, before
 fn typescript_type(
     ty: &IsoType,
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
@@ -131,7 +131,7 @@ fn typescript_type(
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs, after
+// from crates/typescript_artifacts/src/iso_type_alias.rs, after
 fn typescript_type(ty: &IsoType, owner: TypeOwner, imports: &mut ModuleImports) -> Result<TypeScriptType, IdentifierError>;
 pub(crate) fn typescript_entity_type(entity: &EntityType, owner: TypeOwner, imports: &mut ModuleImports) -> Result<TypeScriptType, IdentifierError>;
 pub(crate) fn typescript_parameters<'a>(

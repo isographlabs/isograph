@@ -63,7 +63,7 @@ Each item states its order at `adccbbe84` and where the order comes from.
 - The pairs of a `data` array and of a `selectionSets` entry are in written order. `plan_selection_set` iterates `selection_set.0` (`crates/isograph_compiler/src/execution_plan.rs:585`).
 - The steps of `execution_plan.ts` and of a record plan file are in the order in which the walk first reads each field, and the walk reads each selection set in written order (`insert_selection_set`, `execution_plan.rs:315`).
 - The values that a step of a field with `to` appends, the `selectionSets` entries of a record plan, and `RecordPlanKey.nested_selection_sets` are in the order in which the walk first meets each selection set under the field (`ToSelected::add_selection`, `execution_plan.rs:509`).
-- The name of a record plan file is a hash of `text_for_hash`, which writes the selection sets of the key in the key's order and the selections of each in written order (`crates/typescript_artifacts/src/names.rs:82`, `:99`).
+- The name of a record plan file is a hash of `text_for_hash`, which writes the selection sets of the key in the key's order and the selections of each in written order (`crates/typescript_artifacts/src/generated_names.rs:82`, `:99`).
 - `record_plan_keys` is in the order in which the keys are first reached (`execution_plan.rs:431`). It decides the order of the list that `generate_artifacts` returns (`crates/typescript_artifacts/src/lib.rs:46`) and nothing else. `ArtifactFiles::replace` sorts the writes by path (`crates/isograph_cli/src/compile.rs:103`), so the order of that list reaches no file's text and no file's name.
 - `ReaderSelection.arguments` is in written order (`crates/isograph_compiler/src/field_declaration.rs:129`). It reaches no generated file, because `insert_selection_set` returns an error for a selection that passes arguments (`execution_plan.rs:320`) and `param_type.rs` does not read arguments.
 - The variables that a field declares are in written order in the parsed declaration. They reach no generated file, because `declared_field_without_variables` returns an error for a field that declares variables (`execution_plan.rs:155`) and `param_type.ts` writes `parameters` as an empty record.
@@ -257,7 +257,7 @@ The steps of a record are therefore in the order in which this walk first reads 
 Before:
 
 ```rust
-// from crates/typescript_artifacts/src/names.rs
+// from crates/typescript_artifacts/src/generated_names.rs
 /// Appends `selection_set` as `{email friend:bestFriend(first after){name}}`: the selections in
 /// written order, an alias only when it differs from the name, and the names of the arguments
 /// only when there are any.
@@ -266,7 +266,7 @@ Before:
 After:
 
 ```rust
-// from crates/typescript_artifacts/src/names.rs
+// from crates/typescript_artifacts/src/generated_names.rs
 /// Appends `selection_set` as `{email friend:bestFriend(first after){name}}`: an alias only when
 /// it differs from the name, and the names of the arguments only when there are any.
 ```
@@ -293,12 +293,12 @@ The `struct SelectionSet` snippet under that sentence changes `selections: Vec<S
 
 The user's rule, in the user's words: "we should use BTreeSet pretty much everywhere, or BTreeMap". This section lists every `HashMap`, `HashSet`, `IndexMap` and `IndexSet` in the production code of `crates/isograph_compiler`, `crates/typescript_artifacts`, `crates/isograph_cli`, `crates/isograph_lsp` and `crates/isograph_extract_typescript`. The line numbers are those of the code after change 2. `crates/typescript_artifacts`, `crates/isograph_lsp` and `crates/isograph_extract_typescript` have none. Outside these five crates, `crates/pico` and `crates/resolve_position_macros` have hash collections, and this section does not cover them. `crates/pico` is the same on `i2` and on `main`, so a change to it is a change to both branches.
 
-A collection stays when the code reads its order of insertion. Every key type below already derives `Ord`: `RelativePathToSourceFile` through `string_key_newtype`, `EditorBufferKey` and `ClientId` (`crates/isograph_compiler/src/database.rs:14`, `:66`), `SelectableKey` (`crates/isograph_compiler/src/validation.rs:113`), `ReaderSelectionSet` since change 1, and `lsp_server::RequestId` (`lsp-server` 0.7.8, `src/msg.rs:37`). pico does not dictate the type of a tracked map. `View<'a, Db, T, C>` and `MutView<'a, Db, T, C>` are generic over the field's type `T` with no bound on it (`crates/pico/src/view.rs:12`, `:50`).
+A collection stays when the code reads its order of insertion. Every key type below already derives `Ord`: `RelativePathToSourceFile` through `string_key_newtype`, `EditorBufferKey` and `ClientId` (`crates/isograph_compiler/src/isograph_database.rs:14`, `:66`), `SelectableKey` (`crates/isograph_compiler/src/validation.rs:113`), `ReaderSelectionSet` since change 1, and `lsp_server::RequestId` (`lsp-server` 0.7.8, `src/msg.rs:37`). pico does not dictate the type of a tracked map. `View<'a, Db, T, C>` and `MutView<'a, Db, T, C>` are generic over the field's type `T` with no bound on it (`crates/pico/src/view.rs:12`, `:50`).
 
 These become ordered collections:
 
-- `crates/isograph_compiler/src/database.rs:43`, `DiskFileMap(pub HashMap<RelativePathToSourceFile, SourceId<DiskFile>>)`, becomes a `BTreeMap`.
-- `crates/isograph_compiler/src/database.rs:64`, `EditorBufferMap(pub HashMap<EditorBufferKey, SourceId<EditorBuffer>>)`, becomes a `BTreeMap`.
+- `crates/isograph_compiler/src/isograph_database.rs:43`, `DiskFileMap(pub HashMap<RelativePathToSourceFile, SourceId<DiskFile>>)`, becomes a `BTreeMap`.
+- `crates/isograph_compiler/src/isograph_database.rs:64`, `EditorBufferMap(pub HashMap<EditorBufferKey, SourceId<EditorBuffer>>)`, becomes a `BTreeMap`.
 - `crates/isograph_compiler/src/execution_plan.rs:539`, `FieldPositions::To(HashMap<Option<&'db ReaderSelectionSet>, ValueIndex>)`, becomes a `BTreeMap`, and the `collect` at `:563` follows.
 - `crates/isograph_compiler/src/execution_plan.rs:542`, `ValuePositions<'db>(HashMap<SelectableKey, FieldPositions<'db>>)`, becomes a `BTreeMap`.
 - `crates/isograph_cli/src/diagnostics.rs:19`, `PublishedDiagnostics(pub HashMap<RelativePathToSourceFile, Vec<lsp_types::Diagnostic>>)`, becomes a `BTreeMap`. The return type of `client_diagnostics` (`:103`) and the parameter `current` of `changed_diagnostics` (`:125`) follow.
@@ -315,7 +315,7 @@ These stay:
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 #[derive(Debug, Default)]
 pub struct DiskFileMap(pub HashMap<RelativePathToSourceFile, SourceId<DiskFile>>);
 ```
@@ -323,7 +323,7 @@ pub struct DiskFileMap(pub HashMap<RelativePathToSourceFile, SourceId<DiskFile>>
 After:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 #[derive(Debug, Default)]
 pub struct DiskFileMap(pub BTreeMap<RelativePathToSourceFile, SourceId<DiskFile>>);
 ```
@@ -331,7 +331,7 @@ pub struct DiskFileMap(pub BTreeMap<RelativePathToSourceFile, SourceId<DiskFile>
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 #[derive(Debug, Default)]
 pub struct EditorBufferMap(pub HashMap<EditorBufferKey, SourceId<EditorBuffer>>);
 ```
@@ -339,7 +339,7 @@ pub struct EditorBufferMap(pub HashMap<EditorBufferKey, SourceId<EditorBuffer>>)
 After:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 #[derive(Debug, Default)]
 pub struct EditorBufferMap(pub BTreeMap<EditorBufferKey, SourceId<EditorBuffer>>);
 ```
@@ -349,28 +349,28 @@ pub struct EditorBufferMap(pub BTreeMap<EditorBufferKey, SourceId<EditorBuffer>>
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
             .extract_if(|key, _| is_client(key))
 ```
 
 After:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
             .extract_if(.., |key, _| is_client(key))
 ```
 
 Before:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
             .extract_if(|key, _| in_folder(key))
 ```
 
 After:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
             .extract_if(.., |key, _| in_folder(key))
 ```
 

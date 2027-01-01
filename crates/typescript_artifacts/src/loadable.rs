@@ -9,8 +9,8 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::built_in::ROOT_VALUE;
-use crate::execution_plan::{generated_root, record_plan_items};
+use crate::generated_names::{GeneratedFile, GeneratedModule, STEPS, loadable_hash};
+use crate::generated_plan::{generated_root, record_plan_items};
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
@@ -18,7 +18,7 @@ use crate::module::{
     MemberExpression, MemberKey, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType,
     TypedName,
 };
-use crate::names::{GeneratedFile, GeneratedModule, STEPS, loadable_hash};
+use crate::native_type::ROOT_VALUE;
 use crate::param_type::item_type;
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed, swc};
 

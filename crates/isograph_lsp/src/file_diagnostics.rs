@@ -132,7 +132,7 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::{client, db_with, source_path};
+    use crate::lsp_test_profile::{client, db_with, source_path};
     use intern::Lookup;
     use isograph_compiler::iso_literal_parse_errors_in_file;
     use prelude::Postfix;
@@ -315,7 +315,7 @@ mod validation_tests {
     use prelude::Postfix;
 
     use super::lsp_diagnostics_for_file;
-    use crate::test_profile::{TestProfile, client, db_with, hover_text, source_path};
+    use crate::lsp_test_profile::{TestProfile, client, db_with, hover_text, source_path};
 
     const OWNER: &str = "iso(`entity Owner`) iso(`field Owner.displayName`)";
 

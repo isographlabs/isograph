@@ -662,7 +662,7 @@ fn run_js(executor: &Executor, path: &Path) -> Result<String, LoadError> {
 ```
 
 ```js
-// from crates/isograph_cli/src/export_to_json.js
+// from libs/isograph-babel-plugin/export_to_json.js
 const path = process.argv[process.argv.length - 1];
 import('node:url').then(({ pathToFileURL }) => import(pathToFileURL(path).href)).then((m) => {
   const config = m.default ?? m;

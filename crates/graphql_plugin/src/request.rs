@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::json;
 use typescript_artifacts::TypeScriptArtifact;
 
-use crate::schema::{GraphQLType, is_node, query_type};
+use crate::graphql_schema::{GraphQLType, is_node, query_type};
 use crate::{GraphQLConfig, defined_field, linked_object};
 
 #[derive(Debug)]

@@ -4,7 +4,7 @@ A selection does two things. It loads a field, and then it reads the value. Two 
 
 - `foo` loads and reads. The reader gets the value.
 - `loadable foo` leaves out the load. The reader gets a function, and calls it to load.
-- `readable foo` leaves out the read. The reader gets the [cell](../../pending/runtime/store.md) that holds the value, and reads it with `useCell`.
+- `readable foo` leaves out the read. The reader gets the [cell](../../pending/runtime/runtime-stores.md) that holds the value, and reads it with `useCell`.
 
 A cell holds a value that can change, such as whether a president is a favorite. `readable` also works in front of a set: `readable { name isFavorite }` gives one cell that holds the whole object.
 
@@ -103,7 +103,7 @@ field Root.Page readable {
 }
 ```
 
-Suppose that `term` is in a cell, the user zooms in, and the term is fetched again. The runtime gets a new term and does not know that it is the same one. It constructs `ZoomablePortrait` again, React mounts a new component, and the zoom is back at 1. `readable` neither causes this nor fixes it. [mutations.md](../../pending/runtime/mutations.md) discusses what a fix needs.
+Suppose that `term` is in a cell, the user zooms in, and the term is fetched again. The runtime gets a new term and does not know that it is the same one. It constructs `ZoomablePortrait` again, React mounts a new component, and the zoom is back at 1. `readable` neither causes this nor fixes it. [mutations-without-store.md](../../pending/runtime/mutations-without-store.md) discusses what a fix needs.
 
 The demo itself gains little, because its cells hold single values. The gain comes with refetching. The field that fetches gets `@cell`, the page that selects it gets one `readable` and one `useCell`, and every field below stays as it is. An application that never refetches writes neither word.
 
@@ -144,7 +144,7 @@ export const term = iso(`
 });
 ```
 
-`termRequests` is the map of mutations.md. When the cell changes, the runtime constructs the fields under `term` on the new record, delivers the change, and then cleans up the old fields. This replaces `constructAgain`, `refetchedRecord` and `refetchedRecords` of that doc.
+`termRequests` is the map of mutations-without-store.md. When the cell changes, the runtime constructs the fields under `term` on the new record, delivers the change, and then cleans up the old fields. This replaces `constructAgain`, `refetchedRecord` and `refetchedRecords` of that doc.
 
 ### Promises
 

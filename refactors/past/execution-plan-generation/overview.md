@@ -33,7 +33,7 @@ For the demo the compiler writes 24 files: `iso.ts`, `tsconfig.json`, `param_typ
 4. The body of `iso` throws, as upstream.
 5. The steps of a plan are in the order the derivation produces (decision 7). Under `user` that order is `email`, `name`, `bestFriendId`, `bestFriend`, `friends`.
 6. The entrypoint's function takes the root record (decision 9).
-7. The files are formatted by the compiler's formatter (`crates/typescript_artifacts/src/format.rs`).
+7. The files are formatted by the compiler's formatter (`crates/typescript_artifacts/src/format_typescript.rs`).
 8. The import statements of a module are in the order that `import_statements` in `crates/typescript_artifacts/src/imports.rs` sets: packages first, then relative modules, each in byte order of the specifier, and for one module `import type` before `import`. The names of one import are in byte order of their local names.
 9. An import of types only is `import type { A, B }`.
 

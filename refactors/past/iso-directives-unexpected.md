@@ -547,7 +547,7 @@ The tests that pin the new behavior, each with full semantic tokens asserted thr
 
 `AstError::UnexpectedDirective.to_string()` is asserted to be `"unexpected directive"` in `parse_error.rs` `ast_error_unit_variants_use_their_messages`.
 
-`crates/isograph_parser/src/format.rs`: `a_blank_line_after_a_comma_does_not_change_the_print` and `at_has_a_space_before` use fixtures with directives, and `formatted` asserts no parse errors. Those two call a test helper `formatted_with_unexpected_directives(text)`, which asserts that every parse error is `AstError::UnexpectedDirective` and then calls `format_recorded`. The formatter's `At` spacing stays for when a directive is supported.
+`crates/isograph_parser/src/format_iso_literal.rs`: `a_blank_line_after_a_comma_does_not_change_the_print` and `at_has_a_space_before` use fixtures with directives, and `formatted` asserts no parse errors. Those two call a test helper `formatted_with_unexpected_directives(text)`, which asserts that every parse error is `AstError::UnexpectedDirective` and then calls `format_recorded`. The formatter's `At` spacing stays for when a directive is supported.
 
 `crates/isograph_cli/src/adapter.rs` formatting tests (`PRETTY`, `source_with_blank_spaces`, `EXTRA_BRACE`) need a literal that formats, so their `@foo(\n    bar: 123,\n    baz: $qux,\n  )` becomes the variable definitions `(\n    $bar: Int,\n    $baz: String,\n  )`, which the formatter breaks the same way. The `@foo(...)` fixtures in `crates/isograph_cli/src/state.rs` stay; those tests do not read parse errors.
 

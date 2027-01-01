@@ -51,7 +51,7 @@ Semantic tokens, `ResolvePosition` on the AST, and diagnostics for schema files 
 ## Tokenizer
 
 ```rust
-// from crates/graphql_schema_parser/src/tokenize.rs
+// from crates/graphql_schema_parser/src/tokenize_schema.rs
 pub(crate) fn tokenize(text: &str) -> Vec<WithSpan<GraphQLTokenKind>> {
     let mut lexer = GraphQLTokenKind::lexer(text);
     let mut tokens = Vec::new();
@@ -66,7 +66,7 @@ pub(crate) fn tokenize(text: &str) -> Vec<WithSpan<GraphQLTokenKind>> {
 Copied from iso `crates/isograph_parser/src/tokenize.rs`. Delta: `GraphQLTokenKind` in place of `IsographLangTokenKind`; the parameter is the file, not a literal.
 
 ```rust
-// from crates/graphql_schema_parser/src/token_kind.rs
+// from crates/graphql_schema_parser/src/graphql_token_kind.rs
 #[derive(Default)]
 pub struct TokenKindExtras {
     pub(crate) error_token: Option<GraphQLTokenKind>,
@@ -164,7 +164,7 @@ Copied from iso `crates/isograph_parser/src/token_kind.rs` `IsographLangTokenKin
 - `Identifier` is spec 2.1.8 `Name`.
 
 ```rust
-// from crates/graphql_schema_parser/src/token_kind.rs
+// from crates/graphql_schema_parser/src/graphql_token_kind.rs
 #[derive(Logos, Debug)]
 pub enum StringToken {
     #[error]
@@ -233,7 +233,7 @@ Copied from iso `StringToken`. Delta, all from spec 2.10.4:
 `BlockStringToken` is copied from iso unchanged. Its `Other` arm and its `Error` arm are treated the same in `lex_block_string`, so a supplementary or control character in a block string already lexes.
 
 ```rust
-// from crates/graphql_schema_parser/src/token_kind.rs
+// from crates/graphql_schema_parser/src/graphql_token_kind.rs
 fn lex_string(lexer: &mut Lexer<'_, GraphQLTokenKind>) -> bool {
     let remainder = lexer.remainder();
     let mut string_lexer = StringToken::lexer(remainder);
@@ -293,7 +293,7 @@ Logos picks the longest match, so `""""""` is one empty `BlockStringLiteral` and
 A `StringLiteral` or `BlockStringLiteral` token's span includes its quotes. The stored value is the decoded interior. Both kinds are spec 2.10.4 `StringValue` and are accepted wherever the spec says `StringValue`: descriptions (spec 2.2 `Description : StringValue`) and constant values.
 
 ```rust
-// from crates/graphql_schema_parser/src/string_value.rs
+// from crates/graphql_schema_parser/src/graphql_string_value.rs
 pub(crate) fn decode_string_value(
     interior: TokenText<'_>,
 ) -> Result<String, WithSpan<ParseError>> {
@@ -347,7 +347,7 @@ Spec 2.10.4 Static Semantics. A run of consecutive fixed-width escapes is decode
 `TokenText::sub_span(range: Range<usize>) -> Span` is `Span::new(self.location.start + range.start as u32, self.location.start + range.end as u32)`: a byte range inside `text()` as a span in the file.
 
 ```rust
-// from crates/graphql_schema_parser/src/string_value.rs
+// from crates/graphql_schema_parser/src/graphql_string_value.rs
 pub(crate) fn intern_block_string_value<T: From<intern::string_key::StringKey>>(
     interior: &str,
 ) -> T {
@@ -415,7 +415,7 @@ Copied from iso `crates/isograph_parser/src/string_value.rs`; `line_is_whitespac
 The algorithm is spec 2.10.4 `BlockStringValue()`: the first line keeps its indent, the smallest indent of the other non-blank lines is removed from them, blank leading and trailing lines are removed, and lines join with U+000A.
 
 ```rust
-// from crates/graphql_schema_parser/src/string_value.rs
+// from crates/graphql_schema_parser/src/graphql_string_value.rs
 pub(crate) fn consume_string_value_if<T: From<intern::string_key::StringKey>>(
     cursor: &mut TokenCursor<'_>,
 ) -> Result<Option<WithSpan<T>>, WithSpan<ParseError>> {
@@ -617,7 +617,7 @@ let keyword = cursor
 An unknown word is not consumed, and the error's span is that word (it is still the peeked token when `expected` runs). Iso's `parse_iso_literal_item` consumes the identifier first and then reports at its span; here the word is never taken as a keyword.
 
 ```rust
-// from crates/graphql_schema_parser/src/keyword.rs
+// from crates/graphql_schema_parser/src/graphql_keyword.rs
 #[derive(Copy, Clone, Debug, PartialEq, Eq, strum::EnumString)]
 #[strum(serialize_all = "lowercase")]
 pub(crate) enum DefinitionKeyword {
@@ -728,7 +728,7 @@ fn parse_separated_nonempty<T>(
 ## Errors
 
 ```rust
-// from crates/graphql_schema_parser/src/parse_error.rs
+// from crates/graphql_schema_parser/src/graphql_parse_error.rs
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Error)]
 pub enum ParseError {
     #[error("{0}")]

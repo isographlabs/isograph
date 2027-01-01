@@ -3,7 +3,7 @@ mod chunk;
 mod chunk_stream;
 mod comment;
 mod directives;
-mod format;
+mod format_iso_literal;
 mod isograph_resolution_node;
 mod layout;
 mod matched_brackets;
@@ -52,7 +52,7 @@ pub use directives::{
     IsographFieldDirectiveList, IsographFieldDirectiveListParent, IsographFieldDirectiveListPath,
     IsographFieldDirectivePath,
 };
-pub use format::{
+pub use format_iso_literal::{
     canonical_entity_name, canonical_header, canonical_type, canonical_type_parameters,
     format_on_one_line, format_recorded, format_standalone_declaration,
 };

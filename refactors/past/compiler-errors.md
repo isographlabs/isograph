@@ -6,7 +6,7 @@ The daemon schedules a compile after applying a disk change. It computes diagnos
 
 Three prefactors make this correct. The watcher's boot scan is posted onto the event channel before the LSP port accepts, so a request on a new connection is handled after every boot `DiskChanged`. `ClientId`s are minted by `handle` from a counter on `IsographState`, so the compiler's id comes from the same source as every connection's id. The client side of the LSP handshake and the spawning of `isograph start` move to shared functions.
 
-Builds on: `file_contents` and the client-keyed iso literal memos, `iso_literal_parse_errors_in_file`, `iso_literal_validation_errors_in_file`, `line_index`, the diagnostics debounce (refactors/past/lsp-diagnostics.md), `freddie_timer`, `LiveSessions`, and the path maps `source_path_map` and `schema_path_map` with their listing memos `source_file_paths` (`crates/isograph_compiler/src/database.rs`) and `schema_file_paths` (`crates/graphql_network_protocol/src/schema_files.rs`).
+Builds on: `file_contents` and the client-keyed iso literal memos, `iso_literal_parse_errors_in_file`, `iso_literal_validation_errors_in_file`, `line_index`, the diagnostics debounce (refactors/past/lsp-diagnostics.md), `freddie_timer`, `LiveSessions`, and the path maps `source_path_map` and `schema_path_map` with their listing memos `source_file_paths` (`crates/isograph_compiler/src/isograph_database.rs`) and `schema_file_paths` (`crates/graphql_network_protocol/src/schema_files.rs`).
 
 Depends on, for change 9 only: `parsed_schema_file` from refactors/past/graphql-schema-parser/integration.md.
 
@@ -641,7 +641,7 @@ Change 3 added `CompilerError` with the one variant `Parse(ParseError)`; change 
 The compile lists source files through the existing memo over `source_path_map`. It does not filter `disk_file_map` by the globs a second time; `handle` classified every path when it applied the event that stored it.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 /// Every source file path `client` reads: disk paths and `client`'s editor buffer paths, sorted.
 #[memo]
 pub fn source_file_paths<TProfile: CompilationProfile>(
@@ -1000,7 +1000,7 @@ A `TimerId` matches at most one guard. A stale firing of either timer matches ne
 - `parse_errors_are_compiler_errors_with_the_same_spans`: for `` iso(`entrypoint`) ``, the result equals `iso_literal_parse_errors_in_file` mapped through `CompilerError::Parse`.
 - `a_whitespace_only_literal_is_the_empty_literal_error`: exactly one `CompilerError::Parse(ParseError::Ast(AstError::EmptyLiteral))`.
 
-`crates/isograph_compiler/src/database.rs`: the listing tests read `source_path_map` and `schema_path_map` (`a_source_disk_file_is_listed_as_source_only`, `remove_disk_files_from_path_removes_listed_descendants_only`, and the rest of that group). The three `disk_paths` tests are removed with `disk_paths`.
+`crates/isograph_compiler/src/isograph_database.rs`: the listing tests read `source_path_map` and `schema_path_map` (`a_source_disk_file_is_listed_as_source_only`, `remove_disk_files_from_path_removes_listed_descendants_only`, and the rest of that group). The three `disk_paths` tests are removed with `disk_paths`.
 
 `crates/isograph_cli/src/compile.rs` (state built with `IsographState::new` and `intern_config_directory` of `/tmp/proj/isograph.config.json`, globs `src/**` and schema `schema/**`):
 

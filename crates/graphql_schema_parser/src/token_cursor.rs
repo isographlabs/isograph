@@ -166,8 +166,8 @@ mod tests {
     use prelude::Postfix;
     use span::Span;
 
-    use crate::keyword::DefinitionKeyword;
-    use crate::string_value::consume_string_value_if;
+    use crate::graphql_keyword::DefinitionKeyword;
+    use crate::graphql_string_value::consume_string_value_if;
     use crate::test_cursor::with_cursor;
     use crate::{Expectation, Found, GraphQLTokenKind, ParseError};
 

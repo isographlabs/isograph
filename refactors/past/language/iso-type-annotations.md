@@ -401,7 +401,7 @@ The callers of `parse_type_annotation` stay `consume_to_target` (`crates/isograp
 `parse_each_chunk` records a `Comma` token after each item (`crates/isograph_parser/src/chunk.rs:150`), and `format_recorded` prints each `Comma` as a comma and a line break. Without a change the prototype formats `a: Array<Int | Null> | Null` as `a: Array<Int|Null,` followed by a line break and `>|Null`. After this change the formatter prints a type on one line, with a space on each side of `|`, with `, ` between two type arguments, and with no comma after the last type argument.
 
 ```rust
-// from crates/isograph_parser/src/format.rs
+// from crates/isograph_parser/src/format_iso_literal.rs
 struct Formatted {
     out: String,
     indent: usize,
@@ -423,7 +423,7 @@ enum Gap {
 ```
 
 ```rust
-// from crates/isograph_parser/src/format.rs, after this change
+// from crates/isograph_parser/src/format_iso_literal.rs, after this change
 struct Formatted {
     out: String,
     indent: usize,
@@ -459,7 +459,7 @@ enum Gap {
 The prototype compiled this change and printed these results:
 
 ```text
-// from crates/isograph_parser/src/format.rs, the output of a prototype of this change for three parameter lists and two `to` types
+// from crates/isograph_parser/src/format_iso_literal.rs, the output of a prototype of this change for three parameter lists and two `to` types
 a: Array<Int | Null> | Null,
 b: Bar | Baz,
 a: Map<String, Array<Int>>,
@@ -926,7 +926,7 @@ A script counted the types that tracked files write today, outside `relay-crates
 
 - The files write 102 types after `to`: 72 are written `T`, 9 are written `T!`, and 21 are written with brackets.
 - The files write 74 types of parameters: 35 are written `T`, 30 are written `T!`, and 9 are written with brackets.
-- The count by file is `crates/isograph_parser/src/parse_iso_literal.rs` 48, `crates/isograph_lsp/src/file_diagnostics.rs` 20, `crates/isograph_compiler/src/execution_plan.rs` 14, `crates/isograph_compiler/src/references.rs` 9, `crates/isograph_compiler/src/test_profile.rs` 8, `crates/isograph_parser/src/format.rs` 8, `demos/presidents/src/data-layer/fields.ts` 11, `crates/typescript_artifacts/tests/generate_artifacts.rs` 8, `crates/isograph_lsp/src/definition.rs` 7, `docs-website/docs/design-docs/mental-model.md` 7, `crates/isograph_cli/src/adapter.rs` 6, `crates/isograph_compiler/src/schema.rs` 5, `crates/isograph_compiler/src/directive_set.rs` 4, `crates/isograph_lsp/src/completion.rs` 4, `crates/isograph_cli/src/state.rs` 2, `crates/isograph_parser/src/parse_error.rs` 2, `crates/swc_isograph_plugin/tests/transform.rs` 1, `libs/isograph-babel-plugin/BabelPluginIsograph.test.js` 1, and 11 in five pages of `docs-website/docs` that describe upstream's product (`parameters.md`, `pagination.md`, `mutations.md`, `data-driven-dependencies.md`, `how-isograph-works/one-pager.md`).
+- The count by file is `crates/isograph_parser/src/parse_iso_literal.rs` 48, `crates/isograph_lsp/src/file_diagnostics.rs` 20, `crates/isograph_compiler/src/execution_plan.rs` 14, `crates/isograph_compiler/src/references.rs` 9, `crates/isograph_compiler/src/test_profile.rs` 8, `crates/isograph_parser/src/format_iso_literal.rs` 8, `demos/presidents/src/data-layer/fields.ts` 11, `crates/typescript_artifacts/tests/generate_artifacts.rs` 8, `crates/isograph_lsp/src/definition.rs` 7, `docs-website/docs/design-docs/mental-model.md` 7, `crates/isograph_cli/src/adapter.rs` 6, `crates/isograph_compiler/src/schema.rs` 5, `crates/isograph_compiler/src/directive_set.rs` 4, `crates/isograph_lsp/src/completion.rs` 4, `crates/isograph_cli/src/state.rs` 2, `crates/isograph_parser/src/parse_error.rs` 2, `crates/swc_isograph_plugin/tests/transform.rs` 1, `libs/isograph-babel-plugin/BabelPluginIsograph.test.js` 1, and 11 in five pages of `docs-website/docs` that describe upstream's product (`parameters.md`, `pagination.md`, `mutations.md`, `data-driven-dependencies.md`, `how-isograph-works/one-pager.md`).
 
 The rewrite of a parameter's type is mechanical.
 

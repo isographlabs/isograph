@@ -17,7 +17,7 @@ export default ({ self }: { readonly self: PresidentId }): CleanupFn => {
 };
 ```
 
-- The function receives `self`, the same value that the function of `field President.x` receives. See "The model" in [store.md](store.md). For a struct with an `@id` key it is the ID. For any other record it is the record.
+- The function receives `self`, the same value that the function of `field President.x` receives. See "The model" in [runtime-stores.md](runtime-stores.md). For a struct with an `@id` key it is the ID. For any other record it is the record.
 - It runs before the fields of the record are constructed. Its cleanup runs after theirs.
 - It must not throw, like the function of a field.
 - It returns nothing that a component can read.

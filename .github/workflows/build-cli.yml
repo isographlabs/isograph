@@ -30,7 +30,7 @@ jobs:
         id: inputs
         shell: bash
         run: |
-          key=$(git ls-tree HEAD -- crates relay-crates Cargo.toml Cargo.lock .cargo clippy.toml rustfmt.toml .github/workflows/ci.yml .github/workflows/build-cli.yml | git hash-object --stdin)
+          key=$(git ls-tree HEAD -- crates relay-crates libs/isograph-babel-plugin/export_to_json.js Cargo.toml Cargo.lock .cargo clippy.toml rustfmt.toml .github/workflows/ci.yml .github/workflows/build-cli.yml | git hash-object --stdin)
           echo "key=$key" >> "$GITHUB_OUTPUT"
       # A branch reads its own caches and those of i2, the default branch, so a
       # pass with the debug binary never skips a test of the release binary.

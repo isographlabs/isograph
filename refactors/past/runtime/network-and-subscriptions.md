@@ -10,7 +10,7 @@ The functions follow upstream's `makeNetworkRequest.ts` (`maybeMakeNetworkReques
 
 Prerequisites, in their own docs:
 
-- `refactors/pending/runtime/store.md` changes 1 to 7: `Store`, `StoreLink`, `Link`, `Variables`, `JsonObject`, `normalize`, `check`, `CheckResult`, `garbageCollect`, `RetainedQuery`, `stableStringify`, required parameters and input object fields.
+- `refactors/past/runtime/store.md` changes 1 to 7: `Store`, `StoreLink`, `Link`, `Variables`, `JsonObject`, `normalize`, `check`, `CheckResult`, `garbageCollect`, `RetainedQuery`, `stableStringify`, required parameters and input object fields.
 - `refactors/pending/runtime/reader-ast.md` changes 1 to 6: `ReaderArtifact`, `ResolverParam`, `SelectionSetData`, `ReaderSelectionSet`, `ReaderSelection`, `read`, `ReadResult`, `ReadOk`, `ReadMissingData`, the `TEntityName` type parameter of reader artifacts and links, the typed `IsographEntrypoint.readerArtifact`, real `resolver_reader.ts` artifacts, the fixture's reader additions and `vitest.config.ts`.
 
 `refactors/pending/runtime/pico-runtime.md` Step A is this doc's `readAndSubscribe` and `callSubscriptions`, with the amendments in Subscriptions. `refactors/pending/runtime/fetch-policies.md` lists directions beyond `shouldFetch`; this doc implements none of them.
@@ -1595,7 +1595,7 @@ The index re-exports nothing of `@isograph/disposable-types`; callers import `Pa
 
 - `refactors/pending/runtime/react.md`: not part of this work. Its environment, network function, `ExtractParameters`, `PromiseWrapper`, fetch options, retention, request cache (`getOrCreateCacheForArtifact`, `networkRequestCache`), `maybeMakeNetworkRequest` and `makeNetworkRequest`, `readButDoNotEvaluate`, and amended Step A are this doc's, in `@isograph/runtime`; `CacheItem` and `ParentCache` are `@isograph/disposable-types`'s, and its port of `@isograph/react-disposable-state` imports them from there. Disposal unretains and does not collect, so its open decision about when collection runs is the React package's choice of when to call `garbageCollectEnvironment`.
 - `refactors/pending/runtime/pico-runtime.md`, Step A: `subscribe` is `readAndSubscribe(environment, readerArtifact, link, variables, callback)`, returning `[subscription, unsubscribe]`, with `subscriptionSnapshot`; `callSubscriptions(environment)` never throws, and the callback receives `SubscriptionResult` (Subscriptions). Its open decision 10 is taken as (a). Its open decision 9 (a) does not apply to Step A: a re-read error is delivered as `Err`.
-- `refactors/pending/runtime/store.md`: its "No `IsographEnvironment`" and "No subscriptions" (Removed from upstream) hold for the store functions; the environment and subscriptions are this doc's, composed over them.
+- `refactors/past/runtime/store.md`: its "No `IsographEnvironment`" and "No subscriptions" (Removed from upstream) hold for the store functions; the environment and subscriptions are this doc's, composed over them.
 - `refactors/pending/runtime/reader-ast.md`: `read` is `readButDoNotEvaluate` then the resolver.
 
 ## Later

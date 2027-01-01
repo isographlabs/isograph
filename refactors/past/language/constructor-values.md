@@ -387,7 +387,7 @@ pub struct ObjectArgumentValue<TVariable> {
 Upstream stores object arguments in `isograph/libs/isograph-react/src/core/util.ts:13–33` and constructs the object in `isograph/libs/isograph-react/src/core/read.ts:475–485`. The i2 runtime passes the pairs to `Object.fromEntries` in `libs/isograph-runtime/src/executionPlan.ts:342–346`. The printer emits only the record's declared entries in key order. A key named `kind` has its declared value.
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs, after
+// from crates/typescript_artifacts/src/generated_plan.rs, after
         ArgumentValue::Object(record) => {
             let values = record
                 .entries
@@ -403,7 +403,7 @@ Upstream stores object arguments in `isograph/libs/isograph-react/src/core/util.
 The plan compares records by entity and entries. The entity distinguishes two records with identical entries and different types. The text used for plan names includes the entity before the brace, as in `Range{from:1 to:16}`.
 
 ```rust
-// from crates/typescript_artifacts/src/names.rs, after
+// from crates/typescript_artifacts/src/generated_names.rs, after
         ArgumentValue::Object(record) => {
             text.push_str(record.entity.lookup());
             text.push('{');

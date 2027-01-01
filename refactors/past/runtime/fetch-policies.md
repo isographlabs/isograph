@@ -1,6 +1,6 @@
 # Runtime: directions beyond Yes, No, and IfNecessary
 
-Status: not actively worked. Nothing in v1 implements any of this. v1 has `check` only (`refactors/pending/runtime/store.md`); the later network layer reads it to decide upstream's `shouldFetch` (`'Yes' | 'No' | 'IfNecessary'`, `isograph/libs/isograph-react/src/core/check.ts:13-16`, decided in `makeNetworkRequest.ts:67-118`).
+Status: not actively worked. Nothing in v1 implements any of this. v1 has `check` only (`refactors/past/runtime/store.md`); the later network layer reads it to decide upstream's `shouldFetch` (`'Yes' | 'No' | 'IfNecessary'`, `isograph/libs/isograph-react/src/core/check.ts:13-16`, decided in `makeNetworkRequest.ts:67-118`).
 
 This doc lists directions. It chooses none. Upstream references are the checkout at `/Users/rbalicki/code/isograph` (commit `79e2a3c0`), under `libs/isograph-react/src/core` unless stated.
 

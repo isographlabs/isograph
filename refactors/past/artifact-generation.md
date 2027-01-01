@@ -499,7 +499,7 @@ The conversion:
 `swc_ecma_codegen` writes one line per statement with no line width: `const artifact: IsographEntrypoint<Query__HomeRoute__param, Query__HomeRoute__output_type, "Query"> = {` is one line, `readerArtifact: ()=>Query__HomeRoute__resolver_reader()` has no spaces, strings are double-quoted, no trailing commas, and no blank line follows the imports. Its `Config` has no option for any of these. `generate_artifacts` therefore formats every module `swc::print` returns with `dprint-plugin-typescript` before returning it. This is option (a), approved with the user, and the dependency's reason: dprint is a Rust TypeScript formatter whose configuration covers the repo's prettier settings, so generation stays in-process, deterministic, and free of a Node dependency. Its AST crate is `dprint-swc-ext` 0.28.1, which uses the same `swc_ecma_ast` 30.0.2 as `swc.rs`, so the dependency adds `swc_ecma_parser` 47.1.0 and `swc_ecma_lexer` 46.0.0 and duplicates no swc crate. dprint parses the printed text: it formats from source positions and tokens, which a printed-from-AST module with `DUMMY_SP` spans does not have.
 
 ```rust
-// from crates/typescript_artifacts/src/format.rs
+// from crates/typescript_artifacts/src/format_typescript.rs
 /// The repo's `.prettierrc.json` as dprint settings.
 pub(crate) fn configuration() -> Configuration {
     ConfigurationBuilder::new()

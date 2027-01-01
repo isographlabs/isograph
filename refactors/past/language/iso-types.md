@@ -1849,7 +1849,7 @@ pub(crate) enum TypeScriptKeyword {
 PR 10 removes the demo’s `entity String` declaration. The four readers of bare names in `parameters_type.rs`, `iso.rs`, `param_type.rs` and `entrypoint.rs` use `ModuleImports::entity_type`. That method and `typescript_type` use `Primitive::keyword` to convert built-in primitives. The [import change](../../past/language/core-host-boundary.md#bare-names-in-pr-10) shows the original and revised method.
 
 ```rust
-// from crates/typescript_artifacts/src/built_in.rs at c76851623, lines 20–28
+// from crates/typescript_artifacts/src/native_type.rs at c76851623, lines 20–28
 impl Primitive {
     pub(crate) fn keyword(self) -> TypeScriptKeyword {
         match self {
@@ -1868,7 +1868,7 @@ PR 17 begins emitting generic opaque aliases in `types.ts`. `iso_type_alias` sup
 PR 7 defines the following conversion functions. [The full conversion](../../past/language/core-host-boundary.md#aliases-wrappers-and-parameter-tuples) includes their bodies, helper functions and visibility. The signatures below omit the temporary dead-code lint attributes.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs at c76851623, with revised struct and enum properties
+// from crates/typescript_artifacts/src/iso_type_alias.rs at c76851623, with revised struct and enum properties
 fn typescript_type(
     ty: &IsoType,
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
@@ -1919,10 +1919,10 @@ pub(crate) enum RuntimeTypeName {
 
 `wrapper_form` chooses `BrandedPrimitive` for a primitive entity payload. `local_type` converts the payload through `typescript_type` with a closure that resolves each alias in the same module. A different module records `ImportedName::IsoTypeAlias` for each alias that it imports from `types.ts`. When `ModuleImports::iso_type` starts using the converter in another module, `typescript_type` needs crate visibility.
 
-A plan's literal data is `ArgumentValue` ("Values"), which `argument_value_expression` prints as the plan's data kinds, and `push_argument_value_text` prints as the text of a record plan's hash (`crates/typescript_artifacts/src/execution_plan.rs:203-268`, `crates/typescript_artifacts/src/names.rs:181-212`). These are the two printers of a value that i2 has, and each gains one arm per new variant:
+A plan's literal data is `ArgumentValue` ("Values"), which `argument_value_expression` prints as the plan's data kinds, and `push_argument_value_text` prints as the text of a record plan's hash (`crates/typescript_artifacts/src/generated_plan.rs:203-268`, `crates/typescript_artifacts/src/generated_names.rs:181-212`). These are the two printers of a value that i2 has, and each gains one arm per new variant:
 
 ```rust
-// from crates/typescript_artifacts/src/execution_plan.rs, after PR 34
+// from crates/typescript_artifacts/src/generated_plan.rs, after PR 34
 /// `{ kind: 'Literal', value: 48 }`, `{ kind: 'Literal', value: 'abc' }`,
 /// `{ kind: 'Variable', index: 0 }`,
 /// `{ kind: 'Object', value: [['first', ...]] }` or
@@ -2088,7 +2088,7 @@ pub(crate) fn resolve_type<TProfile: CompilationProfile>(
 pub static BUILT_INS: std::sync::LazyLock<[BuiltIn; 7]>;
 pub fn built_in(name: EntityName) -> Option<&'static BuiltIn>;
 
-// new in crates/typescript_artifacts/src/built_in.rs, after
+// new in crates/typescript_artifacts/src/native_type.rs, after
 pub(crate) fn typescript_form(entry: &BuiltIn) -> TypeScriptForm;
 ```
 
@@ -2419,7 +2419,7 @@ pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm;
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs, after
+// from crates/typescript_artifacts/src/iso_type_alias.rs, after
 pub(crate) fn iso_type_alias(
     name: EntityName,
     entity: &NamedEntity,

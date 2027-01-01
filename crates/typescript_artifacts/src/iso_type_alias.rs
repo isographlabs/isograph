@@ -7,14 +7,16 @@ use iso_types::{
 };
 use prelude::Postfix;
 
-use crate::built_in::{NativeType, native_type};
+use crate::generated_names::{
+    READONLY_ARRAY, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag,
+};
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{EntityExport, LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
 use crate::module::{
     FunctionType, Member, MemberKey, RenamedTypeAlias, TypeAlias, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptType, TypedName,
 };
-use crate::names::{READONLY_ARRAY, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
+use crate::native_type::{NativeType, native_type};
 use crate::param_type::return_type;
 
 pub(crate) fn typescript_entity_type(
@@ -250,4 +252,4 @@ pub(crate) fn typescript_parameters<'a>(
 }
 
 #[cfg(test)]
-mod tests;
+mod iso_type_alias_tests;

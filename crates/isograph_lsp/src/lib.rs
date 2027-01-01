@@ -8,13 +8,13 @@ mod folding;
 mod hover;
 mod line_index;
 pub mod lsp_runtime_error;
+#[cfg(test)]
+mod lsp_test_profile;
 mod markdown;
 mod reference_index;
 mod references;
 mod rename;
 mod semantic_tokens;
-#[cfg(test)]
-mod test_profile;
 
 pub use code_action::code_actions_for_range;
 pub use completion::completion_at_lsp_position;

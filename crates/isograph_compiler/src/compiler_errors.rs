@@ -6,10 +6,10 @@ use intern::Lookup;
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::database::file_read_error;
 use crate::declaration_index::declaration_index;
 use crate::field_declaration::field_literal;
 use crate::globals::fields_selected_by;
+use crate::isograph_database::file_read_error;
 use crate::plugin::{files_with_plugin_errors, plugin_errors_in_file};
 use crate::project_graph::selected_fields;
 use crate::schema::literal_item;

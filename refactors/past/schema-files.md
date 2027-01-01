@@ -47,7 +47,7 @@ pub struct IsographProjectConfig {
 Delta: `schema`. There is no JSON Schema file for the config in this repo (no `schemars`), so nothing else changes.
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
 #[derive(Debug, Db)]
 pub struct IsographDb<TProfile: CompilationProfile> {
     storage: Storage<Self>,
@@ -303,7 +303,7 @@ The boot scan (`visit_dirs_skipping_isograph`, then `categorize_file`, then `app
 Database writers:
 
 ```rust
-// from crates/isograph_compiler/src/database.rs
+// from crates/isograph_compiler/src/isograph_database.rs
     /// Inserts a disk file that is a schema file.
     pub fn insert_schema_file(&mut self, path: RelativePathToSourceFile, contents: String) {
         self.insert_disk_file(path, contents);
@@ -433,7 +433,7 @@ Daemon: one parse, cloned into the state, the watcher, and the watcher task.
 `isograph_compiler` (`database.rs`), `isograph_extract_typescript`, and `isograph_lsp` test protocols include nothing:
 
 ```rust
-// from crates/isograph_lsp/src/test_profile.rs
+// from crates/isograph_lsp/src/lsp_test_profile.rs
 impl NetworkProtocol for TestNetworkProtocol {
     fn should_include_schema_file(_relative_path: &Path) -> IncludeFile {
         IncludeFile::Skip
@@ -444,7 +444,7 @@ impl NetworkProtocol for TestNetworkProtocol {
 `isograph_cli` `test_profile.rs` includes `graphql`, the extension the watch tests write:
 
 ```rust
-// from crates/isograph_cli/src/test_profile.rs
+// from crates/isograph_cli/src/cli_test_profile.rs
 impl NetworkProtocol for TestNetworkProtocol {
     fn should_include_schema_file(relative_path: &Path) -> IncludeFile {
         match relative_path.extension().and_then(|e| e.to_str()) {

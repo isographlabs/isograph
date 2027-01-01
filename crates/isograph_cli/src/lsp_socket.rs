@@ -425,11 +425,11 @@ mod tests {
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
     use super::{ClientIdSource, IsographEventNotification, accept_loop};
+    use crate::cli_test_profile::{TestProfile, file_saved};
     use crate::daemon::{run_effect_loop, run_event_loop};
     use crate::event::{ClientConnectionEvent, ClientStartedEvent, InternalEvent, IsographEvent};
     use crate::lsp_client::notify;
     use crate::state::IsographState;
-    use crate::test_profile::{TestProfile, file_saved};
     use isograph_compiler::ClientId;
 
     #[test]

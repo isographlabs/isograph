@@ -328,10 +328,10 @@ pub struct VariableTypeMismatch {
 
 ### The tuple and its imports
 
-The existing `typescript_parameters` in `crates/typescript_artifacts/src/iso_type.rs:208-223` takes each tuple label and calls `typescript_type` recursively. It distinguishes primitives, `ReadonlyArray` and named aliases. The import prefactor supplies `ModuleImports::iso_type_alias`. A label failure needs the original field-specific message from `parameters_type.rs:56-63`. An invalid alias must retain its own error.
+The existing `typescript_parameters` in `crates/typescript_artifacts/src/iso_type_alias.rs:208-223` takes each tuple label and calls `typescript_type` recursively. It distinguishes primitives, `ReadonlyArray` and named aliases. The import prefactor supplies `ModuleImports::iso_type_alias`. A label failure needs the original field-specific message from `parameters_type.rs:56-63`. An invalid alias must retain its own error.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs, before
+// from crates/typescript_artifacts/src/iso_type_alias.rs, before
 pub(crate) fn typescript_parameters(
     parameters: &[Parameter],
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,
@@ -339,7 +339,7 @@ pub(crate) fn typescript_parameters(
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs, after
+// from crates/typescript_artifacts/src/iso_type_alias.rs, after
 pub(crate) fn typescript_parameters<'a>(
     parameters: impl Iterator<Item = DiagnosticResult<(Identifier, &'a IsoType)>>,
     alias: &mut impl FnMut(EntityName) -> Result<Identifier, IdentifierError>,

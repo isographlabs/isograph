@@ -137,7 +137,7 @@ The token `=` has no reader left, so the three token types lose it. `IsographLan
 The formatter's two spacing rules lose the variant. No other formatter rule reads it.
 
 ```rust
-// from crates/isograph_parser/src/format.rs
+// from crates/isograph_parser/src/format_iso_literal.rs
 fn space_after(role: IsographSemanticToken) -> bool {
     matches!(
         role,
@@ -156,7 +156,7 @@ fn space_before(role: IsographSemanticToken, lexeme: &str) -> bool {
 ```
 
 ```rust
-// from crates/isograph_parser/src/format.rs, after this change
+// from crates/isograph_parser/src/format_iso_literal.rs, after this change
 fn space_after(role: IsographSemanticToken) -> bool {
     matches!(
         role,

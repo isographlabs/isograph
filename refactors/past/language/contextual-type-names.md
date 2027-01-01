@@ -63,7 +63,7 @@ The existing value imports for `nominal` and `Foo__entity` can coexist with type
 Before, `typescript_type` and `iso_type_alias` turn the parameter name directly into an identifier.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs
+// from crates/typescript_artifacts/src/iso_type_alias.rs
 IsoType::Parameter(name) => TypeScriptType::reference(Identifier::try_from(name.lookup())?),
 .map(|parameter| Identifier::try_from(parameter.lookup()).map(TypeParam))
 ```
@@ -71,7 +71,7 @@ IsoType::Parameter(name) => TypeScriptType::reference(Identifier::try_from(name.
 After, the conversion applies to both the declaration and every use, including the type parameters in an opaque export's `typeof` query and in a structural alias's nominal brand. The step 19 importer uses the same conversion for its local names. `Identifier::try_from` enforces strict module binding rules in `crates/typescript_artifacts/src/identifier.rs:37–53`. TypeScript 5.6.3 also prohibits the type names checked by `checkTypeNameIsReserved` in `typescript/lib/typescript.js:87313–87329` at type parameters and aliases (lines 83829 and 88095). SWC includes `void` among the ECMAScript reserved words. The helper protects the references to `ReadonlyArray` and `ReturnType` in the generated module because a type parameter or a local alias of either name would shadow that standard type.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs
+// from crates/typescript_artifacts/src/iso_type_alias.rs
 pub(crate) fn type_identifier(name: &str) -> Result<Identifier, IdentifierError> {
     match Identifier::try_from(name) {
         Ok(identifier) if !matches!(
@@ -88,7 +88,7 @@ pub(crate) fn type_identifier(name: &str) -> Result<Identifier, IdentifierError>
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs
+// from crates/typescript_artifacts/src/iso_type_alias.rs
 IsoType::Parameter(name) => TypeScriptType::reference(type_identifier(name.lookup())?),
 .map(|parameter| type_identifier(parameter.lookup()).map(TypeParam))
 ```
@@ -206,7 +206,7 @@ fn module_item(item: &TypeScriptItem) -> impl Iterator<Item = ModuleItem> {
 Before, `local_type` and `iso_type_alias` bind the public name directly in the module.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs
+// from crates/typescript_artifacts/src/iso_type_alias.rs
 typescript_type(ty, &mut |name| Identifier::try_from(name.lookup()))
 TypeScriptItem::ExportedTypeAlias(TypeAlias {
     name: Identifier::try_from(name.lookup())?,
@@ -219,7 +219,7 @@ TypeScriptItem::ExportedTypeAlias(TypeAlias {
 After, the alias reference and declaration agree on the same local name, including for recursive types. Only the declaration needs the public export name. The grammar of `export type as` requires a separate local binding. Parameters and type imports can still bind `as` directly.
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs
+// from crates/typescript_artifacts/src/iso_type_alias.rs
 fn alias_identifier(name: EntityName) -> Result<Identifier, IdentifierError> {
     match name.lookup() {
         "as" => Identifier::try_from("$as"),
@@ -229,7 +229,7 @@ fn alias_identifier(name: EntityName) -> Result<Identifier, IdentifierError> {
 ```
 
 ```rust
-// from crates/typescript_artifacts/src/iso_type.rs
+// from crates/typescript_artifacts/src/iso_type_alias.rs
 typescript_type(ty, &mut alias_identifier)
 let alias = TypeAlias {
     name: alias_identifier(name)?,
