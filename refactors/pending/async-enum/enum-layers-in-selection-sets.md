@@ -10,11 +10,11 @@ The built-in enums for layers are `Async<T>`, `Result<T>` and `Option<T>`. In Ty
 
 ```ts
 type Async<T> =
-  | { kind: 'Async.Pending'; value: null }
+  | { kind: 'Async.Pending'; value: CellChange }
   | { kind: 'Async.Ready'; value: T };
 ```
 
-- `Result<T>` has `Result.Err` and `Result.Ok`, and `Option<T>` has `Option.None` and `Option.Some`, in the same form. `Ready`, `Ok` and `Some` hold the value of the type `T`. `Pending`, `Err` and `None` hold no value.
+- `Result<T>` has `Result.Err` and `Result.Ok`, and `Option<T>` has `Option.None` and `Option.Some`, in the same form. `Ready`, `Ok` and `Some` hold the value of the type `T`. `Pending` holds a promise that resolves when its cell changes ([suspend-on-pending.md](./suspend-on-pending.md)). `Err` and `None` hold no value.
 - A field that loads data has a type with `Async`, and one that can fail has a type with `Result`. `Async<Result<T>>` takes the place of `PromiseWrapper`, and no field returns a `PromiseWrapper`.
 - `Cell<T>` is a normal type. `built_ins.iso` declares it as `entity Cell<T> @readonly @provided`, among the provided types. It can be written wherever a type can be written, which is after `to` and in the type of a member, of a parameter and of a payload. In TypeScript it is the `ReadonlyCell<T>` of `@isograph/runtime`. `Cell<Cell<T>>` is valid, and its value is a cell that holds a cell.
 - A field is on a record by the type of the record as it is, with its `Cell` layers. `field Option<Pet>.describe` is not on a record of the type `Option<Cell<Pet>>`. `field<T> Option<T>.describe` is on it, with `Cell<Pet>` for `T`.
@@ -342,11 +342,11 @@ export const Summary = iso(`
 
 ```ts
 // name is Pending, age is Pending
-a: { kind: 'Async.Pending', value: null }
-b: { kind: 'Result.Ok', value: { kind: 'Async.Pending', value: null } }
+a: { kind: 'Async.Pending', value: promiseOfAge }
+b: { kind: 'Result.Ok', value: { kind: 'Async.Pending', value: promiseOfAge } }
 
 // age is Ready with Err, name is Pending
-a: { kind: 'Async.Pending', value: null }
+a: { kind: 'Async.Pending', value: promiseOfName }
 b: { kind: 'Result.Err', value: null }
 
 // name is Ready with Ok
@@ -492,8 +492,8 @@ The executor builds the object of a selection set once, from the values of its s
 
 This is `PetDetails` of the section "Entries" on the record of Makayla.
 
-1. The executor constructs `name` and `age`. Their values are the cells N and A of the store, and both hold `Pending`. It builds the object `{ name: N, age: A }`, and `PetDetails` gets the cell of the selection set as `data`. The component calls `useCell(data)`, the cell of the selection set subscribes to N and A, and `data` holds `{ kind: 'Async.Pending', value: null }`.
-2. The store sets A to `Ready(Ok(3))`. The selection set computes its value again from what N and A hold. `name` is still `Pending`, so `data` holds a `Pending` value.
+1. The executor constructs `name` and `age`. Their values are the cells N and A of the store, and both hold `Pending`. It builds the object `{ name: N, age: A }`, and `PetDetails` gets the cell of the selection set as `data`. The component calls `useCell(data)`, the cell of the selection set subscribes to N and A, and `data` holds the `Pending` value of A.
+2. The store sets A to `Ready(Ok(3))`. The selection set computes its value again from what N and A hold. `name` is still `Pending`, so `data` holds the `Pending` value of N.
 3. The store sets N to `Ready(Ok('Makayla'))`, and `data` holds `Ready(Ok({ name: 'Makayla', age: { kind: 'Result.Ok', value: 3 } }))`.
 
 ### The differences from upstream

@@ -40,7 +40,7 @@ const petsAfterTheResponse = {
   },
 };
 
-// after. `data` is one cell. It holds `{ kind: 'Async.Pending', value: null }` first.
+// after. `data` is one cell. It holds `Async.Pending` first.
 type After = ReadonlyCell<
   Async<Result<{ pets: ReadonlyArray<{ id: string; name: string }> }>>
 >;

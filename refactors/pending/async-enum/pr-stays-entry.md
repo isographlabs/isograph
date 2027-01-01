@@ -75,7 +75,7 @@ data: ReadonlyCell<Async<{ readonly microchip: Option<string> }>>;
    ```
 
 7. Makayla has no microchip, so the value of step 0 is `{ kind: 'Option.None', value: null }`. The `Variants` has no arm for `Option.None`, so the walk of `valueOfSelectionSet` ends there and collects no cell. `data` holds `{ kind: 'Async.Ready', value: { microchip: { kind: 'Option.None', value: null } } }`.
-8. Mimi has a microchip, so the value of step 0 is `{ kind: 'Option.Some', value: C }` with a cell `C`. The walk takes the arm of `Option.Some` and collects `C`. While `C` holds `Pending`, the walk records it for the entry `'Async.Ready'`, and `data` holds `{ kind: 'Async.Pending', value: null }`.
+8. Mimi has a microchip, so the value of step 0 is `{ kind: 'Option.Some', value: C }` with a cell `C`. The walk takes the arm of `Option.Some` and collects `C`. While `C` holds `Pending`, the walk records it for the entry `'Async.Ready'`, and `data` holds the `Pending` value of `C`.
 9. `C` then holds `{ kind: 'Async.Ready', value: '900182' }`. Nothing is recorded, and `data` holds `{ kind: 'Async.Ready', value: { microchip: { kind: 'Option.Some', value: '900182' } } }`.
 
 A `*_` can be for a `Cell` layer, and the cell then stays at the field. A name further from the field is for a layer inside that cell, so it gets the error of rule 4 of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md).
