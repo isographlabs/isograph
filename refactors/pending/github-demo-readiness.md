@@ -46,6 +46,12 @@ The same distinction applies to [issue triage](./github-maintainer-screens.md#wh
 - If GitHub returns a GraphQL error for the checks field alongside a valid PR title, the plugin discards both results. The title can stay usable if the app requests checks separately. A [cached title can survive a failed refresh](../../demos/pets/test/graphqlPages.test.ts#L347-L367), so seeing a title tells the reviewer nothing about whether the latest refresh succeeded.
 - Once the plugin supports connections, a count refresh that selects only `isResolved` could add a thread to a shared list while the open file tree waits for its `path`. The [Pets test](../../demos/pets/test/graphqlPages.test.ts#L204-L220) shows this behavior with two selections on one list. The missing fields need a request.
 
+## What can wait until after the first review?
+
+The plugin [has no subscriptions](../../docs-website/docs/plugins/graphql-reference.md#requests). A reviewer who returns to a PR can request the latest head and threads explicitly. A live inbox that promises to wake a snoozed item on the next reply also needs a way to learn about changes while the page stays open.
+
+The [store keeps every requested cell](../../crates/graphql_plugin/src/store.ts#L66-L76) for its lifetime, including different arguments for each page. Leaving a PR releases the view’s subscriptions. The store can still retain the PR data. A long session across many repositories needs a way to bound retention. Neither a Cell nor [a Pico computation over the same values](./github-pico-and-cells.md) decides when GitHub data is stale or safe to discard.
+
 ## How do we know the demo is usable?
 
 A reviewer publishes an inline request for changes on a private PR. The author can open the same review in GitHub. If the response is lost, the reviewer can find the published review before sending a duplicate. After the author pushes, the reviewer can find the original comment, compare the fix and resolve the thread. Both counts stay correct even if an earlier read finishes last.
