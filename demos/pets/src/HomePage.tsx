@@ -1,6 +1,7 @@
 import { useCell } from '@isograph/react';
 import type { Root__HomePage__param } from './__isograph/entities/Root/fields/HomePage/param_type';
 import { iso } from './__isograph/iso';
+import makaylaPlaying from './portraits/makayla-playing.jpg';
 
 export const HomePage = iso(`
   field Root.HomePage => Cell* {
@@ -28,17 +29,31 @@ export const HomePage = iso(`
     const pets = useCell(data);
     return (
       <>
-        <h1 className="directory">
-          Meet the <em>pets</em>
-        </h1>
-        <div className="cards">
-          <Card pet={pets.makayla} />
-          <Card pet={pets.mimi} />
-          <Card pet={pets.henry} />
-          <Card pet={pets.tiberius} />
-          <Card pet={pets.kiki} />
-          <Card pet={pets.rezor} />
+        <div className="cover">
+          <h1>
+            Meet the <em>pets.</em>
+          </h1>
+          <a className="cover-photo" href="#/pets/pet-1">
+            <img
+              src={makaylaPlaying}
+              alt="Makayla playing outside with another dog"
+            />
+            <span>
+              Meet Makayla <i aria-hidden="true">↗</i>
+            </span>
+          </a>
         </div>
+        <section className="directory" aria-labelledby="directory-heading">
+          <h2 id="directory-heading">Pet directory</h2>
+          <div className="cards">
+            <Card pet={pets.makayla} />
+            <Card pet={pets.mimi} />
+            <Card pet={pets.henry} />
+            <Card pet={pets.tiberius} />
+            <Card pet={pets.kiki} />
+            <Card pet={pets.rezor} />
+          </div>
+        </section>
       </>
     );
   };

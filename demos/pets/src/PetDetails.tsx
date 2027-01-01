@@ -45,12 +45,20 @@ export const PetDetails = iso(`
             ? 'You own this pet.'
             : 'You do not own this pet.'}
         </p>
-        <h2>Nicknames</h2>
-        <p>{nicknames.length === 0 ? 'None' : nicknames.join(', ')}</p>
-        <h2>Favorite phrase</h2>
-        <p>{favoritePhrase.value.value ?? 'None'}</p>
-        <h2>Check-ins</h2>
-        <p>{checkIns.value.value.length}</p>
+        <div className="facts">
+          <div>
+            <h2>Nicknames</h2>
+            <p>{nicknames.length === 0 ? 'None' : nicknames.join(', ')}</p>
+          </div>
+          <div>
+            <h2>Favorite phrase</h2>
+            <p>{favoritePhrase.value.value ?? 'None'}</p>
+          </div>
+          <div>
+            <h2>Check-ins</h2>
+            <p>{checkIns.value.value.length}</p>
+          </div>
+        </div>
       </>
     );
   };

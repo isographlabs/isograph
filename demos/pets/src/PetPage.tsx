@@ -24,9 +24,12 @@ export const PetPage = iso(`
     const { PetCard, loadDetails } = page.value.value.value.pet;
     return (
       <>
-        <a className="back" href="#/">
-          All pets
-        </a>
+        <nav className="profile-nav" aria-label="Breadcrumb">
+          <a className="back" href="#/">
+            All pets
+          </a>
+          <span aria-current="page">Pet profile</span>
+        </nav>
         <article className="profile">
           <div role="heading" aria-level={1}>
             <PetCard />

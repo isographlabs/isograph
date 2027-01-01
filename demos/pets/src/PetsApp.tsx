@@ -45,16 +45,19 @@ export function App() {
 
   return (
     <>
-      <header>
-        <a href="#/">
-          <img src={paw} alt="" width="36" height="36" />
+      <header className="masthead">
+        <a className="wordmark" href="#/" aria-label="Pets home">
+          <img src={paw} alt="" width="32" height="32" />
           Pets
         </a>
-        <span>Isograph GraphQL demo</span>
+        <a className="directory-link" href="#/">
+          Pet directory
+        </a>
       </header>
       <main>
         <Page />
       </main>
+      <footer>Isograph GraphQL demo</footer>
     </>
   );
 }
