@@ -12,6 +12,7 @@ use lsp_types::request::{Initialize, Request as _, Shutdown};
 use prelude::Postfix;
 use serde::Deserialize;
 
+use crate::discover::ConfigPath;
 use crate::lsp_client::{ConnectError, DaemonExit, DaemonNotRunning};
 use crate::lsp_frame::{Frame, ReadMessageError};
 use crate::lsp_without_daemon::NoDaemon;
@@ -27,7 +28,7 @@ pub(crate) const CRASH_PERIOD: Duration = Duration::from_mins(3);
 #[derive(Debug)]
 pub(crate) enum ProxyEvent {
     Editor(StreamEvent),
-    Connected,
+    Connected(ConfigPath),
     DaemonMessage(Frame),
     DaemonClosed(DaemonClosedEvent),
     ReconnectFailed(ReconnectFailedEvent),
@@ -56,6 +57,7 @@ pub(crate) enum ProxyEffect {
     WriteEditor(Outgoing),
     WriteDaemon(Outgoing),
     Reconnect,
+    CapabilitiesChanged(ConfigPath),
     Report(ProxyError),
     Exit(ExitCode),
 }
@@ -82,8 +84,8 @@ pub(crate) enum ProxyError {
     NoDaemon(NoDaemon),
 }
 
-#[derive(Default)]
 pub(crate) struct ProxyState {
+    config: ConfigPath,
     handshake: Handshake,
     documents: BTreeMap<lsp_types::Uri, lsp_types::TextDocumentItem>,
     server: ServerConnection,
@@ -99,6 +101,18 @@ struct ServerConnection {
 }
 
 impl ProxyState {
+    pub(crate) fn new(config: ConfigPath) -> Self {
+        Self {
+            config,
+            handshake: Handshake::NotStarted,
+            documents: BTreeMap::new(),
+            server: ServerConnection::default(),
+            connection: Connection::Open,
+            recent_crashes: Vec::new(),
+            shutdown: None,
+        }
+    }
+
     pub(crate) fn is_connected(&self) -> bool {
         matches!(self.connection, Connection::Open)
             && matches!(
@@ -113,8 +127,8 @@ enum Handshake {
     #[default]
     NotStarted,
     Requested(InitializeRequest),
-    Answered(EditorInitialize),
-    Initialized(EditorInitialize),
+    Answered(InitializedServer),
+    Initialized(InitializedServer),
 }
 
 struct InitializeRequest {
@@ -123,6 +137,11 @@ struct InitializeRequest {
 }
 
 struct EditorInitialize(serde_json::Value);
+
+struct InitializedServer {
+    initialize: EditorInitialize,
+    capabilities: serde_json::Value,
+}
 
 #[derive(Default)]
 enum Connection {
@@ -137,7 +156,10 @@ enum Connection {
 
 pub(crate) fn handle(state: &mut ProxyState, event: ProxyEvent) -> Vec<ProxyEffect> {
     match event {
-        ProxyEvent::Connected => Vec::new(),
+        ProxyEvent::Connected(config) => {
+            state.config = config;
+            Vec::new()
+        }
         ProxyEvent::Editor(StreamEvent::Message(frame)) => from_editor(state, frame),
         ProxyEvent::Editor(StreamEvent::Ended) => ProxyEffect::Exit(ExitCode::SUCCESS).wrap_vec(),
         ProxyEvent::Editor(StreamEvent::Failed(error)) => vec![
@@ -354,7 +376,7 @@ fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
         {
             match response.error.as_ref() {
                 Some(error) => give_up(state, NoDaemon::Initialize(error.message.clone())),
-                None => finish_replay(state),
+                None => finish_replay(state, response),
             }
         }
         Message::Response(response) => {
@@ -363,7 +385,10 @@ fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
                     if response.error.is_some() {
                         Handshake::NotStarted
                     } else {
-                        Handshake::Answered(request.initialize)
+                        Handshake::Answered(InitializedServer {
+                            initialize: request.initialize,
+                            capabilities: capabilities(response).clone(),
+                        })
                     }
                 }
                 handshake => handshake,
@@ -449,12 +474,12 @@ fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
                 .to(),
             )));
         }
-        Handshake::Answered(initialize) | Handshake::Initialized(initialize) => {
+        Handshake::Answered(server) | Handshake::Initialized(server) => {
             effects.push(ProxyEffect::WriteDaemon(Outgoing::Composed(
                 Request {
                     id: proxy_initialize_id(),
                     method: Initialize::METHOD.to_owned(),
-                    params: initialize.0.clone(),
+                    params: server.initialize.0.clone(),
                 }
                 .to(),
             )));
@@ -466,30 +491,36 @@ fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
     effects
 }
 
-fn finish_replay(state: &mut ProxyState) -> Vec<ProxyEffect> {
+fn finish_replay(state: &mut ProxyState, response: &Response) -> Vec<ProxyEffect> {
     let queue = match mem::take(&mut state.connection) {
         Connection::Open | Connection::Lost(_) => Vec::new(),
         Connection::Replaying(queue) => queue,
     };
-    let mut effects = match state.handshake {
-        Handshake::Initialized(_) => std::iter::once(
-            Notification {
-                method: Initialized::METHOD.to_owned(),
-                params: serde_json::json!({}),
-            }
-            .to::<Message>(),
-        )
-        .chain(state.documents.values().map(|document| {
-            Notification {
-                method: DidOpenTextDocument::METHOD.to_owned(),
-                params: serde_json::json!({ "textDocument": document }),
-            }
-            .to()
-        }))
-        .map(|message| ProxyEffect::WriteDaemon(Outgoing::Composed(message)))
-        .collect::<Vec<_>>(),
-        Handshake::NotStarted | Handshake::Requested(_) | Handshake::Answered(_) => Vec::new(),
-    };
+    let mut effects = Vec::new();
+    if let Handshake::Answered(server) | Handshake::Initialized(server) = &state.handshake
+        && server.capabilities.reference() != capabilities(response)
+    {
+        effects.push(ProxyEffect::CapabilitiesChanged(state.config.clone()));
+    }
+    if let Handshake::Initialized(_) = state.handshake {
+        effects.extend(
+            std::iter::once(
+                Notification {
+                    method: Initialized::METHOD.to_owned(),
+                    params: serde_json::json!({}),
+                }
+                .to::<Message>(),
+            )
+            .chain(state.documents.values().map(|document| {
+                Notification {
+                    method: DidOpenTextDocument::METHOD.to_owned(),
+                    params: serde_json::json!({ "textDocument": document }),
+                }
+                .to()
+            }))
+            .map(|message| ProxyEffect::WriteDaemon(Outgoing::Composed(message))),
+        );
+    }
     effects.extend(queue.into_iter().map(|frame| to_daemon(state, frame)));
     effects
 }
@@ -498,8 +529,16 @@ fn proxy_initialize_id() -> RequestId {
     RequestId::from(PROXY_INITIALIZE_ID.to_owned())
 }
 
+fn capabilities(response: &Response) -> &serde_json::Value {
+    response
+        .result
+        .as_ref()
+        .map_or(&serde_json::Value::Null, |result| &result["capabilities"])
+}
+
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::process::ExitCode;
     use std::time::{Duration, Instant};
 
@@ -515,9 +554,13 @@ mod tests {
         CRASH_PERIOD, DaemonClosedEvent, MAX_RESTARTS, Outgoing, ProxyEffect, ProxyEvent,
         ProxyState, ReconnectFailedEvent, StreamEvent, handle, proxy_initialize_id,
     };
-    use crate::discover::PortError;
+    use crate::discover::{PortError, config_path_for_test};
     use crate::lsp_client::{ConnectError, DaemonExit};
     use crate::lsp_frame::Frame;
+
+    fn proxy_state() -> ProxyState {
+        ProxyState::new(config_path_for_test(Path::new(env!("CARGO_MANIFEST_DIR"))))
+    }
 
     fn from_editor(message: impl Into<Message>) -> ProxyEvent {
         ProxyEvent::Editor(StreamEvent::Message(Frame {
@@ -527,9 +570,13 @@ mod tests {
     }
 
     fn initialized_by_daemon(id: RequestId) -> ProxyEvent {
+        initialize_response(id, serde_json::json!({ "capabilities": {} }))
+    }
+
+    fn initialize_response(id: RequestId, result: serde_json::Value) -> ProxyEvent {
         ProxyEvent::DaemonMessage(Frame {
             bytes: Vec::new(),
-            message: Response::new_ok(id, serde_json::json!({})).to(),
+            message: Response::new_ok(id, result).to(),
         })
     }
 
@@ -561,7 +608,7 @@ mod tests {
 
     #[test]
     fn the_crash_after_the_last_restart_clears_the_diagnostics_and_ends_the_proxy() {
-        let mut state = ProxyState::default();
+        let mut state = proxy_state();
         let start = Instant::now();
         handle(&mut state, initialize());
         crash_until_the_limit(&mut state, start);
@@ -600,7 +647,7 @@ mod tests {
 
     #[test]
     fn a_crash_before_the_crash_period_does_not_count() {
-        let mut state = ProxyState::default();
+        let mut state = proxy_state();
         let start = Instant::now();
         crash(&mut state, start);
         crash_until_the_limit(&mut state, start + CRASH_PERIOD + Duration::from_secs(1));
@@ -608,7 +655,7 @@ mod tests {
 
     #[test]
     fn a_daemon_that_dies_before_the_connection_opens_counts_as_a_crash() {
-        let mut state = ProxyState::default();
+        let mut state = proxy_state();
         let at = Instant::now();
         handle(&mut state, initialize());
         crash(&mut state, at);
@@ -638,7 +685,7 @@ mod tests {
 
     #[test]
     fn a_crash_after_shutdown_answers_it_and_starts_no_daemon() {
-        let mut state = ProxyState::default();
+        let mut state = proxy_state();
         handle(&mut state, initialize());
         let shutdown = Request {
             id: RequestId::from(2),
@@ -658,7 +705,7 @@ mod tests {
 
     #[test]
     fn the_message_about_the_crashes_waits_for_the_editor_to_send_initialize() {
-        let mut state = ProxyState::default();
+        let mut state = proxy_state();
         let start = Instant::now();
         crash_until_the_limit(&mut state, start);
         assert!(crash(&mut state, start).is_empty());
@@ -674,7 +721,7 @@ mod tests {
 
     #[test]
     fn the_proxy_reports_a_failed_private_initialize_before_replaying_requests() {
-        let mut state = ProxyState::default();
+        let mut state = proxy_state();
         handle(
             &mut state,
             from_editor(Request::new(
@@ -730,9 +777,17 @@ mod tests {
 
     #[test]
     fn a_new_daemon_receives_the_last_text_of_each_open_document() {
-        let mut state = ProxyState::default();
+        let mut state = proxy_state();
         handle(&mut state, initialize());
-        handle(&mut state, initialized_by_daemon(RequestId::from(1)));
+        let legend = |types: [&str; 2]| {
+            serde_json::json!({
+                "capabilities": { "semanticTokensProvider": { "legend": { "tokenTypes": types, "tokenModifiers": [] } } }
+            })
+        };
+        handle(
+            &mut state,
+            initialize_response(RequestId::from(1), legend(["keyword", "type"])),
+        );
         let document = |uri: &str, version: i32, text: &str| {
             serde_json::json!({
                 "uri": uri, "languageId": "typescript", "version": version, "text": text
@@ -803,10 +858,19 @@ mod tests {
             assert!(handle(&mut state, ProxyEvent::Editor(StreamEvent::Message(frame))).is_empty());
             bytes
         });
-        assert!(handle(&mut state, ProxyEvent::Connected).is_empty());
+        let config = config_path_for_test(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("replacement")
+                .as_path(),
+        );
+        assert!(handle(&mut state, ProxyEvent::Connected(config.clone())).is_empty());
 
-        let effects = handle(&mut state, initialized_by_daemon(proxy_initialize_id()));
+        let effects = handle(
+            &mut state,
+            initialize_response(proxy_initialize_id(), legend(["type", "keyword"])),
+        );
         let [
+            ProxyEffect::CapabilitiesChanged(warned_config),
             ProxyEffect::WriteDaemon(Outgoing::Composed(Message::Notification(initialized))),
             ProxyEffect::WriteDaemon(Outgoing::Composed(Message::Notification(opened))),
             ProxyEffect::WriteDaemon(Outgoing::Forwarded(change)),
@@ -815,6 +879,7 @@ mod tests {
         else {
             panic!("the proxy initializes, opens the document and forwards the queued messages");
         };
+        assert_eq!(warned_config, &config);
         assert_eq!(initialized.method, Initialized::METHOD);
         assert_eq!(opened.method, DidOpenTextDocument::METHOD);
         assert_eq!(change, &changed_bytes);
@@ -823,5 +888,20 @@ mod tests {
             opened.params,
             serde_json::json!({ "textDocument": document(open, 2, "b") })
         );
+    }
+
+    #[test]
+    fn a_replacement_daemon_with_different_server_info_does_not_warn_the_editor() {
+        let mut state = proxy_state();
+        handle(&mut state, initialize());
+        handle(&mut state, initialized_by_daemon(RequestId::from(1)));
+        crash(&mut state, Instant::now());
+        let response = initialize_response(
+            proxy_initialize_id(),
+            serde_json::json!({
+                "capabilities": {}, "serverInfo": { "name": "replacement" }
+            }),
+        );
+        assert!(handle(&mut state, response).is_empty());
     }
 }

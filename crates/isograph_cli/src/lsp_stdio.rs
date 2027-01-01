@@ -9,13 +9,13 @@ use std::time::Instant;
 use crossbeam::channel::{Receiver, Sender};
 use isograph_compiler::CompilationProfile;
 use lsp_server::{Message, Response};
-use lsp_types::notification::{Exit, Notification};
+use lsp_types::notification::{Exit, Notification, ShowMessage};
 use lsp_types::request::{Formatting, GotoDefinition, References, Request, WillSaveWaitUntil};
 use prelude::Postfix;
 
 use crate::LspArgs;
 use crate::daemon::connect_without_config;
-use crate::discover::DiscoverError;
+use crate::discover::{ConfigPath, DiscoverError};
 use crate::lsp_client::{
     ConnectError, DaemonConnection, DaemonProcess, LspError, connect, current_exe,
 };
@@ -59,12 +59,12 @@ pub fn run<TProfile: CompilationProfile>(args: &LspArgs) -> ExitCode {
         .and_then(|executable| {
             let daemon = spawn_connect(executable.clone(), args.id.config.clone(), events.clone());
             match received.recv().expect("the proxy owns a sender") {
-                ProxyEvent::Connected => (executable, daemon).wrap_ok(),
+                ProxyEvent::Connected(config) => (executable, daemon, config).wrap_ok(),
                 ProxyEvent::ReconnectFailed(failed) => failed.error.wrap_err(),
                 _ => unreachable!("only the connection worker can send the first event"),
             }
         });
-    let (executable, daemon) = match connected {
+    let (executable, daemon, config) = match connected {
         Ok(connected) => connected,
         Err(error) => {
             let reason = match error {
@@ -99,6 +99,7 @@ pub fn run<TProfile: CompilationProfile>(args: &LspArgs) -> ExitCode {
             stdout: io::stdout(),
             daemon,
         },
+        config,
     )
 }
 
@@ -175,8 +176,9 @@ fn spawn_connect(
                 to_daemon,
                 from_daemon,
                 process,
+                config,
             }) => {
-                if events.send(ProxyEvent::Connected).is_err() {
+                if events.send(ProxyEvent::Connected(config)).is_err() {
                     return;
                 }
                 spawn_daemon_reader(from_daemon, process, events);
@@ -221,8 +223,12 @@ fn read_stream(
 
 /// The editor's `Ended` and `Failed` exit, and its reader sends one of them, so
 /// the channel does not close while this runs.
-fn run_event_loop(received: &Receiver<ProxyEvent>, mut io: ProxyIo<'_>) -> ExitCode {
-    let mut state = ProxyState::default();
+fn run_event_loop(
+    received: &Receiver<ProxyEvent>,
+    mut io: ProxyIo<'_>,
+    config: ConfigPath,
+) -> ExitCode {
+    let mut state = ProxyState::new(config);
     let code = received
         .iter()
         .try_for_each(|event| {
@@ -237,11 +243,12 @@ fn run_event_loop(received: &Receiver<ProxyEvent>, mut io: ProxyIo<'_>) -> ExitC
 
 #[expect(clippy::print_stderr)]
 fn perform(io: &mut ProxyIo<'_>, effect: ProxyEffect) -> ControlFlow<ExitCode> {
+    let mut write_editor = |outgoing| match write(&mut io.stdout, outgoing) {
+        Ok(()) => ControlFlow::Continue(()),
+        Err(_) => ControlFlow::Break(ExitCode::SUCCESS),
+    };
     match effect {
-        ProxyEffect::WriteEditor(outgoing) => match write(&mut io.stdout, outgoing) {
-            Ok(()) => ControlFlow::Continue(()),
-            Err(_) => ControlFlow::Break(ExitCode::SUCCESS),
-        },
+        ProxyEffect::WriteEditor(outgoing) => write_editor(outgoing),
         ProxyEffect::WriteDaemon(outgoing) => {
             let _ = io.daemon.sender.send(outgoing);
             ControlFlow::Continue(())
@@ -258,6 +265,11 @@ fn perform(io: &mut ProxyIo<'_>, effect: ProxyEffect) -> ControlFlow<ExitCode> {
             eprintln!("{error}");
             ControlFlow::Continue(())
         }
+        ProxyEffect::CapabilitiesChanged(config) => {
+            let warning =
+                capabilities_changed(crate::executable_name().as_str(), config.reference());
+            write_editor(Outgoing::Composed(warning))
+        }
         ProxyEffect::Exit(code) => ControlFlow::Break(code),
     }
 }
@@ -272,11 +284,55 @@ fn write(writer: &mut impl Write, outgoing: Outgoing) -> io::Result<()> {
     }
 }
 
+fn capabilities_changed(executable: &str, config: &ConfigPath) -> Message {
+    let executable = shell_argument(executable);
+    let command = if cfg!(windows) {
+        format!("In PowerShell, run `& {executable} restart --config")
+    } else {
+        format!("Run `{executable} restart --config")
+    };
+    let run = match config.path().as_path().to_str() {
+        Some(path) => format!("{command} {}`", shell_argument(path)),
+        None => format!("{command}` followed by the original config path"),
+    };
+    lsp_server::Notification::new(
+        ShowMessage::METHOD.to_owned(),
+        lsp_types::ShowMessageParams {
+            typ: lsp_types::MessageType::WARNING,
+            message: format!(
+                "The Isograph daemon advertised different editor capabilities. {run}, then restart the language server."
+            ),
+        },
+    )
+    .to()
+}
+
+fn shell_argument(value: &str) -> String {
+    if !value.is_empty()
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-._/".contains(&c))
+    {
+        return value.to_owned();
+    }
+    #[cfg(windows)]
+    let escaped = value.chars().fold(String::new(), |mut result, c| {
+        if matches!(c, '\'' | '\u{2018}'..='\u{201b}') {
+            result.push('\'');
+        }
+        result.push(c);
+        result
+    });
+    #[cfg(not(windows))]
+    let escaped = value.replace('\'', "'\\''");
+    format!("'{escaped}'")
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{self, BufReader};
     use std::net::{Ipv4Addr, TcpListener, TcpStream};
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::process::ExitCode;
     use std::thread;
 
@@ -286,10 +342,39 @@ mod tests {
     use prelude::Postfix;
     use serde_json::json;
 
-    use super::{DaemonWriter, ProxyIo, write_daemon};
+    use super::{DaemonWriter, ProxyIo, shell_argument, write_daemon};
+    use crate::discover::config_path_for_test;
     use crate::lsp_frame::Frame;
     use crate::lsp_proxy::{Outgoing, ProxyEvent, ProxyState, StreamEvent, handle};
     use crate::{ConfigFlag, LspArgs};
+
+    #[test]
+    fn a_restart_command_quotes_a_path_with_shell_metacharacters() {
+        let argument = shell_argument("/O'Brien’s project/$version");
+        #[cfg(windows)]
+        assert_eq!(argument, "'/O''Brien'’s project/$version'");
+        #[cfg(not(windows))]
+        assert_eq!(argument, "'/O'\\''Brien’s project/$version'");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_warning_requests_the_original_config_path_when_the_filename_is_not_utf8() {
+        use crate::discover::{ConfigPath, absolute_path_for_test};
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let path = absolute_path_for_test(OsStr::from_bytes(b"/project/\xff.json"));
+        let config = ConfigPath::try_from(path).unwrap();
+        let Message::Notification(warning) = super::capabilities_changed("isograph", &config)
+        else {
+            panic!("the warning is a notification");
+        };
+        assert_eq!(
+            warning.params["message"],
+            "The Isograph daemon advertised different editor capabilities. Run `isograph restart --config` followed by the original config path, then restart the language server."
+        );
+    }
 
     #[test]
     fn the_writer_flushes_queued_frames_before_the_proxy_exits() {
@@ -313,7 +398,8 @@ mod tests {
             daemon: DaemonWriter { sender, worker },
         };
         let id = RequestId::from(1);
-        let mut state = ProxyState::default();
+        let mut state =
+            ProxyState::new(config_path_for_test(Path::new(env!("CARGO_MANIFEST_DIR"))));
         handle(
             &mut state,
             ProxyEvent::Editor(StreamEvent::Message(Frame {
