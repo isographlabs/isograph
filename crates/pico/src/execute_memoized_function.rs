@@ -8,7 +8,7 @@ use crate::{
     derived_node::{DerivedNode, DerivedNodeId},
     dyn_eq::DynEq,
     epoch::Epoch,
-    intern::Key,
+    interned_ids::Key,
 };
 
 pub enum DidRecalculate {

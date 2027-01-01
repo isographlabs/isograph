@@ -55,7 +55,7 @@ The generated `Display` impl interpolates `$named` inside a string literal, wher
         }
 ```
 
-The one invocation in the workspace is `u64_newtype!(HashKey)` in `crates/pico/src/intern.rs`; `HashKey` gains the intended `HashKey(42)` form. Nothing formats a `HashKey` with `Display` today, so no output changes anywhere.
+The one invocation in the workspace is `u64_newtype!(HashKey)` in `crates/pico/src/interned_ids.rs`; `HashKey` gains the intended `HashKey(42)` form. Nothing formats a `HashKey` with `Display` today, so no output changes anywhere.
 
 The crate has no tests; this adds the first one. The macro expansion references `serde::Serialize` and `serde::Deserialize`, so invoking the macro inside the crate requires serde as a dev-dependency:
 

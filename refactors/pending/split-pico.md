@@ -90,11 +90,11 @@ workspace = true
 ```rust
 // from crates/pico_types/src/lib.rs
 mod index;
-mod intern;
+mod interned_ids;
 mod source;
 
 pub use index::*;
-pub use intern::*;
+pub use interned_ids::*;
 pub use source::*;
 ```
 
@@ -126,10 +126,10 @@ impl<T> fmt::Debug for Index<T> {
 }
 ```
 
-`Key`, `ParamId`, `HashId` are origin `crates/pico/src/intern.rs`. Delta: `use crate::SourceId` resolves in this crate.
+`Key`, `ParamId`, `HashId` are origin `crates/pico/src/interned_ids.rs`. Delta: `use crate::SourceId` resolves in this crate.
 
 ```rust
-// from crates/pico_types/src/intern.rs
+// from crates/pico_types/src/interned_ids.rs
 use intern::InternSerdes;
 use intern::{InternId, intern_struct};
 use serde::{Deserialize, Serialize};
@@ -277,7 +277,7 @@ Who calls it: `common_lang_types` (`Index`, `Source`, `Singleton`, `Key`). `pico
 
 ### `pico`
 
-The engine crate. Origin `crates/pico`. Delta after change 1: depends on `pico_types`, re-exports it, `source.rs` is only `SourceNode`, `intern.rs` and `index.rs` are gone. `pico_macros` stays a `[dependencies]` entry until change 2.
+The engine crate. Origin `crates/pico`. Delta after change 1: depends on `pico_types`, re-exports it, `source.rs` is only `SourceNode`, `interned_ids.rs` and `index.rs` are gone. `pico_macros` stays a `[dependencies]` entry until change 2.
 
 ```toml
 # from crates/pico/Cargo.toml
@@ -339,7 +339,7 @@ pub use view::*;
 pub use with_serialize::*;
 ```
 
-Origin: `crates/pico/src/lib.rs`. Delta: `mod index` and `mod intern` are gone; `pub use pico_types::*` replaces `pub use index::*` and `pub use intern::*`. `intern_value` and `intern_ref` stay in `database.rs` and still come through `pub use database::*`.
+Origin: `crates/pico/src/lib.rs`. Delta: `mod index` and `mod interned_ids` are gone; `pub use pico_types::*` replaces `pub use index::*` and `pub use interned_ids::*`. `intern_value` and `intern_ref` stay in `database.rs` and still come through `pub use database::*`.
 
 `Database` is origin `crates/pico/src/database.rs`. No delta to the trait.
 
@@ -532,7 +532,7 @@ Who calls it: `IsographDb` (`Db`), `DiskFile` (`Source`), `CompilerConfig` (`Sin
 
 ## Change 1: `pico_types`
 
-Add the crate. Move `index.rs`, `intern.rs`, and the `Source` / `Singleton` / `SourceId` half of `source.rs` as above. `pico` re-exports `pico_types`. `pico/src/intern.rs` and `pico/src/index.rs` are deleted. `pico/src/source.rs` is `SourceNode` only.
+Add the crate. Move `index.rs`, `interned_ids.rs`, and the `Source` / `Singleton` / `SourceId` half of `source.rs` as above. `pico` re-exports `pico_types`. `pico/src/interned_ids.rs` and `pico/src/index.rs` are deleted. `pico/src/source.rs` is `SourceNode` only.
 
 `common_lang_types` depends on `pico_types`, not `pico`.
 
@@ -565,7 +565,7 @@ The `CurrentWorkingDirectory` impls are verbatim. `s.finish().to()` still needs 
 
 `isograph_cli` still `use pico::{Database, SourceId, Storage}` and `use pico_macros::{Db, Source}`. Those names resolve through the re-export. No CLI edit in this change.
 
-Pico modules that path through `crate::index`, `crate::intern`, or `crate::source::{Source, SourceId}` use the re-export instead. Origin of each `use` is the current file. Delta: `index::Index` is `Index`, `intern::{Key, ParamId}` is `{Key, ParamId}`, `intern::Key` is `Key`, `source::{Source, SourceId, SourceNode}` is `{Source, SourceId, SourceNode}` (`SourceNode` is still `crate::source::SourceNode`; pulling it from the crate root is the same after `pub use source::*`).
+Pico modules that path through `crate::index`, `crate::interned_ids`, or `crate::source::{Source, SourceId}` use the re-export instead. Origin of each `use` is the current file. Delta: `index::Index` is `Index`, `interned_ids::{Key, ParamId}` is `{Key, ParamId}`, `interned_ids::Key` is `Key`, `source::{Source, SourceId, SourceNode}` is `{Source, SourceId, SourceNode}` (`SourceNode` is still `crate::source::SourceNode`; pulling it from the crate root is the same after `pub use source::*`).
 
 ```rust
 // from crates/pico/src/database.rs

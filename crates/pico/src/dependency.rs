@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use crate::{derived_node::DerivedNodeId, epoch::Epoch, intern::Key};
+use crate::{derived_node::DerivedNodeId, epoch::Epoch, interned_ids::Key};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Dependency {

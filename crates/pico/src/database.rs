@@ -6,7 +6,7 @@ use crate::{
     dyn_eq::DynEq,
     epoch::Epoch,
     index::Index,
-    intern::{Key, ParamId},
+    interned_ids::{Key, ParamId},
     macro_fns::{hash, init_param_vec},
     source::{Source, SourceId, SourceNode},
 };

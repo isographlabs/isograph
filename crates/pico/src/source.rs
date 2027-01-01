@@ -5,7 +5,7 @@ use std::{
 
 use prelude::Postfix;
 
-use crate::{HashId, ParamId, dyn_eq::DynEq, epoch::Epoch, intern::Key};
+use crate::{HashId, ParamId, dyn_eq::DynEq, epoch::Epoch, interned_ids::Key};
 
 pub trait Source {
     fn get_key(&self) -> Key;

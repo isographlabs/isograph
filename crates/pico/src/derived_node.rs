@@ -10,7 +10,7 @@ use crate::{
     dyn_eq::DynEq,
     epoch::Epoch,
     index::Index,
-    intern::{Key, ParamId},
+    interned_ids::{Key, ParamId},
 };
 
 #[derive(Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
