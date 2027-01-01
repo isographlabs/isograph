@@ -2,7 +2,9 @@
 
 The GraphQL plugin on [`i2` at `c373016711`](https://github.com/isographlabs/isograph/commit/c373016711a78069d90ba2235d159a7c71a55481) generates queries for built-in scalars and objects with an ID. The compiler and both demos now use types in front of selection sets. A reader can get [one object with `undefined` fields instead of an array](#what-gives-a-wrong-or-surprising-value).
 
-The plugin still lacks GraphQL enums, custom scalars, input objects, unions, interfaces and objects without an ID. Even with those types, the [GitHub demo needs mutations](./github-demo-readiness.md) to resolve a thread, mark a file viewed or publish a review. None of the ten open PRs generates a mutation or reports the outcome of a write to the app.
+The [remaining work](./graphql-plugin-plan.md) maps these findings to proposed PRs and separates the dependencies between them from the order of the existing branches.
+
+The plugin still lacks GraphQL enums, custom scalars, input objects, unions, interfaces and objects without an ID. The [mutation work](./graphql-plugin/graphql-mutation-planning.md) uses those types to resolve a thread, mark a file viewed or publish a review. None of the ten open PRs generates a mutation or reports the outcome of a write to the app.
 
 On January 2, 2027, GitHub reports conflicts with `i2` for [#2468](https://github.com/isographlabs/isograph/pull/2468) and [#2474](https://github.com/isographlabs/isograph/pull/2474). The other eight PRs target branches in the same stack as #2468. The recommendations below remain open for the owner.
 
@@ -101,7 +103,7 @@ The rule of the plugin is to create as few requests as possible ([AGENTS.md](../
 
 - The plugin has no mutations, no subscriptions and no garbage collection of the store. One entry in `errors` makes the whole request fail ([graphql-error-of-one-field](../../crates/isograph_cli/tests/fixtures/compile/graphql-error-of-one-field/run.expected)). The owner accepts this for now.
 - The owner wants these later: constant arguments in the text of the query, aliases of one letter, namespaces for types, a canonical field that fetches a type, a file of all queries, and objects of a type that the schema of the app does not have.
-- The section ["Names"](./graphql-plugin.md#names) of the design is not built. Namespaces replace its part about types.
+- The [mapping of GraphQL identifiers](./graphql-plugin.md#names) still leaves a decision for invalid enum values (Q124). Type namespaces are separate.
 - The queries have no name. The API of Atlassian then adds an entry to `errors`, so the request fails. This is from the list of known bugs. Not verified.
 - Editors do not send the unsaved text of a `.graphql` file. The [guide](../../docs-website/docs/plugins/graphql.md) does not say that an app needs `@isograph/disposable-types`.
 - The list of known bugs says that a very deep list type overflows the stack. It was found in an older version of the code. Not verified for `i2`.
@@ -245,7 +247,7 @@ export const DateTime = iso(`entity DateTime`)<string>();
 - To change: the type of the field gets its layers, as above.
 - Larger than the feature needs: a scalar can also be a `struct`, and the plugin then generates a conversion for its members. This is about half of the change in `lib.rs`, and it needs one of the three new functions for plugins (Q121).
 - Against the rules: the error for a scalar without a declaration is a long text with instructions. If the field simply declares its type, the compiler may already report "Entity `DateTime` is not defined." at the plugin in the config, as [plugin-api.md](../../docs-website/docs/plugins/plugin-api.md) says for other types. Not verified for a scalar.
-- Differs from the design: [graphql-plugin.md](./graphql-plugin.md#open-questions) recommends that each scalar has to be declared. The PR asks only for those that the project uses (Q120).
+- The PR requires declarations only for the scalars that the project uses. Q120 compares that policy with requiring all declarations.
 
 Finding: write it again with entities only, if the owner agrees. I am fairly sure that it gets smaller, because the part for a `struct` has functions of its own in the diff.
 
@@ -378,7 +380,7 @@ The old branches are a source of tests. More test cases for the stack are in `re
 
 ### Q120: Does a project have to declare a custom scalar that it does not use?
 
-- Yes, as [graphql-plugin.md](./graphql-plugin.md#open-questions) recommends. The compiler needs no special case. A project with the GitHub schema declares about 12 scalars at the start.
+- Yes. The compiler needs no special case. A project with the GitHub schema declares about 12 scalars at the start.
 - No, as [#2482](https://github.com/isographlabs/isograph/pull/2482) does. The plugin then checks each field, argument and input object for scalars without a declaration, and has an error of its own.
 
 ### Q121: Can a custom scalar be a `struct`?
@@ -403,5 +405,5 @@ This question only matters if Q122 is answered with an error.
 
 ### Q124: What happens to an enum value that is not a valid name in iso, such as `created_asc`?
 
-- The plugin renames it to `Created_asc`, as the section ["Names"](./graphql-plugin.md#names) says. This is a part of that section which can be built for enum values alone.
-- It is an error until that section is built. A field with such an enum cannot be selected.
+- The plugin maps it to `Created_asc`. An enum value can have its own mapping independently of the [mapping for types](./graphql-plugin.md#names).
+- The compiler reports an error. A field with that enum cannot be selected until the plugin can represent its values.
