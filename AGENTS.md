@@ -53,7 +53,7 @@ This is about the design. What gets built is still only what the owner asked for
 - The owner approves each PR before it lands. Only a strictly trivial and uncontroversial PR can land without owner approval.
 - The owner approves every code change to the core libraries that do not depend on Isograph, including trivial changes. These include `pico`, `pico_macros`, `pico-js`, the React hooks and disposable state, `reference-counted-pointer`, `prelude`, `resolve_position`, `scoped_stack` and similar libraries.
 - "LGTM" or a checked box is the approval. Land it without asking again. "I won't review it" means that the owner is away, and the PR waits.
-- Each session lands its own PRs. For work that `i2:gg3` owns, `i2:gg3` handles design and coordination and delegates as much as possible to `i2:gg4`, including implementation and landing.
+- Each session lands its own PRs. For work that `i2:gg3` owns, `i2:gg3` handles design and coordination and delegates as much as possible to `i2:gg4`, including implementation and landing. These two sessions work independently of `i2:gg1` and do not contact it.
 - If you think that a PR is bad, close it and say so. Do not ask first.
 - Do not list the open PRs for Pico and React, unless one of them blocks other work or fixes a visible bug.
 - The first line of a PR is `behavior-preserving refactor`, `behavior-preserving addition` or `not behavior-preserving`. Then `## What` and `## Why`, for someone who has not read the chat.
