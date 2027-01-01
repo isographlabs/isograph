@@ -57,11 +57,11 @@ pub enum PlanLayers {
 }
 ```
 
-A list in which no item has a removed layer has no node.
+A list has no node if its item has none. A block inside an item is a node, also if its types in front remove nothing, because its value still gets their layers.
 
 ### From the literal to the value
 
-1. The reader keeps the types in front in scope in the braces of a field with a list, and it makes a `List` node for an `Array` with a removed layer inside.
+1. The reader keeps the types in front in scope in the braces of a field with a list, and it makes a `List` node for an `Array` whose item has a node.
 
    ```ts
    // the node of `pets`, inside its removed `Cell`, `Async` and `Result`
