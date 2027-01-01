@@ -240,7 +240,19 @@ The tests are in `crates/isograph_compiler/src/iso_type_tests/types_in_front.rs`
 - A unit test in `entry_layers.rs` for each of the first five bullets under the steps of `entry_layers` asserts the `removed_by` of each layer.
 - A test in `type_layers.rs` asserts that a struct `Page<Async<String>>` has no layer, because no error message shows where the walk ends.
 
-The demo changes no declaration. The entries that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) writes into `PetDetails` and `RevealFunFact`, and the starred types of `PetCard`, have no error, so both demos compile, and that is what the demos show. A project with one of the new errors writes no generated file, so a demo cannot hold one, and the tests show the errors.
+The demo changes one declaration. [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) makes `President.funFact` a `Cell<Async<Result<String>>>`, so the entries `*catch *await funFact` that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) writes into `RevealFunFact` break rule 5: `*await` is at the `Cell` layer. This PR writes `Cell*` as the first type of that `fn`:
+
+```tsx
+// demos/presidents/src/application/components/RevealFunFact.tsx
+// President.funFact: Cell<Async<Result<String>>>. President.birthplace: Async<Result<String>>.
+loadFacts: fn() => Cell* Async(*await) Result(*catch) {
+  name
+  *catch *await funFact
+  *catch *await birthplace
+}
+```
+
+`Cell*` removes the `Cell` of `funFact` by rule 3, and it removes nothing from `birthplace`, which has no `Cell`. A starred type is no error at a field that has no layer of its type. The component does not change, because nothing reads the types in front of a selection set yet. The entries of `PetDetails` and the starred types of `PetCard` have no error, so both demos compile, and that is what the demos show. A project with one of the new errors writes no generated file, so a demo cannot hold one, and the tests show the errors.
 
 ## Checks
 
