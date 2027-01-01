@@ -22,9 +22,9 @@ import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pe
 import { Pet$friends as Pet__friends__resolver } from '../../plugins/graphql/entities/Pet/fields/friends';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request as $2$request } from '../../plugins/graphql/requests/Pet_35c6e6ce30fa9108';
-import { request as $request } from '../../plugins/graphql/requests/Pet_682dcf8d63e532be';
-import { request } from '../../plugins/graphql/requests/Query_b2f831ed7833dfcf';
+import { request as $2$request } from '../../plugins/graphql/requests/Pet_241996dfcc8cd26d';
+import { request as $request } from '../../plugins/graphql/requests/Pet_d5b6ab8a1fdafe32';
+import { request } from '../../plugins/graphql/requests/Query_bd5436ca115a1ab5';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -39,20 +39,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
           name: 'variables' as ArgumentName,
           value: {
             kind: 'List',
-            value: [
-              {
-                kind: 'Literal',
-                value: '1',
-              },
-              {
-                kind: 'Literal',
-                value: 1,
-              },
-              {
-                kind: 'Literal',
-                value: 0,
-              },
-            ],
+            value: [],
           },
         },
         {
@@ -415,16 +402,7 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
           name: 'variables' as ArgumentName,
           value: {
             kind: 'List',
-            value: [
-              {
-                kind: 'Literal',
-                value: 1,
-              },
-              {
-                kind: 'Literal',
-                value: 0,
-              },
-            ],
+            value: [],
           },
         },
         {
@@ -497,10 +475,6 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
           value: {
             kind: 'List',
             value: [
-              {
-                kind: 'Literal',
-                value: 1,
-              },
               {
                 kind: 'Variable',
                 index: 0 as VariableIndex,

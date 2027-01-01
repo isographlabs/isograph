@@ -24,7 +24,7 @@ import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pe
 import { Pet$friend as Pet__friend__resolver } from '../../plugins/graphql/entities/Pet/fields/friend';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request } from '../../plugins/graphql/requests/Query_05a5091d57c9de50';
+import { request } from '../../plugins/graphql/requests/Query_c601ad0f69af221a';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -39,16 +39,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
           name: 'variables' as ArgumentName,
           value: {
             kind: 'List',
-            value: [
-              {
-                kind: 'Literal',
-                value: '1',
-              },
-              {
-                kind: 'Literal',
-                value: '9',
-              },
-            ],
+            value: [],
           },
         },
         {

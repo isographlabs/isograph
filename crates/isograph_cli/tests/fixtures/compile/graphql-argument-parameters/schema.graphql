@@ -18,4 +18,5 @@ type Query {
   listOfIntsOrNull(value: [Int]): String!
   lists(value: [[Int!]!]!): String!
   nested(value: [[Int]]): String!
+  pair(first: String!, second: String!): String!
 }

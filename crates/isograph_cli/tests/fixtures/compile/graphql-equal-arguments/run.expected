@@ -1,11 +1,11 @@
 # fn(a: String, b: String) => Page(a, b)
 
-Arguments: [ '3', '3' ]
+Arguments: [ '1', '1' ]
 
 ## The first call
 
 Request 1:
-query ($v0: ID!, $v1: ID!, $v2: ID!, $v3: ID!) {
+query ($v0: ID!, $v1: ID!) {
   pet__v0: pet(id: $v0) {
     id
     name
@@ -13,24 +13,24 @@ query ($v0: ID!, $v1: ID!, $v2: ID!, $v3: ID!) {
   pet__v1: pet(id: $v1) {
     id
     age
-    name
   }
-  pet__v2: pet(id: $v2) {
-    id
-    name
-  }
-  pet__v3: pet(id: $v3) {
+  pet____id___s_1: pet(id: "1") {
     id
     age
+    name
+  }
+  pet____id___s_2: pet(id: "2") {
+    id
+    name
   }
 }
-Variables: { v0: '3', v1: '1', v2: '2', v3: '3' }
+Variables: { v0: '1', v1: '1' }
 Response: {
   data: {
-    pet__v0: { id: '3', name: 'Henry' },
-    pet__v1: { id: '1', age: 11, name: 'Makayla' },
-    pet__v2: { id: '2', name: 'Mimi' },
-    pet__v3: { id: '3', age: 4 }
+    pet__v0: { id: '1', name: 'Makayla' },
+    pet__v1: { id: '1', age: 11 },
+    pet____id___s_1: { id: '1', age: 11, name: 'Makayla' },
+    pet____id___s_2: { id: '2', name: 'Mimi' }
   }
 }
 
@@ -43,15 +43,13 @@ Store: {
   },
   Query: {
     __ROOT: {
-      'pet:id="3"': { __typename: 'Pet', __link: '3' },
       'pet:id="1"': { __typename: 'Pet', __link: '1' },
       'pet:id="2"': { __typename: 'Pet', __link: '2' }
     }
   },
   Pet: {
-    '1': { id: '1', age: 11, name: 'Makayla' },
-    '2': { id: '2', name: 'Mimi' },
-    '3': { id: '3', name: 'Henry', age: 4 }
+    '1': { id: '1', name: 'Makayla', age: 11 },
+    '2': { id: '2', name: 'Mimi' }
   }
 }
 
@@ -65,7 +63,7 @@ Page: {
         value: {
           name: {
             kind: 'Async.Ready',
-            value: { kind: 'Result.Ok', value: 'Henry' }
+            value: { kind: 'Result.Ok', value: 'Makayla' }
           }
         }
       }
@@ -112,7 +110,7 @@ Page: {
             kind: 'Async.Ready',
             value: {
               kind: 'Result.Ok',
-              value: { kind: 'Option.Some', value: 4 }
+              value: { kind: 'Option.Some', value: 11 }
             }
           }
         }
@@ -158,15 +156,13 @@ Store: {
   },
   Query: {
     __ROOT: {
-      'pet:id="3"': { __typename: 'Pet', __link: '3' },
       'pet:id="1"': { __typename: 'Pet', __link: '1' },
       'pet:id="2"': { __typename: 'Pet', __link: '2' }
     }
   },
   Pet: {
-    '1': { id: '1', age: 11, name: 'Makayla' },
-    '2': { id: '2', name: 'Mimi' },
-    '3': { id: '3', name: 'Henry', age: 4 }
+    '1': { id: '1', name: 'Makayla', age: 11 },
+    '2': { id: '2', name: 'Mimi' }
   }
 }
 

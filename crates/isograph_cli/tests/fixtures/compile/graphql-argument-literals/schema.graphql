@@ -1,5 +1,6 @@
 type Query {
   string(value: String!): String!
+  string____value___s_pet_2d1: String!
   anId(value: ID!): String!
   int(value: Int!): String!
   float(value: Float!): String!

@@ -21,6 +21,8 @@ export const rootValue = {
   listOfIntsOrNull: echo,
   lists: echo,
   nested: echo,
+  pair: ({ first, second }: { readonly first: string; readonly second: string }) =>
+    JSON.stringify([first, second]),
 };
 
 export const args = {

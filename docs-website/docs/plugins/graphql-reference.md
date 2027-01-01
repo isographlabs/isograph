@@ -113,7 +113,8 @@ A selection passes arguments by position, in the order of the schema.
 - A selection passes every argument, including one that can be `null` or that has a default value.
 - The types are those of [scalars](#scalars). An argument that can be `null` is an `Option`, so the selection passes `Option.Some(2)` or `Option.None`.
 - An argument is a value in the literal, such as `"pet-1"`, `2`, `true` or `["a", "b"]`, or a parameter of the enclosing field or `fn`. [Parameters](../parameters.md#passing-arguments) has the complete list.
-- `Option.Some(2)` sends `2`. `Option.None` omits the variable, so the server applies the argument's default if it has one. A selection cannot send an explicit `null` argument. Inside a list, `Option.None` sends `null` at the same index.
+- `Option.Some(2)` sends `2`. A literal `Option.None` leaves a whole argument out of the query. When a parameter supplies `Option.None`, the query still refers to the variable, and the request omits it from the variables object. The server applies the argument's default in either case if it has one.
+- A nullable list item stays at its original index. For an argument of type `[Int]!`, `[Option.Some(1), Option.None]` becomes `[1, null]` in the query. If a parameter supplies the whole list, the same array goes in the variables object. If a parameter supplies an item in a literal list and that parameter is `Option.None`, the request omits the variable and the server treats that item as `null`.
 
 For the field `checkIns(limit: Int, skip: Int! = 0): [CheckIn!]!` of `Pet`, this selection asks for the two latest check-ins:
 
@@ -121,7 +122,7 @@ For the field `checkIns(limit: Int, skip: Int! = 0): [CheckIn!]!` of `Pet`, this
 checkIns(Option.Some(2), 0) { location }
 ```
 
-If one selection set contains a field twice with different arguments, one of the two selections needs an [alias](../fields.md#rules-for-selections). The names in the query do not depend on this alias.
+If one selection set contains a field twice with different arguments, one of the two selections needs an [iso alias](../fields.md#rules-for-selections) to distinguish the properties in the data that the component receives. The compiler generates GraphQL response aliases independently from the iso aliases.
 
 ## Reading a value
 
@@ -180,7 +181,7 @@ import { createGraphQLStore } from './__isograph/plugins/graphql/store';
 const graphqlStore = createGraphQLStore();
 ```
 
-The store indexes plain records by GraphQL type and ID. The query record has the ID `__ROOT`. Each field key starts with the schema field name and includes the names and converted values of its supplied arguments in schema order. An omitted argument contributes nothing to the key. Two selections with different response aliases share a value when their field and arguments match.
+The store indexes plain records by GraphQL type and ID. The query record has the ID `__ROOT`. Each field key starts with the schema field name and includes the names and converted values of its supplied arguments in schema order. An omitted argument contributes nothing to the key. On the same record, a literal and a variable with the same converted value share the field key even when the queries use different response aliases. For example, `pet("pet-1")` and `pet(id)` with `id` equal to `"pet-1"` both use the key `pet:id="pet-1"`.
 
 For example, `pet(id: "pet-1") { name }` writes the link `{ __typename: 'Pet', __link: 'pet-1' }` on the query record and `name: 'Makayla'` on the pet record. A list of objects holds links at the corresponding list positions. The adapter publishes all record changes from one response together, so a reader following a changed link can read its target immediately.
 
@@ -217,7 +218,7 @@ A call of a `fn` sends one query with every field of the query type that the `fn
 
 For ``iso(`fn(id: String) => PetPage(id)`)``, this is the query, with line breaks added:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_2b05d58c03bbc62e.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_aecb344ab304b838.ts"
 query ($v0: ID!) {
   pet__v0: pet(id: $v0) {
     id
@@ -229,9 +230,10 @@ query ($v0: ID!) {
 ```
 
 - The query has no name.
-- Each object has `id` first. The other fields are in alphabetical order, and each is there once, even if several components select it.
-- Each argument is a variable, even if the literal contains the value. The variables are `$v0`, `$v1` and so on, with the type from the schema. Two arguments with the same expression and the same type share a variable.
-- A field with arguments has an alias made of its name and its variables, such as `pet__v0`. If another selection already uses the alias, the compiler adds underscores until the response key is unique.
+- Each object has `id` first. The other fields are in alphabetical order. Selections of the same field with the same arguments share one selection in the query.
+- The compiler writes constant argument values directly into the query. For example, `pet("pet-1")` becomes `pet____id___s_pet_2d1: pet(id: "pet-1")`.
+- A parameter used as an argument or as an item in a list uses a variable. The variables are `$v0`, `$v1` and so on, with the type from the schema. Two values from the same expression with the same GraphQL type share a variable.
+- The compiler uses the field name and its arguments to generate response aliases. For `pet(id: $v0)` it uses the variable identifier in `pet__v0`. An alias for a field with a literal argument includes the argument names and values, as in `pet____id___s_pet_2d1`. The compiler escapes punctuation and adds underscores when an alias would duplicate another response key.
 
 ## Nested `fn`
 
@@ -239,12 +241,12 @@ A nested `fn` leaves its fields out of the query of the page and requests them w
 
 `loadDetails: fn() => PetDetails` in a selection on a `Pet` gives the component a function `loadDetails`. A call sends this query:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_56369ebd5bac12ee.ts"
-query ($id: ID!, $v0: Int, $v1: Int!) {
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_6803eec4b609c743.ts"
+query ($id: ID!) {
   node(id: $id) {
     ... on Pet {
       id
-      checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) {
+      checkIns____skip___l_0: checkIns(skip: 0) {
         id
       }
       favoritePhrase

@@ -5,7 +5,7 @@ Arguments: []
 ## The first call
 
 Request 1:
-query ($v0: Int!, $v1: Int!) {
+{
   class
   constructor
   default
@@ -21,10 +21,10 @@ query ($v0: Int!, $v1: Int!) {
   result
   self
   value
-  variables__v0__v1: variables(self: $v0, constructor: $v1)
+  variables____self___l_1____constructor___l_2: variables(self: 1, constructor: 2)
   when
 }
-Variables: { v0: 1, v1: 2 }
+Variables: {}
 Response: {
   data: {
     class: 6,
@@ -38,7 +38,7 @@ Response: {
     result: 10,
     self: 11,
     value: 9,
-    variables__v0__v1: 3,
+    variables____self___l_1____constructor___l_2: 3,
     when: 3
   }
 }

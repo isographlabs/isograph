@@ -14,13 +14,13 @@ Variables: { v0: '1' }
 Response: { data: { pet__v0: { id: '1' } } }
 
 Request 2:
-query ($id: ID!, $v0: Int!, $v1: Int!, $v2: Int!) {
+query ($id: ID!, $v0: Int!, $v1: Int!) {
   node(id: $id) {
     ... on Pet {
       id
       friends__v0__v1: friends(first: $v0, skip: $v1) {
         id
-        friends__v0__v2: friends(first: $v0, skip: $v2) {
+        friends____first___v_v0____skip___l_0: friends(first: $v0, skip: 0) {
           id
           age
         }
@@ -29,7 +29,7 @@ query ($id: ID!, $v0: Int!, $v1: Int!, $v2: Int!) {
     }
   }
 }
-Variables: { id: '1', v0: 1, v1: 0, v2: 0 }
+Variables: { id: '1', v0: 1, v1: 0 }
 Response: {
   data: {
     node: {
@@ -37,7 +37,7 @@ Response: {
       friends__v0__v1: [
         {
           id: '2',
-          friends__v0__v2: [ { id: '1', age: 11 } ],
+          friends____first___v_v0____skip___l_0: [ { id: '1', age: 11 } ],
           name: 'Mimi'
         }
       ]

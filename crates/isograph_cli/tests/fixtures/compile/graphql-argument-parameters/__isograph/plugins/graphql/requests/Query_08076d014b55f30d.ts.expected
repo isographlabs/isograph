@@ -1,0 +1,116 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import type { GraphQLVariableIndex } from '../validateGraphqlResponse';
+import { sendRequest } from '../fetch';
+import { inputList } from '../inputList';
+import { inputOption } from '../inputOption';
+
+export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: String!, $v5: Int, $v6: Int!, $v7: [Int], $v8: Int, $v9: [String!]!) { anId__v0: anId(value: $v0) boolean__v1: boolean(value: $v1) float__v2: float(value: $v2) floatOrNull__v3: floatOrNull(value: $v3) int__v6: int(value: $v6) intOrNull__v5: intOrNull(value: $v5) intOrNull__v8: intOrNull(value: $v8) listOfIntsOrNull__v7: listOfIntsOrNull(value: $v7) listOfIntsOrNull____value___a__5b_24v5_2c_20_24v6_5d: listOfIntsOrNull(value: [$v5, $v6]) nested____value___a__5bnull_2c_20_5b_24v8_5d_5d: nested(value: [null, [$v8]]) pair____first___v_v4____second___s_Mimi: pair(first: $v4, second: \"Mimi\") string__v4: string(value: $v4) stringOrNull__v4: stringOrNull(value: $v4) strings__v9: strings(value: $v9) strings____value___a__5b_24v4_2c_20_22Mimi_22_5d: strings(value: [$v4, \"Mimi\"]) }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'anId__v0' as ResponseKey,
+    field: 'anId' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 0 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'boolean__v1' as ResponseKey,
+    field: 'boolean' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 1 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'float__v2' as ResponseKey,
+    field: 'float' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 2 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'floatOrNull__v3' as ResponseKey,
+    field: 'floatOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 3 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'int__v6' as ResponseKey,
+    field: 'int' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 6 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'intOrNull__v5' as ResponseKey,
+    field: 'intOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 5 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'intOrNull__v8' as ResponseKey,
+    field: 'intOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 8 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'listOfIntsOrNull__v7' as ResponseKey,
+    field: 'listOfIntsOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 7 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'listOfIntsOrNull____value___a__5b_24v5_2c_20_24v6_5d' as ResponseKey,
+    field: 'listOfIntsOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Variable', value: 5 as GraphQLVariableIndex }, { kind: 'GraphQLArgumentValue.Variable', value: 6 as GraphQLVariableIndex }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'nested____value___a__5bnull_2c_20_5b_24v8_5d_5d' as ResponseKey,
+    field: 'nested' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: null }, { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Variable', value: 8 as GraphQLVariableIndex }] }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'pair____first___v_v4____second___s_Mimi' as ResponseKey,
+    field: 'pair' as FieldName,
+    args: [{ name: 'first' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 4 as GraphQLVariableIndex } }, { name: 'second' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "Mimi" } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'string__v4' as ResponseKey,
+    field: 'string' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 4 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'stringOrNull__v4' as ResponseKey,
+    field: 'stringOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 4 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'strings__v9' as ResponseKey,
+    field: 'strings' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 9 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'strings____value___a__5b_24v4_2c_20_22Mimi_22_5d' as ResponseKey,
+    field: 'strings' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Variable', value: 4 as GraphQLVariableIndex }, { kind: 'GraphQLArgumentValue.Literal', value: "Mimi" }] } }],
+    nullable: [false],
+    link: null
+  }
+], [(value) => value, (value) => value, (value) => value, inputOption((value) => value), (value) => value, inputOption((value) => value), (value) => value, inputOption(inputList(inputOption((value) => value))), inputOption((value) => value), inputList((value) => value)]);

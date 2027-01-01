@@ -8,10 +8,28 @@ export type GraphQLVariableIndex = number & {
   readonly [graphQLVariableIndexBrand]: true;
 };
 export type Selections = ReadonlyArray<Selection>;
-type VariableBinding = {
+type ArgumentBinding = {
   readonly name: ArgumentName;
-  readonly value: GraphQLVariableIndex | 'Id';
+  readonly value: GraphQLArgumentValue;
 };
+export type GraphQLArgumentValue =
+  | {
+      readonly kind: 'GraphQLArgumentValue.Variable';
+      readonly value: GraphQLVariableIndex | 'Id';
+    }
+  | {
+      readonly kind: 'GraphQLArgumentValue.Literal';
+      readonly value: string | number | boolean | null;
+    }
+  | { readonly kind: 'GraphQLArgumentValue.Enum'; readonly value: string }
+  | {
+      readonly kind: 'GraphQLArgumentValue.List';
+      readonly items: ReadonlyArray<GraphQLArgumentValue>;
+    }
+  | {
+      readonly kind: 'GraphQLArgumentValue.Object';
+      readonly fields: GraphQLArguments<ArgumentBinding>;
+    };
 
 export type Link = {
   readonly type: TypeName;
@@ -22,7 +40,7 @@ export type Link = {
 export type Selection = {
   readonly responseKey: ResponseKey;
   readonly field: FieldName;
-  readonly args: GraphQLArguments<VariableBinding>;
+  readonly args: GraphQLArguments<ArgumentBinding>;
   readonly nullable: ReadonlyArray<boolean>;
   readonly link: Link | null;
 };

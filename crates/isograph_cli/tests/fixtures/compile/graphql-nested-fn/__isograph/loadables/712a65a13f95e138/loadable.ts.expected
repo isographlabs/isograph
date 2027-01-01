@@ -25,8 +25,8 @@ import type { Root__Page__output_type } from '../../entities/Root/fields/Page/ou
 import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pet/fields/age';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request as $request } from '../../plugins/graphql/requests/Pet_60a761c712b5396e';
-import { request } from '../../plugins/graphql/requests/Query_ad959d65e9182dc7';
+import { request as $request } from '../../plugins/graphql/requests/Pet_25013cf3dd147bae';
+import { request } from '../../plugins/graphql/requests/Query_1a3efa9547d927bc';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

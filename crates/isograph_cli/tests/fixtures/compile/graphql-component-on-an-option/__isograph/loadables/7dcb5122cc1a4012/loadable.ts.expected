@@ -22,7 +22,7 @@ import {
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request } from '../../plugins/graphql/requests/Query_c0a5ed699dc729db';
+import { request } from '../../plugins/graphql/requests/Query_c1c6978c744813c6';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -37,16 +37,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
           name: 'variables' as ArgumentName,
           value: {
             kind: 'List',
-            value: [
-              {
-                kind: 'Literal',
-                value: '9',
-              },
-              {
-                kind: 'Literal',
-                value: '1',
-              },
-            ],
+            value: [],
           },
         },
         {

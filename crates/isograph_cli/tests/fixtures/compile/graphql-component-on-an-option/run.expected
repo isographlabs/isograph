@@ -5,18 +5,23 @@ Arguments: []
 ## The first call
 
 Request 1:
-query ($v0: ID!, $v1: ID!) {
-  pet__v0: pet(id: $v0) {
+{
+  pet____id___s_1: pet(id: "1") {
     id
     name
   }
-  pet__v1: pet(id: $v1) {
+  pet____id___s_9: pet(id: "9") {
     id
     name
   }
 }
-Variables: { v0: '9', v1: '1' }
-Response: { data: { pet__v0: null, pet__v1: { id: '1', name: 'Makayla' } } }
+Variables: {}
+Response: {
+  data: {
+    pet____id___s_1: { id: '1', name: 'Makayla' },
+    pet____id___s_9: null
+  }
+}
 
 Store: {
   '$Request': {
@@ -27,8 +32,8 @@ Store: {
   },
   Query: {
     __ROOT: {
-      'pet:id="9"': null,
-      'pet:id="1"': { __typename: 'Pet', __link: '1' }
+      'pet:id="1"': { __typename: 'Pet', __link: '1' },
+      'pet:id="9"': null
     }
   },
   Pet: { '1': { id: '1', name: 'Makayla' } }
@@ -76,8 +81,8 @@ Store: {
   },
   Query: {
     __ROOT: {
-      'pet:id="9"': null,
-      'pet:id="1"': { __typename: 'Pet', __link: '1' }
+      'pet:id="1"': { __typename: 'Pet', __link: '1' },
+      'pet:id="9"': null
     }
   },
   Pet: { '1': { id: '1', name: 'Makayla' } }

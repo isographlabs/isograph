@@ -30,8 +30,20 @@ test.each([
         field,
         responseKey,
         args: [
-          { name: afterName, value: 0 as GraphQLVariableIndex },
-          { name: firstName, value: 1 as GraphQLVariableIndex },
+          {
+            name: afterName,
+            value: {
+              kind: 'GraphQLArgumentValue.Variable',
+              value: 0 as GraphQLVariableIndex,
+            },
+          },
+          {
+            name: firstName,
+            value: {
+              kind: 'GraphQLArgumentValue.Variable',
+              value: 1 as GraphQLVariableIndex,
+            },
+          },
         ],
         nullable: [false],
         link: null,
@@ -71,4 +83,51 @@ test.each([
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: 2 },
   });
+});
+
+test('a missing variable is omitted in an object and becomes null in a list', () => {
+  const absent = {
+    kind: 'GraphQLArgumentValue.Variable',
+    value: 0 as GraphQLVariableIndex,
+  } as const;
+  const selections = resolveGraphQLSelections(
+    [
+      {
+        field: 'count' as FieldName,
+        responseKey: 'count' as ResponseKey,
+        args: [
+          {
+            name: 'filter' as ArgumentName,
+            value: {
+              kind: 'GraphQLArgumentValue.Object',
+              fields: [
+                { name: 'after' as ArgumentName, value: absent },
+                {
+                  name: 'items' as ArgumentName,
+                  value: {
+                    kind: 'GraphQLArgumentValue.List',
+                    items: [
+                      absent,
+                      { kind: 'GraphQLArgumentValue.Enum', value: 'OPEN' },
+                    ],
+                  },
+                },
+                {
+                  name: 'limit' as ArgumentName,
+                  value: { kind: 'GraphQLArgumentValue.Literal', value: null },
+                },
+              ],
+            },
+          },
+        ],
+        nullable: [false],
+        link: null,
+      },
+    ],
+    null,
+    [],
+  );
+  expect(selections[0]?.key).toBe(
+    'count:filter={"items":[null,"OPEN"],"limit":null}',
+  );
 });

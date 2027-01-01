@@ -111,17 +111,17 @@ To get the page, the app calls an entrypoint with the store and the function fro
 iso(`fn() => HomePage`)({ graphqlStore, graphqlFetch });
 ```
 
-The call sends the query immediately, before React renders anything. It returns the page and a cleanup function, and [the introduction](../index.md#starting-the-app) shows what to do with them. One query asks for all the pets. This is the query for the two pets above, with line breaks added:
+The call sends the query immediately, before React renders anything. It returns the page and a cleanup function, and [the introduction](../index.md#starting-the-app) shows what to do with them. The plugin puts the literal IDs in one query. The query below shows the two pets above.
 
 ```graphql
-query ($v0: ID!, $v1: ID!) {
-  pet__v0: pet(id: $v0) {
+query {
+  pet____id___s_pet_2d1: pet(id: "pet-1") {
     id
     age
     name
     tagline
   }
-  pet__v1: pet(id: $v1) {
+  pet____id___s_pet_2d2: pet(id: "pet-2") {
     id
     age
     name
@@ -167,7 +167,7 @@ export const PetPage = iso(`
 });
 ```
 
-You pass arguments by position, in the order of the schema, so it's `pet(id)`. The app passes the actual ID when it calls the entrypoint:
+You pass arguments by position, in the order of the schema, so the selection is `pet(id)`. The app passes the ID when it calls the entrypoint. The plugin sends that ID as the GraphQL variable `$v0: ID!`.
 
 ```tsx title="demos/pets/src/PetsApp.tsx"
 iso(`fn(id: String) => PetPage(id)`)({ graphqlStore, graphqlFetch }, petId);
@@ -177,7 +177,7 @@ In the schema, the type of this field is `Pet` without a `!`, so the server can 
 
 ## Load more after a click
 
-On the profile, `Show more` loads the pet’s owners and the signed-in viewer in one query. The component compares the viewer’s ID with each owner’s ID. It also counts all check-ins because `Option.None` omits the limit.
+On the profile, `Show more` loads the pet’s owners and the signed-in viewer in one query. The component compares the viewer’s ID with each owner’s ID. The selection `checkIns(Option.None, 0)` omits `limit` and writes `skip: 0` into the query, so the component can count all check-ins.
 
 ```tsx title="demos/pets/src/PetDetails.tsx"
 export const PetDetails = iso(`
@@ -217,12 +217,12 @@ export function ShowMore({
 
 When you click the button, `load()` sends a second query, and only this part of the page shows `Loading…` while it runs:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_56369ebd5bac12ee.ts"
-query ($id: ID!, $v0: Int, $v1: Int!) {
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_6803eec4b609c743.ts"
+query ($id: ID!) {
   node(id: $id) {
     ... on Pet {
       id
-      checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) {
+      checkIns____skip___l_0: checkIns(skip: 0) {
         id
       }
       favoritePhrase

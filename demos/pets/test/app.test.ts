@@ -39,6 +39,10 @@ test('the home page shows the six pets, which one request asks for', async () =>
   const [HomePage, dispose] = iso(`fn() => HomePage`)(globals);
   onTestFinished(dispose);
   expect(globals.graphqlFetch).toHaveBeenCalledOnce();
+  expect(globals.graphqlFetch).toHaveBeenCalledWith(
+    expect.stringContaining('pet(id: "pet-1")'),
+    {},
+  );
   expect(renderToStaticMarkup(createElement(HomePage))).toContain('Loading…');
   await requestSettled(globals.graphqlStore);
   expect(
@@ -76,6 +80,10 @@ test.each([
       id,
     ) as unknown as ItemCleanupPair<PetPageData>;
     onTestFinished(disposePage);
+    expect(globals.graphqlFetch).toHaveBeenCalledWith(
+      expect.stringContaining('pet(id: $v0)'),
+      { v0: id },
+    );
     await requestSettled(globals.graphqlStore);
     const pet = page.getUnsafe();
     if (
@@ -92,8 +100,8 @@ test.each([
     onTestFinished(dispose);
     expect(globals.graphqlFetch).toHaveBeenCalledOnce();
     expect(globals.graphqlFetch).toHaveBeenCalledWith(
-      'query ($id: ID!, $v0: Int, $v1: Int!) { node(id: $id) { ... on Pet { id checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) { id } favoritePhrase nicknames owners { id } } } viewer { id } }',
-      { id, v1: 0 },
+      'query ($id: ID!) { node(id: $id) { ... on Pet { id checkIns____skip___l_0: checkIns(skip: 0) { id } favoritePhrase nicknames owners { id } } } viewer { id } }',
+      { id },
     );
     await requestSettled(globals.graphqlStore);
     const details = renderToStaticMarkup(createElement(PetDetails));

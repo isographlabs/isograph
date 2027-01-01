@@ -1,0 +1,239 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { anId____value___s_1: anId(value: \"1\") boolean____value___l_false: boolean(value: false) booleanOrNull booleanOrNull____value___l_false: booleanOrNull(value: false) booleans____value___a__5btrue_2c_20false_5d: booleans(value: [true, false]) float____value___l_4_2e5: float(value: 4.5) floatOrNull floatOrNull____value___l_4_2e5: floatOrNull(value: 4.5) floats____value___a__5b0_2e5_2c_201_5d: floats(value: [0.5, 1]) idOrNull idOrNull____value___s_1: idOrNull(value: \"1\") ids____value___a__5b_221_22_2c_20_222_22_5d: ids(value: [\"1\", \"2\"]) int____value___l__2d2: int(value: -2) intOrNull intOrNull____value___l_0: intOrNull(value: 0) intsOrNull____value___a__5b1_2c_20null_5d: intsOrNull(value: [1, null]) listOfIntsOrNull____value___a__5b1_2c_20null_5d: listOfIntsOrNull(value: [1, null]) listOrNull listOrNull____value___a__5b_22Makayla_22_5d: listOrNull(value: [\"Makayla\"]) lists____value___a__5b_5b1_2c_202_5d_2c_20_5b_5d_5d: lists(value: [[1, 2], []]) nested____value___a__5bnull_2c_20_5bnull_5d_5d: nested(value: [null, [null]]) string____value___s_: string(value: \"\") string____value___s__22Kiki_22: string(value: \"\\\"Kiki\\\"\") string____value___s_Makayla: string(value: \"Makayla\") string____value___s_pet_2d1_: string(value: \"pet-1\") string____value___s_pet_5f2d1: string(value: \"pet_2d1\") string____value___s_pet_5f_5f_5f_5fvalue_5f_5f_5fs_5f1: string(value: \"pet____value___s_1\") stringOrNull stringOrNull____value___s_Makayla: stringOrNull(value: \"Makayla\") string____value___s_pet_2d1 strings____value___a__5b_5d: strings(value: []) strings____value___a__5b_22Makayla_22_2c_20_22Mimi_22_5d: strings(value: [\"Makayla\", \"Mimi\"]) strings____value___a__5b_22Makayla_2cMimi_22_5d: strings(value: [\"Makayla,Mimi\"]) }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'anId____value___s_1' as ResponseKey,
+    field: 'anId' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "1" } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'boolean____value___l_false' as ResponseKey,
+    field: 'boolean' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: false } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'booleanOrNull' as ResponseKey,
+    field: 'booleanOrNull' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'booleanOrNull____value___l_false' as ResponseKey,
+    field: 'booleanOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: false } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'booleans____value___a__5btrue_2c_20false_5d' as ResponseKey,
+    field: 'booleans' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: true }, { kind: 'GraphQLArgumentValue.Literal', value: false }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'float____value___l_4_2e5' as ResponseKey,
+    field: 'float' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 4.5 } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'floatOrNull' as ResponseKey,
+    field: 'floatOrNull' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'floatOrNull____value___l_4_2e5' as ResponseKey,
+    field: 'floatOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 4.5 } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'floats____value___a__5b0_2e5_2c_201_5d' as ResponseKey,
+    field: 'floats' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: 0.5 }, { kind: 'GraphQLArgumentValue.Literal', value: 1 }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'idOrNull' as ResponseKey,
+    field: 'idOrNull' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'idOrNull____value___s_1' as ResponseKey,
+    field: 'idOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "1" } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'ids____value___a__5b_221_22_2c_20_222_22_5d' as ResponseKey,
+    field: 'ids' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: "1" }, { kind: 'GraphQLArgumentValue.Literal', value: "2" }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'int____value___l__2d2' as ResponseKey,
+    field: 'int' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: -2 } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'intOrNull' as ResponseKey,
+    field: 'intOrNull' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'intOrNull____value___l_0' as ResponseKey,
+    field: 'intOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 0 } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'intsOrNull____value___a__5b1_2c_20null_5d' as ResponseKey,
+    field: 'intsOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: 1 }, { kind: 'GraphQLArgumentValue.Literal', value: null }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'listOfIntsOrNull____value___a__5b1_2c_20null_5d' as ResponseKey,
+    field: 'listOfIntsOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: 1 }, { kind: 'GraphQLArgumentValue.Literal', value: null }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'listOrNull' as ResponseKey,
+    field: 'listOrNull' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'listOrNull____value___a__5b_22Makayla_22_5d' as ResponseKey,
+    field: 'listOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: "Makayla" }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'lists____value___a__5b_5b1_2c_202_5d_2c_20_5b_5d_5d' as ResponseKey,
+    field: 'lists' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: 1 }, { kind: 'GraphQLArgumentValue.Literal', value: 2 }] }, { kind: 'GraphQLArgumentValue.List', items: [] }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'nested____value___a__5bnull_2c_20_5bnull_5d_5d' as ResponseKey,
+    field: 'nested' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: null }, { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: null }] }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'string____value___s_' as ResponseKey,
+    field: 'string' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "" } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'string____value___s__22Kiki_22' as ResponseKey,
+    field: 'string' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "\"Kiki\"" } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'string____value___s_Makayla' as ResponseKey,
+    field: 'string' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "Makayla" } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'string____value___s_pet_2d1_' as ResponseKey,
+    field: 'string' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "pet-1" } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'string____value___s_pet_5f2d1' as ResponseKey,
+    field: 'string' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "pet_2d1" } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'string____value___s_pet_5f_5f_5f_5fvalue_5f_5f_5fs_5f1' as ResponseKey,
+    field: 'string' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "pet____value___s_1" } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'stringOrNull' as ResponseKey,
+    field: 'stringOrNull' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'stringOrNull____value___s_Makayla' as ResponseKey,
+    field: 'stringOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "Makayla" } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'string____value___s_pet_2d1' as ResponseKey,
+    field: 'string____value___s_pet_2d1' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'strings____value___a__5b_5d' as ResponseKey,
+    field: 'strings' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'strings____value___a__5b_22Makayla_22_2c_20_22Mimi_22_5d' as ResponseKey,
+    field: 'strings' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: "Makayla" }, { kind: 'GraphQLArgumentValue.Literal', value: "Mimi" }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'strings____value___a__5b_22Makayla_2cMimi_22_5d' as ResponseKey,
+    field: 'strings' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: "Makayla,Mimi" }] } }],
+    nullable: [false],
+    link: null
+  }
+], []);

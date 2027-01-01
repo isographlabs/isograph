@@ -31,7 +31,7 @@ The struct for `Pet` has only the member `id: String @id`. The response contains
 
 The plugin maps `ID!` and `String!` to `String`, `Int!` and `Float!` to `Number`, and `Boolean!` to `Boolean`. Each nullable position adds an `Option` and each list adds an `Array`. For example, `[Float]` becomes `Option<Array<Option<Number>>>`.
 
-A selection supplies every argument in schema order, including arguments with defaults. The `id` parameter of `Root.pet` has type `String`. The plugin takes the variable type `ID!` from the schema because the iso type also represents GraphQL strings.
+A selection supplies every argument in schema order, including arguments with defaults. The `id` parameter of `Root.pet` has type `String`. The plugin writes a literal ID into the query. When a parameter supplies the ID at runtime, the plugin takes the variable type `ID!` from the schema because the iso type also represents GraphQL strings.
 
 A field that reads a scalar or a single object from the store returns a cell. A stored value gives `Async.Ready` with `Result.Ok`, including `Option.None` for a nullable null. An absent field gives `Async.Pending`. These are the declared targets for the card.
 

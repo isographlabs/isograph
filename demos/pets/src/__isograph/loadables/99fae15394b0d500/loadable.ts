@@ -33,8 +33,8 @@ import { Pet$owners as Pet__owners__resolver } from '../../plugins/graphql/entit
 import { Pet$tagline as Pet__tagline__resolver } from '../../plugins/graphql/entities/Pet/fields/tagline';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
 import { Root$viewer as Root__viewer__resolver } from '../../plugins/graphql/entities/Root/fields/viewer';
-import { request as $request } from '../../plugins/graphql/requests/Pet_56369ebd5bac12ee';
-import { request } from '../../plugins/graphql/requests/Query_2b05d58c03bbc62e';
+import { request as $request } from '../../plugins/graphql/requests/Pet_6803eec4b609c743';
+import { request } from '../../plugins/graphql/requests/Query_aecb344ab304b838';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -451,31 +451,7 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
           name: 'variables' as ArgumentName,
           value: {
             kind: 'List',
-            value: [
-              {
-                kind: 'Object',
-                value: [
-                  {
-                    name: 'kind' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: 'Option.None',
-                    },
-                  },
-                  {
-                    name: 'value' as ArgumentName,
-                    value: {
-                      kind: 'Literal',
-                      value: null,
-                    },
-                  },
-                ],
-              },
-              {
-                kind: 'Literal',
-                value: 0,
-              },
-            ],
+            value: [],
           },
         },
         {

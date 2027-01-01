@@ -21,7 +21,7 @@ import { PageWithWhen as Root__PageWithWhen__resolver } from '../../../src/page.
 import type { Root__PageWithWhen__output_type } from '../../entities/Root/fields/PageWithWhen/output_type';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request } from '../../plugins/graphql/requests/Query_e5cf79f00b7595c9';
+import { request } from '../../plugins/graphql/requests/Query_ee2351e41621305e';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

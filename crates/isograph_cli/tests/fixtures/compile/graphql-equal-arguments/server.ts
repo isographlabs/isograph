@@ -8,4 +8,4 @@ export const rootValue = {
   pet: ({ id }: { id: string }) => pets.find((pet) => pet.id === id),
 };
 
-export const args = { 'fn(a: String, b: String) => Page(a, b)': ['3', '3'] };
+export const args = { 'fn(a: String, b: String) => Page(a, b)': ['1', '1'] };

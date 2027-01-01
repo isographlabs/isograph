@@ -5,8 +5,8 @@ Arguments: []
 ## The first call
 
 Request 1:
-query ($v0: ID!, $v1: ID!) {
-  pet__v0: pet(id: $v0) {
+{
+  pet____id___s_2: pet(id: "2") {
     id
     bestFriend {
       id
@@ -14,22 +14,22 @@ query ($v0: ID!, $v1: ID!) {
     }
     name
   }
-  pet__v1: pet(id: $v1) {
+  pet____id___s_3: pet(id: "3") {
     id
     name
   }
 }
-Variables: { v0: '2', v1: '3' }
+Variables: {}
 Response: {
   data: {
-    pet__v0: { id: '2', bestFriend: { id: '1', name: 'Makayla' }, name: 'Mimi' },
-    pet__v1: null
+    pet____id___s_2: { id: '2', bestFriend: { id: '1', name: 'Makayla' }, name: 'Mimi' },
+    pet____id___s_3: null
   }
 }
 
 Request 2:
-query ($v0: ID!) {
-  pet__v0: pet(id: $v0) {
+{
+  pet____id___s_2: pet(id: "2") {
     id
     bestFriend {
       id
@@ -37,9 +37,11 @@ query ($v0: ID!) {
     }
   }
 }
-Variables: { v0: '2' }
+Variables: {}
 Response: {
-  data: { pet__v0: { id: '2', bestFriend: { id: '1', name: 'Makayla' } } }
+  data: {
+    pet____id___s_2: { id: '2', bestFriend: { id: '1', name: 'Makayla' } }
+  }
 }
 
 Store: {

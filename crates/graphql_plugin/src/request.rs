@@ -16,7 +16,7 @@ use prelude::{ErrClone, Postfix};
 use typescript_artifacts::TypeScriptArtifact;
 
 use crate::graphql_schema::{
-    GraphQLType, is_node, list_depth, nullability, object_field, query_type,
+    GraphQLType, NonNullType, is_node, list_depth, nullability, object_field, query_type,
 };
 use crate::{GraphQLConfig, defined_field, imports, input_conversion, linked_object};
 
@@ -58,7 +58,7 @@ struct ResponseField {
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct SelectedField {
     name: SelectableName,
-    arguments: Vec<(VariableName, VariableIndex)>,
+    arguments: Vec<(VariableName, RequestArgument)>,
 }
 
 #[derive(Debug)]
@@ -113,7 +113,7 @@ impl Request {
             .map(|conversion| conversion.text.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        let argument_import = if record.is_some() || !self.variables.is_empty() {
+        let argument_import = if has_arguments(&self.selections) {
             "import type { ArgumentName } from '@isograph/runtime';\n"
         } else {
             ""
@@ -171,7 +171,7 @@ fn written_selections(selections: &Selections) -> (String, String) {
             let args = field
                 .arguments
                 .iter()
-                .map(|(name, index)| written_binding(*name, *index))
+                .map(|(name, value)| written_binding(*name, value))
                 .collect::<Vec<_>>()
                 .join(", ");
             (
@@ -222,11 +222,91 @@ fn written_link(object: EntityName, depth: usize, selections: &str) -> String {
     )
 }
 
-fn written_binding(name: VariableName, index: VariableIndex) -> String {
-    let value = match index {
-        VariableIndex::Id => "'Id'".to_owned(),
-        VariableIndex::Argument(index) => format!("{index} as GraphQLVariableIndex"),
+fn has_arguments(selections: &Selections) -> bool {
+    selections.0.iter().any(|(field, response)| {
+        !field.arguments.is_empty()
+            || response
+                .link
+                .as_ref()
+                .is_some_and(|link| has_arguments(&link.selections))
+    })
+}
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum RequestArgument {
+    Variable(VariableIndex),
+    String(String),
+    Literal(String),
+    List(Vec<RequestArgument>),
+}
+
+fn argument_text(argument: &RequestArgument) -> String {
+    match argument {
+        RequestArgument::Variable(index) => format!("${index}"),
+        RequestArgument::String(value) => serde_json::Value::from(value.as_str()).to_string(),
+        RequestArgument::Literal(text) => text.clone(),
+        RequestArgument::List(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(argument_text)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
+fn argument_alias(argument: &RequestArgument) -> String {
+    match argument {
+        RequestArgument::Variable(index) => format!("v_{index}"),
+        RequestArgument::String(value) => format!("s_{}", escaped_alias(value)),
+        RequestArgument::Literal(value) => format!("l_{}", escaped_alias(value)),
+        RequestArgument::List(_) => format!("a_{}", escaped_alias(&argument_text(argument))),
+    }
+}
+
+fn argument_metadata(argument: &RequestArgument) -> String {
+    let (kind, property, value) = match argument {
+        RequestArgument::Variable(VariableIndex::Id) => ("Variable", "value", "'Id'".to_owned()),
+        RequestArgument::Variable(VariableIndex::Argument(index)) => (
+            "Variable",
+            "value",
+            format!("{index} as GraphQLVariableIndex"),
+        ),
+        RequestArgument::String(_) | RequestArgument::Literal(_) => {
+            ("Literal", "value", argument_text(argument))
+        }
+        RequestArgument::List(items) => (
+            "List",
+            "items",
+            format!(
+                "[{}]",
+                items
+                    .iter()
+                    .map(argument_metadata)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ),
     };
+    format!("{{ kind: 'GraphQLArgumentValue.{kind}', {property}: {value} }}")
+}
+
+fn escaped_alias(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() {
+                char::from(byte).to_string()
+            } else {
+                format!("_{byte:02x}")
+            }
+        })
+        .collect()
+}
+
+fn written_binding(name: VariableName, argument: &RequestArgument) -> String {
+    let value = argument_metadata(argument);
     format!("{{ name: '{name}' as ArgumentName, value: {value} }}")
 }
 
@@ -234,7 +314,7 @@ fn uses_record_id(field: &SelectedField) -> bool {
     field
         .arguments
         .iter()
-        .any(|(_, index)| *index == VariableIndex::Id)
+        .any(|(_, index)| *index == RequestArgument::Variable(VariableIndex::Id))
 }
 
 fn response_key(field: &SelectedField, used: &mut BTreeSet<String>) -> String {
@@ -244,10 +324,27 @@ fn response_key(field: &SelectedField, used: &mut BTreeSet<String>) -> String {
     let mut key = if uses_record_id(field) {
         field.name.to_string()
     } else {
-        std::iter::once(field.name.to_string())
-            .chain(field.arguments.iter().map(|(_, index)| index.to_string()))
-            .collect::<Vec<_>>()
-            .join("__")
+        let variables = field
+            .arguments
+            .iter()
+            .map(|(_, value)| match value {
+                RequestArgument::Variable(index) => Some(index.to_string()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>();
+        match variables {
+            Some(variables) => format!("{}__{}", field.name, variables.join("__")),
+            None => std::iter::once(escaped_alias(field.name.lookup()))
+                .chain(field.arguments.iter().map(|(name, value)| {
+                    format!(
+                        "{}___{}",
+                        escaped_alias(name.lookup()),
+                        argument_alias(value)
+                    )
+                }))
+                .collect::<Vec<_>>()
+                .join("____"),
+        }
     };
     while !used.insert(key.clone()) {
         key.push('_');
@@ -263,7 +360,7 @@ impl SelectedField {
         let arguments = self
             .arguments
             .iter()
-            .map(|(name, index)| format!("{name}: ${index}"))
+            .map(|(name, index)| format!("{name}: {}", argument_text(index)))
             .collect::<Vec<_>>()
             .join(", ");
         if response_key == self.name.lookup() {
@@ -346,7 +443,11 @@ fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
             selections.0.insert(
                 SelectedField {
                     name,
-                    arguments: ("id".intern().to(), VariableIndex::Id).wrap_vec(),
+                    arguments: (
+                        "id".intern().to(),
+                        RequestArgument::Variable(VariableIndex::Id),
+                    )
+                        .wrap_vec(),
                 },
                 ResponseField {
                     nullable: nullability(field.type_.reference()),
@@ -423,11 +524,9 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             .arguments
             .iter()
             .zip(step.arguments.reference())
-            .map(|(argument, value)| {
-                (
-                    argument.name,
-                    self.variable(value, argument.type_.reference()),
-                )
+            .filter_map(|(argument, value)| {
+                request_argument(&mut self.variables, value, &argument.type_)
+                    .map(|value| (argument.name, value))
             })
             .collect();
         let selected = mutable_selections
@@ -467,24 +566,56 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         }
         ().wrap_ok()
     }
+}
 
-    fn variable(
-        &mut self,
-        value: &ArgumentValue<LocalOrGlobal>,
-        type_: &GraphQLType,
-    ) -> VariableIndex {
-        let index = self
-            .variables
-            .iter()
-            .position(|variable| variable.value == *value && variable.type_ == *type_);
-        VariableIndex::Argument(index.unwrap_or_else(|| {
-            self.variables.push(RequestVariable {
-                value: value.clone(),
-                type_: type_.clone(),
-            });
-            self.variables.len() - 1
-        }))
-    }
+fn request_argument(
+    variables: &mut Vec<RequestVariable>,
+    value: &ArgumentValue<LocalOrGlobal>,
+    type_: &GraphQLType,
+) -> Option<RequestArgument> {
+    let argument = match (value, type_) {
+        (ArgumentValue::Variant(variant), GraphQLType::Nullable(inner))
+            if variant.entity.lookup() == iso_types::OPTION =>
+        {
+            let payload = variant.payload.as_ref()?;
+            return request_argument(variables, payload, &GraphQLType::NonNull(inner.clone()));
+        }
+        (ArgumentValue::List(values), GraphQLType::NonNull(NonNullType::List(item))) => {
+            RequestArgument::List(
+                values
+                    .iter()
+                    .map(|value| {
+                        request_argument(variables, value, item)
+                            .unwrap_or_else(|| RequestArgument::Literal("null".to_owned()))
+                    })
+                    .collect(),
+            )
+        }
+        (ArgumentValue::String(string), _) => RequestArgument::String(string.lookup().to_owned()),
+        (ArgumentValue::Number(number), _) => RequestArgument::Literal(number.text().to_string()),
+        (ArgumentValue::Boolean(boolean), _) => {
+            RequestArgument::Literal(<&'static str>::from(*boolean).to_owned())
+        }
+        _ => RequestArgument::Variable(request_variable(variables, value, type_)),
+    };
+    argument.wrap_some()
+}
+
+fn request_variable(
+    variables: &mut Vec<RequestVariable>,
+    value: &ArgumentValue<LocalOrGlobal>,
+    type_: &GraphQLType,
+) -> VariableIndex {
+    let index = variables
+        .iter()
+        .position(|variable| variable.value == *value && variable.type_ == *type_);
+    VariableIndex::Argument(index.unwrap_or_else(|| {
+        variables.push(RequestVariable {
+            value: value.clone(),
+            type_: type_.clone(),
+        });
+        variables.len() - 1
+    }))
 }
 
 #[cfg(test)]
@@ -519,8 +650,13 @@ mod tests {
     fn texts(files: &[String]) -> Vec<String> {
         let mut texts = files
             .iter()
-            .filter_map(|file| file.split_once("sendRequest(\"")?.1.split_once('"'))
-            .map(|(text, _)| text.to_owned())
+            .filter_map(|file| {
+                let (_, arguments) = file.split_once("sendRequest(")?;
+                serde_json::Deserializer::from_str(arguments)
+                    .into_iter::<String>()
+                    .next()?
+                    .ok()
+            })
             .collect::<Vec<_>>();
         texts.sort();
         texts
@@ -552,9 +688,9 @@ iso(`fn() => Page`);
 "#;
         assert_eq!(
             texts(&files(source)),
-            ["query ($v0: ID!, $v1: ID!) { \
-              pet__v0: pet(id: $v0) { id friend { id } name } \
-              pet__v1: pet(id: $v1) { id name } }"]
+            ["query { \
+              pet____id___s_1: pet(id: \"1\") { id friend { id } name } \
+              pet____id___s_2: pet(id: \"2\") { id name } }"]
         );
     }
 
@@ -576,7 +712,7 @@ iso(`fn() => Page`);
             texts(&files(source)),
             [
                 "query ($v0: ID!) { pet__v0: pet(id: $v0) { id friend { id } } }",
-                "query ($v0: ID!) { pet__v0: pet(id: $v0) { id name } }",
+                "query { pet____id___s_1: pet(id: \"1\") { id name } }",
             ]
         );
     }
@@ -613,7 +749,7 @@ iso(`fn() => Page`);
         ] {
             let bindings = args.map(|(name, index)| {
                 format!(
-                    "{{ name: '{name}' as ArgumentName, value: {index} as GraphQLVariableIndex }}"
+                    "{{ name: '{name}' as ArgumentName, value: {{ kind: 'GraphQLArgumentValue.Variable', value: {index} as GraphQLVariableIndex }} }}"
                 )
             });
             assert_field(combined, key, name, &bindings.join(", "));
@@ -622,7 +758,7 @@ iso(`fn() => Page`);
             combined,
             "node",
             "node",
-            "{ name: 'id' as ArgumentName, value: 'Id' }",
+            "{ name: 'id' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 'Id' } }",
         );
     }
 
@@ -631,11 +767,11 @@ iso(`fn() => Page`);
         let files = request_files(
             "interface Node { id: ID! } \
              type Query { pets: [Pet!]! node(id: ID!): Node count(by: Int!): Int! } \
-             type Pet implements Node { id: ID! age(by: Int!): Int! age__v1: String! }",
+             type Pet implements Node { id: ID! age(by: Int!): Int! age____by___l_2: String! }",
             r#"
 export const root = iso(`field Pet.root to Root`)(() => null);
 export const Page = iso(`field Root.Page => {
-  pets { load: fn() => { age(2), age__v1, root { count(1) } } }
+  pets { load: fn() => { age(2), age____by___l_2, root { count(1) } } }
 }`)(({ data }) => data);
 iso(`fn() => Page`);
 "#,
@@ -646,16 +782,16 @@ iso(`fn() => Page`);
             .expect("the nested fn has a request");
         assert_eq!(
             query.split_once("sendRequest(\"").unwrap().1,
-            "query ($id: ID!, $v0: Int!, $v1: Int!) { count__v0: count(by: $v0) \
-             node(id: $id) { ... on Pet { id age__v1_: age(by: $v1) age__v1 } } }"
+            "query ($id: ID!) { count____by___l_1: count(by: 1) \
+             node(id: $id) { ... on Pet { id age____by___l_2_: age(by: 2) age____by___l_2 } } }"
         );
         assert_field(
             metadata,
-            "age__v1_",
+            "age____by___l_2_",
             "age",
-            "{ name: 'by' as ArgumentName, value: 1 as GraphQLVariableIndex }",
+            "{ name: 'by' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 2 } }",
         );
-        assert_field(metadata, "age__v1", "age__v1", "");
+        assert_field(metadata, "age____by___l_2", "age____by___l_2", "");
     }
 
     #[test]
@@ -669,7 +805,7 @@ iso(`fn() => Page`);
 "#;
         assert_eq!(
             texts(&files(source)),
-            ["query ($v0: ID!) { pet__v0: pet(id: $v0) { id name } }"]
+            ["query { pet____id___s_1: pet(id: \"1\") { id name } }"]
         );
     }
 }

@@ -24,7 +24,7 @@ import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pe
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$count as Root__count__resolver } from '../../plugins/graphql/entities/Root/fields/count';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request } from '../../plugins/graphql/requests/Query_a14e2b9ab879efa8';
+import { request } from '../../plugins/graphql/requests/Query_693f9e22dfd0a6a8';
 import type {
   Async,
   GraphQLFetch,

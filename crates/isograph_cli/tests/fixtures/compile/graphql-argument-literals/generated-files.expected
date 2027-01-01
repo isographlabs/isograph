@@ -18,6 +18,7 @@ __isograph/entities/Root/fields/lists/output_type.ts
 __isograph/entities/Root/fields/nested/output_type.ts
 __isograph/entities/Root/fields/string/output_type.ts
 __isograph/entities/Root/fields/stringOrNull/output_type.ts
+__isograph/entities/Root/fields/string____value___s_pet_2d1/output_type.ts
 __isograph/entities/Root/fields/strings/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
@@ -41,6 +42,7 @@ __isograph/plugins/graphql/entities/Root/fields/lists.ts
 __isograph/plugins/graphql/entities/Root/fields/nested.ts
 __isograph/plugins/graphql/entities/Root/fields/string.ts
 __isograph/plugins/graphql/entities/Root/fields/stringOrNull.ts
+__isograph/plugins/graphql/entities/Root/fields/string____value___s_pet_2d1.ts
 __isograph/plugins/graphql/entities/Root/fields/strings.ts
 __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/graphQLFieldKey.ts
@@ -54,7 +56,7 @@ __isograph/plugins/graphql/outputOption.ts
 __isograph/plugins/graphql/outputRecord.ts
 __isograph/plugins/graphql/readField.ts
 __isograph/plugins/graphql/readLinks.ts
-__isograph/plugins/graphql/requests/Query_b57f6fa3d6251d9d.ts
+__isograph/plugins/graphql/requests/Query_0d5d16c08857c233.ts
 __isograph/plugins/graphql/resolveGraphQLSelections.ts
 __isograph/plugins/graphql/retainGraphQLRequest.ts
 __isograph/plugins/graphql/store.ts
