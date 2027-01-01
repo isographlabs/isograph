@@ -98,11 +98,7 @@ type Option<T> =
   | { kind: 'Option.Some'; value: T };
 ```
 
-In each of the three enums, one variant goes on to the payload, and the other variant stops.
-
-- In `Async`, `Ready` goes on and `Pending` stops.
-- In `Result`, `Ok` goes on and `Err` stops.
-- In `Option`, `Some` goes on and `None` stops.
+In each of the three enums, one variant holds the value of type `T`: `Ready`, `Ok` and `Some`. The other variant holds no such value: `Pending`, `Err` and `None`.
 
 `Async<Result<T>>` takes the place of `PromiseWrapper` in what a field returns. No field returns a `PromiseWrapper`.
 
@@ -327,7 +323,7 @@ data: ReadonlyCell<
 >;
 ```
 
-The block is `None` if the owner has no list, or if one item of the list is `None`. An empty list moves no layer, so the block goes on.
+The block is `None` if the owner has no list, or if one item of the list is `None`. An empty list moves no layer, so the block is `Some`.
 
 This row takes the outer `Option` and the list, and a `match` handles the `Option` of each item:
 
@@ -639,9 +635,9 @@ data: ReadonlyCell<Async<Result<{ … }>>>;
 
 Each keyword of a header is one layer of the block. The value of that layer follows from the layers that were moved to it.
 
-- If every moved layer has the variant that goes on, the layer of the block has that variant too. Its payload is what the later keywords of the header and the selection set give.
-- If one moved layer has the variant that stops, the layer of the block has that variant.
-- A layer that is inside a value that stopped does not exist, and it does not count. For `name: Async<Result<String>>`, there is no `Result` while the `Async` is `Pending`.
+- If every moved layer is `Ready`, `Ok` or `Some`, the layer of the block has that variant too. Its payload is what the later keywords of the header and the selection set give.
+- If one moved layer is `Pending`, `Err` or `None`, the layer of the block has that variant.
+- A layer that is inside a `Pending`, an `Err` or a `None` does not exist, and it does not count. For `name: Async<Result<String>>`, there is no `Result` while the `Async` is `Pending`.
 
 The same rule holds for all three keywords. No enum has a rule of its own.
 
