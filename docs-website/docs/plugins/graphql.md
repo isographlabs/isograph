@@ -160,23 +160,13 @@ export const PetPage = iso(`
 `)(({ data }) => {
   return function PetPageComponent() {
     const { Some: pet } = readPromise(useCell(useCell(data).pet));
-    const { state: PetDetails, setState } =
-      useUpdatableDisposableState<() => ReactNode>();
     if (pet == null) {
       return <p>There is no pet with this ID.</p>;
     }
     return (
       <>
         <pet.PetCard />
-        {PetDetails === UNASSIGNED_STATE ? (
-          <button type="button" onClick={() => setState(pet.loadDetails())}>
-            Show more
-          </button>
-        ) : (
-          <Suspense fallback={<p>Loading…</p>}>
-            <PetDetails />
-          </Suspense>
-        )}
+        <ShowMore load={pet.loadDetails} />
       </>
     );
   };
@@ -208,7 +198,29 @@ export const PetDetails = iso(`
 `)(({ data }) => {
 ```
 
-If `PetPage` selected `PetDetails` directly, all of this would be in the query of the page. Because of the `fn` in `loadDetails: fn() => PetDetails`, the page loads without the details, and the component receives a function. When you click the button, `pet.loadDetails()` sends a second query, and only this part of the page shows `Loading…` while it runs:
+If `PetPage` selected `PetDetails` directly, all of this would be in the query of the page. Because of the `fn` in `loadDetails: fn() => PetDetails`, the page loads without the details, and the component receives a function. It passes this function to a component with the button:
+
+```tsx title="demos/pets/src/ShowMore.tsx"
+export function ShowMore({
+  load,
+}: {
+  readonly load: () => ItemCleanupPair<() => ReactNode>;
+}) {
+  const { state: Details, setState } =
+    useUpdatableDisposableState<() => ReactNode>();
+  return Details === UNASSIGNED_STATE ? (
+    <button type="button" onClick={() => setState(load())}>
+      Show more
+    </button>
+  ) : (
+    <Suspense fallback={<p>Loading…</p>}>
+      <Details />
+    </Suspense>
+  );
+}
+```
+
+When you click the button, `load()` sends a second query, and only this part of the page shows `Loading…` while it runs:
 
 ```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_3af769be02488550.ts"
 query ($id: ID!) {
@@ -228,7 +240,7 @@ query ($id: ID!) {
 }
 ```
 
-For this to work, your schema needs a field such as `node(id: ID!): Node`, and the type of the object has to implement `Node`. [Loading on demand](../loadable-fields.md) has more about `fn` in a selection set, and about the hook that `PetPage` uses to keep the result.
+For this to work, your schema needs a field such as `node(id: ID!): Node`, and the type of the object has to implement `Node`. [Loading on demand](../loadable-fields.md) has more about `fn` in a selection set, and about the hook that `ShowMore` uses to keep the result.
 
 ## Loading and errors
 
