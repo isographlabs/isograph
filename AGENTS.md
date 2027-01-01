@@ -99,6 +99,8 @@ The fields that a project declares itself have two kinds:
 - A scalar client field has `_` as its innermost type. `field Pet.Card => { name }` has the type `_`, and `field Pet.upload to Async<Result<_>>` has it inside two enums.
 - A linked client field has a named type as its innermost type, such as `field Root.favoriteUser to User`.
 
+Never use the name "block" for a selection set with types in front of it, such as `=> Async* Result* { name }`, in chat, docs or code. It is "a selection set with types in front", and the types "unwrap" the fields in it. A code block in Markdown keeps its name.
+
 ## Docs
 
 - Designs are in `refactors/pending`, and move to `refactors/past` when they are done. Known bugs and postponed ideas are one line each in `~/code/pico/plan-iso/i2/known-bugs.md`.
