@@ -2,19 +2,21 @@
 
 ## Your repositories
 
-`/` lists your public and private repositories. The search key `/` focuses the filter. You can search by owner or name, move with `j` and `k`, and press `Enter` to open a repository.
+You sign in with GitHub on the [Isograph demo](https://isograph-github-demo.isograph-github-demo.workers.dev/). The browser uses the demo’s existing session for GraphQL requests.
+
+`/` lists your public repositories and the private repositories you grant the app access to. The search key `/` focuses the filter. You can search by owner or name, move with `j` and `k`, and press `Enter` to open a repository.
 
 ## Repository
 
-`/owner/repo` shows the description and links to `issues`, `pulls` and `people`. Each list has its own URL, search and keyboard navigation. Isograph loads the next page as you scroll.
+`/repos/isographlabs/isograph` shows the repository description and links to `issues`, `pulls` and `people`. Each list has its own URL, search and keyboard navigation. Isograph loads the next page as you scroll.
 
 ## Issue or pull request
 
-`/owner/repo/issues/42` and `/owner/repo/pull/42` show the description and comments. You can follow links between issues and PRs or open an author’s profile.
+`/repos/owner/repo/issues/42` and `/repos/owner/repo/pull/42` show the description and comments. You can follow links between issues and PRs or open an author’s profile.
 
 ## User
 
-`/login` shows the user’s profile and repositories. Back returns you to the comment you followed. Forward reopens the profile. Each history entry restores its filter, selected row and scroll position. Reloading a URL or opening it in a new tab works from any screen.
+`/users/rbalicki2` shows the user’s profile and repositories. Back returns you to the comment you followed. Forward reopens the profile. Each history entry restores its filter, selected row and scroll position. Reloading a URL or opening it in a new tab works from any screen.
 
 ## How it works
 
