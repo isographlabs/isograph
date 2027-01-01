@@ -158,13 +158,18 @@ The same setting works under the language name `Isograph` for standalone files. 
 - `zed: open log` shows a failure to compile the extension, and the error when the extension finds no `isograph` binary.
 - `isograph logs`, run in the project folder, follows the log of the daemon that `isograph lsp` talks to.
 
-The daemon already writes debug events to a project-specific file. On macOS the files live in `~/Library/Logs/isograph`. From the repository root, this command follows the Presidents log, including request IDs, method names and responses.
+On macOS each project has a log in `~/Library/Logs/isograph`. The first command below restarts the Presidents daemon with debug logging enabled. The second follows the log. Both commands run from the repository root.
 
 ```sh
+ISOGRAPH_LOG_LEVEL=debug target/debug/isograph restart --config demos/presidents/isograph.config.json
 target/debug/isograph logs --config demos/presidents/isograph.config.json --level debug --json
 ```
 
-A save should produce a `textDocument/formatting` request. If no request arrives, check the active language’s formatter list. If the response has no edits, check the literal for parse errors. For missing colors, look for `textDocument/semanticTokens/full`. The matching response has the same request ID. Debug logs include source text from open files.
+A save should produce a `textDocument/formatting` request. If no request arrives, check the active language’s formatter list. For missing colors, look for `textDocument/semanticTokens/full`.
+
+For a formatting response, the daemon logs the client ID, request ID and any error code. To see the edits, run `dev: open language server logs` in Zed and find the response with the same request ID. If the response has no edits, check the literal for parse errors.
+
+Debug logs can include source text from open files. Restarting the daemon without `ISOGRAPH_LOG_LEVEL` restores the default log level.
 
 ## After rebuilding the binary
 

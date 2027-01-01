@@ -1,6 +1,17 @@
 # Troubleshooting
 
-`isograph errors` prints the errors of the project. `isograph logs --level debug` prints what the daemon does. The debug log contains text of your source files, so read it before you share it.
+`isograph errors` prints the errors of the project. `isograph logs` follows the daemon’s log.
+
+## Debug logging
+
+The first command restarts the daemon with debug logging enabled. The second shows the recorded debug events as you reproduce the problem. The `--level` flag only changes what you see.
+
+```sh
+ISOGRAPH_LOG_LEVEL=debug isograph restart
+isograph logs --level debug
+```
+
+Afterward, `isograph restart` restores the default log level. The file can contain source text, so read it before you share it.
 
 ## The compiler does not run
 

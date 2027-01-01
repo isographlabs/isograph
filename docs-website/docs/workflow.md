@@ -45,11 +45,17 @@ Each command except `isograph tokens` uses the nearest config in the current fol
 - `isograph graph` prints a diagram of the fields that the `fn` literals of the project reach. The diagram is in the language of [Mermaid](https://mermaid.js.org/), and with `--format graphviz` it is in the language of [Graphviz](https://graphviz.org/). The presidents demo has [an example](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/graph.mmd).
 - `isograph format` formats the `iso` literals in the source files. `isograph format --check` lists the files that need formatting and changes nothing.
 - `isograph tokens --extension tsx` reads a text from stdin and prints the tokens of its `iso` literals for a syntax highlighter. The output is JSON, such as `[{"start":5,"end":10,"kind":"keyword"}]`. `start` and `end` are indices in a JavaScript string, and `kind` is a token type of the language server protocol. With `--extension iso`, the text is that of a `.iso` file.
-- `isograph logs` prints the log of the daemon and follows it. `--level debug` prints more.
+- `isograph logs` prints recent entries from the daemon’s log and follows it. The daemon records `info`, `warn` and `error` by default. [Troubleshooting](./troubleshooting.md#debug-logging) explains how to record debug events.
 - `isograph config-path` prints the path of the config.
 - `isograph lsp` is the language server. Editors start it.
 
 The daemon stops by itself after 60 minutes in which no client was connected and neither a source file nor the config changed.
+
+## Log size
+
+Each project’s log defaults to 10,000,000 bytes. `FREDDIE_LOG_MAX_BYTES` sets the limit in bytes when the daemon starts. For example, `FREDDIE_LOG_MAX_BYTES=2000000 isograph restart` sets a 2 MB limit independently of `ISOGRAPH_LOG_LEVEL`.
+
+The daemon skips entries larger than the limit. When the next entry would overflow the log, the daemon keeps up to half the limit in recent complete entries before appending the new one.
 
 ## In CI
 

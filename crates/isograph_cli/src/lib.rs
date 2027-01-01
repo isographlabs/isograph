@@ -186,7 +186,11 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
 
     fn instance(id: &ConfigFlag) -> Result<Instance, Box<dyn std::error::Error + Send + Sync>> {
         let (_, instance) = discover::instance_for_config_path(id.config.as_deref())?;
-        instance.wrap_ok()
+        let level = match std::env::var("ISOGRAPH_LOG_LEVEL").as_deref() {
+            Ok("debug") => tracing::Level::DEBUG,
+            _ => tracing::Level::INFO,
+        };
+        freddie_cli::with_file_level(instance, level).wrap_ok()
     }
 
     fn wait_until_ready(

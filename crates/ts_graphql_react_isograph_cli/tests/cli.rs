@@ -57,6 +57,8 @@ impl Daemon {
             .env("HOME", home.reference())
             .env("XDG_STATE_HOME", home.join("state"))
             .env("LOCALAPPDATA", home.join("appdata"))
+            .env_remove("FREDDIE_LOG_MAX_BYTES")
+            .env_remove("ISOGRAPH_LOG_LEVEL")
             // `CLICOLOR_FORCE` in the shell would color the piped output.
             .env("NO_COLOR", "1");
         command
@@ -942,6 +944,7 @@ fn watch_of_empty_source_files_logs_scan_finished() {
     assert_eq!(read_initial_report(&mut watch), "0 errors\n");
     let log = daemon.log_text();
     assert!(log.contains("scan finished"), "{log}");
+    assert!(!log.contains(r#""level":"DEBUG""#), "{log}");
     watch.kill().expect("the test owns the process");
     watch.wait().expect("the process ends");
 }
@@ -964,7 +967,11 @@ fn watch_interns_matching_files_and_skips_the_rest() {
         )
         .expect("a test can write Home.ts");
         let daemon = Daemon(dir);
-        let output = daemon.isograph(["start"].reference());
+        let output = daemon
+            .command(isograph_bin().as_path(), ["start"].reference())
+            .env("ISOGRAPH_LOG_LEVEL", "debug")
+            .output()
+            .expect("the isograph binary runs");
         assert!(
             output.status.success(),
             "start failed: {}",
