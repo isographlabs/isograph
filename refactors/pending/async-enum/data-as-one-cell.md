@@ -5,9 +5,9 @@ This change makes the executor of the execution plan give every field a `data` t
 ## The example
 
 ```text
-field Root.favoritePet to Pet
-field Pet.name to Async<Result<String>>
-field Pet.age to Async<Result<Number>>
+field Root.favoritePet to Cell<Pet>
+field Pet.name to Cell<Async<Result<String>>>
+field Pet.age to Cell<Async<Result<Number>>>
 ```
 
 ```tsx
@@ -115,11 +115,11 @@ function constructLatest(
 ): ItemCleanupPair<ReadonlyCell<ConstructedRecord>>;
 ```
 
-1. The kind of a step says whether its entry of `values` is a cell. The executor never looks at a returned value to find out. An entry is a plain value if the field has the directive of [What the function of a field returns](#what-the-function-of-a-field-returns) and no nested plan, and if it is the function of a nested `fn`. Every other entry is a cell. `runPlan` adds the index of each cell to `cells`. A value that cannot change, such as a component, is never put into a cell.
+1. The type of a field says whether its entry of `values` is a cell, and the step in the plan carries that. The executor never looks at a returned value to find out. An entry is a plain value if the type of its field has no `Cell` and the step has no nested plan, and if it is the function of a nested `fn`. Every other entry is a cell. `runPlan` adds the index of each cell to `cells`. A value that cannot change, such as a component, is never put into a cell.
 2. `selectionData` returns a cell and no longer an object. `getUnsafe` builds the object from `values[valueIndex].getUnsafe()` for an index in `cells` and from `values[valueIndex]` for any other, and returns the same object until one of the cells has changed. `subscribe` subscribes to the cells in the list and calls `onChange` with a new object when one of them changes. For a list without a cell, it returns a constant cell. It is derived in the way of `mapCell` of the GraphQL plugin today ([mapCell.ts](../../../crates/graphql_plugin/src/mapCell.ts)): it holds no subscription until a caller subscribes.
 3. The `data` of a step is `selectionData(step.data, values, cells)`. The constant cell around it goes away.
-4. The step of a field with the directive calls the function and gets the record. If the step has a nested plan, it runs it once on that record and appends the cell that each `read` in `nested.selectionSets` gives. If it has none, it appends the record. This is what a `ConstructOpaqueField` step does today.
-5. The step of any other field calls the function and gets a cell of the field's record. It calls `constructLatest` with that cell and with `(record) => runPlan(nested.steps, …, record)`. For each `read` in `nested.selectionSets`, it appends `flatMapCell(constructed, read)`.
+4. The step of a field whose type has no `Cell` calls the function and gets the record. If the step has a nested plan, it runs it once on that record and appends the cell that each `read` in `nested.selectionSets` gives. If it has none, it appends the record. This is what a `ConstructOpaqueField` step does today.
+5. The step of a field with the type `Cell<T>` calls the function and gets a cell of the field's record. It calls `constructLatest` with that cell and with `(record) => runPlan(nested.steps, …, record)`. For each `read` in `nested.selectionSets`, it appends `flatMapCell(constructed, read)`. For a `Cell` at another position of the type, it does the same at that position, after it has read the layers outside it.
 6. `constructLatest` runs `constructRecord` on the current record and holds the result in a cell. It subscribes to `records` at once. For a later record, it runs `constructRecord` on the new record, sets its cell, and then runs the cleanup of the previous record. Its cleanup ends the subscription and cleans up the current record. This is `constructLatest` of the GraphQL plugin today, which moves into the runtime ([constructLatest.ts](../../../crates/graphql_plugin/src/constructLatest.ts)).
 7. `readFields(selectionSet)` is `({ values, cells }) => selectionData(selectionSet, values, cells)`, and `readRecord` is `({ record }) => createConstantCell(record)`. Both return the same cell for the same constructed record.
 8. `flatMapCell(cell, f)` holds what the cell `f(cell.getUnsafe())` holds. It changes when that inner cell changes, and when `cell` changes.
@@ -143,12 +143,12 @@ Three changes:
 
 ## What the function of a field returns
 
-Every field declares `to T`. The declaration says two things that do not depend on each other, and the step in the plan has a kind for each case, as it has for `@disposable` today.
+The type after `to` says what the function returns. [declared-type-of-a-field.md](./declared-type-of-a-field.md) has the rules.
 
-- Whether the function returns a cell. The function of a field with `to T` returns a `ReadonlyCell<T>`. With a directive that says that the value never changes, it returns a `T`.
-- How far into `T` the executor acts. It acts on the enums and lists of `T`, and on nothing inside an opaque part, which [opaque-wrapper.md](./opaque-wrapper.md) declares.
+- The function returns a `ReadonlyCell` at each position where the type has a `Cell`, and the executor subscribes there. It subscribes to no other cell.
+- The executor acts on the enums, the lists and the cells of the type, and on nothing inside a `_`. A field without `to` has the type `_`.
 
-A component is a field with an opaque type and the directive: its function returns the component, and no cell is made. `President.zoom` is the same: its `T` is an opaque cell that a component writes to, and the function returns that cell as its `T`. A field without `to`, as the example and the code have it today, is this case, and its step is the `ConstructOpaqueField` step.
+A component is a field with the type `_`: its function returns the component, and no cell is made. `President.zoom` is the same: its function returns a cell that a component writes to, and the executor passes that cell on. The step of a field with the type `_` is the `ConstructOpaqueField` step of today.
 
 The function returns a pair with a cleanup if the field is `@disposable`. The function runs once for each run of its plan. `ConstructedField`, `applyDirectly`, `CheckedConstructedField` and `ConstructedOnRecord` go away.
 
@@ -181,7 +181,7 @@ No PR changes a core library.
 
 1. `createCell`, `mapCell` and `flatMapCell` are in `@isograph/runtime`. This PR is a behavior-preserving addition.
 2. The stores cache an error as a value. This PR depends on PR 4 of [async-enum-prs.md](./async-enum-prs.md).
-3. The executor does steps 1 to 8. The function of every field changes with it, in the GraphQL plugin, the test plugin and both demos, and `typescript_artifacts` writes the new types. This PR depends on all PRs of [async-enum-prs.md](./async-enum-prs.md) and on the five blocking decisions below.
+3. The executor does steps 1 to 8. The function of every field changes with it, in the GraphQL plugin, the test plugin and both demos, and `typescript_artifacts` writes the new types. This PR depends on all PRs of [async-enum-prs.md](./async-enum-prs.md) and on the four blocking decisions below.
 
 ## The differences from upstream
 
@@ -192,10 +192,9 @@ No PR changes a core library.
 
 ## Not decided
 
-These five block PR 3:
+These four block PR 3:
 
 - How does a step say that its nested plan runs on a variant or on each item of a list? The plan gets a kind of step for each, or `selectVariant` and `selectListMember` stay functions that return a `ConstructedField` which only the runtime uses. With the second, the executor has to know which functions return a `ConstructedField` and which return a cell, and the plan has to say that too.
-- What is the directive that says that the value of a field with `to` never changes? It needs a name. The alternative is a wrapper in the type after `to`, such as `to Cell<T>` for a function that returns a cell, with `to T` for one that returns a `T`.
 - Does `constructLatest` run the nested plan again if the cell of the record holds the same record again? `mapCell(data, ({ favoritePet }) => favoritePet)` sends the same pet again when another field of `data` changed. Step 6 then runs the plan again, and each component below is a new function, which React mounts again. With a check by `Object.is` in `constructLatest`, it does nothing for the same record.
 - How does `execute` get the value of a `fn`?
   - The plan of a `fn` says which entry of `values` is its value, and `execute` returns that entry. It is a cell if the entry is one. `fn() => { age }` then returns a cell, and `fn() => HomePage` returns the component, because the entry of a component is a plain value.
@@ -205,7 +204,6 @@ These five block PR 3:
 These do not block it:
 
 - What is kept when a later list arrives? Step 6 keeps nothing, so a list that gets one more pet runs the nested plan on every pet again, and React mounts each `PetCard` again. Keeping needs a rule for when two items are the same: `Object.is`, the `@id` key or the position.
-- What does a component field write after `to`? The example has none, as the code today.
 - Can several calls of `set` give one object? That needs a function in the cell API that groups them.
 - What does a cell of the GraphQL store hold before its first write? The store knows `Async.Pending`, or `cell` takes the first value as an argument.
 - Is the response cache of the presidents demo a store in this sense? If it keeps a failed response, "Try again" gets the same error.
