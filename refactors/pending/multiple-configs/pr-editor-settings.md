@@ -51,7 +51,7 @@ pnpm exec prettier --check zed-extension/README.md docs-website/docs/workflow.md
 
 ## Depends on
 
-[Routing by document](./pr-route-documents.md) makes the project independent of the working directory.
+[Routing by document](../../past/multiple-configs/pr-route-documents.md) makes the project independent of the working directory.
 
 ## Approval
 

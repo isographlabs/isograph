@@ -35,7 +35,7 @@ cargo test -p ts_graphql_react_isograph_cli --test cli
 
 ## Depends on
 
-[Routing by document](./pr-route-documents.md) distinguishes a missing config from a failed start.
+[Routing by document](../../past/multiple-configs/pr-route-documents.md) distinguishes a missing config from a failed start.
 
 ## Approval
 

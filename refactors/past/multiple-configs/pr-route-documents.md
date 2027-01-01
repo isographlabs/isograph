@@ -8,7 +8,7 @@ not behavior-preserving
 
 [Upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/crates/isograph_cli/src/main.rs#L64-L76) loads one config for the language server. The root of this repository has no config. The [presidents](../../../demos/presidents/isograph.config.json) and [pets](../../../demos/pets/isograph.config.json) demos have different plugins. Each needs its own daemon and database.
 
-The [in-process server](../multiple-configs.md#what-the-editor-receives) can store only files with a path relative to its working directory. Routing a non-file URI or a file on another Windows drive to that server leaves the buffer unavailable for highlighting and formatting.
+The [in-process server](../../pending/multiple-configs.md#what-the-editor-receives) can store only files with a path relative to its working directory. Routing a non-file URI or a file on another Windows drive to that server leaves the buffer unavailable for highlighting and formatting.
 
 ## Example
 
@@ -247,7 +247,7 @@ When a daemon closes without open documents, `disconnect` removes the daemon ent
 - In [cli.rs](../../../crates/ts_graphql_react_isograph_cli/tests/cli.rs), one stdio session checks the two definition locations above and semantic tokens for a Markdown file at the root. The startup, shared daemon, explicit config, restart and crash cases open a document and wait for an answer before inspecting or stopping the daemon. Empty input starts none. The invalid config and exhausted retry cases check the message, ask for tokens through the fallback and close stdin before waiting for the proxy.
 - In `lsp_proxy.rs`, events for two projects check that a waiting connection blocks only its own messages, that replay uses each edit exactly once and that closing or losing one project leaves the other project's requests and diagnostics intact. A late clear from the outer project leaves the nested project's diagnostics visible. The discovery cases cover a nested config, `node_modules` and an explicit path.
 - A failed private initialization followed by a late close leaves the replacement connection intact. An `isograph/compile` request over stdio gets `MethodNotFound` without waiting for a project read.
-- [The event model](../../../docs-website/docs/design-docs/event-model.md#outer) describes the two kinds of connection, discovery on open and failure per project. Both demos already have a config. [The editor settings PR](./pr-editor-settings.md) covers the binaries that run the demos.
+- [The event model](../../../docs-website/docs/design-docs/event-model.md#outer) describes the two kinds of connection, discovery on open and failure per project. Both demos already have a config. [The editor settings PR](../../pending/multiple-configs/pr-editor-settings.md) covers the binaries that run the demos.
 
 ## Checks
 

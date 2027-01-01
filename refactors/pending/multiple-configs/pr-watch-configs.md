@@ -10,7 +10,7 @@ The [upstream CLI](https://github.com/isographlabs/isograph/blob/262ee53df/crate
 
 ## What the editor sends and receives
 
-After the editor sends `initialized`, the proxy sends one `client/registerCapability` request if the editor set `capabilities.workspace.didChangeWatchedFiles.dynamicRegistration` to `true` in `initialize`. The proxy uses [`next_proxy_request`](./pr-proxy-refresh.md) for the ID. No server expects the reply, so the ID goes into no connection's map. The request has these parameters.
+After the editor sends `initialized`, the proxy sends one `client/registerCapability` request if the editor set `capabilities.workspace.didChangeWatchedFiles.dynamicRegistration` to `true` in `initialize`. The proxy uses [`next_proxy_request`](../../past/multiple-configs/pr-proxy-refresh.md) for the ID. No server expects the reply, so the ID goes into no connection's map. The request has these parameters.
 
 ```json
 {
@@ -74,7 +74,7 @@ fn config_paths(state: &mut ProxyState, event: ConfigPathsEvent) -> Vec<ProxyEff
 ```
 
 - `config_paths` compares the result for each URI with `OpenDocument.config`. Two failed lookups keep the same fallback. A connected daemon whose canonical path stays the same reloads its own config.
-- For each change, `config_paths` saves the current `TextDocumentItem` and calls `close_document` for the old server. After all closes, it checks the daemons whose own config folder is in `folders`. If the folder now selects a different config or none and no document still selects that daemon, the proxy calls [`disconnect`](./pr-route-documents.md#diagnostics). The proxy drops the old publications even for closed files, restores any diagnostics from the remaining projects and ignores late events from the old connection. A new nested config leaves the outer daemon connected.
+- For each change, `config_paths` saves the current `TextDocumentItem` and calls `close_document` for the old server. After all closes, it checks the daemons whose own config folder is in `folders`. If the folder now selects a different config or none and no document still selects that daemon, the proxy calls [`disconnect`](../../past/multiple-configs/pr-route-documents.md#diagnostics). The proxy drops the old publications even for closed files, restores any diagnostics from the remaining projects and ignores late events from the old connection. A new nested config leaves the outer daemon connected.
 - The proxy calls `open_document` with each saved item, its new result and a `Queued::Composed` notification for `didOpen`. These functions handle pending requests and diagnostics as on an editor close and open. After `shutdown` no document moves.
 - Each server [arms its diagnostics timer on close and open](../../../crates/isograph_cli/src/adapter.rs#L326-L365). [When the timer fires](../../../crates/isograph_cli/src/state.rs#L322-L329), the server [requests fresh semantic tokens](../../../crates/isograph_cli/src/adapter.rs#L57-L80) if the editor supports the request. The proxy forwards these requests and generates no additional refresh.
 
@@ -101,4 +101,4 @@ cargo test -p ts_graphql_react_isograph_cli --test cli
 
 ## Dependencies and review
 
-This PR follows [routing by document](./pr-route-documents.md). A subagent that did not write the PR reviews it. The owner approves it before it lands.
+This PR follows [routing by document](../../past/multiple-configs/pr-route-documents.md). A subagent that did not write the PR reviews it. The owner approves it before it lands.

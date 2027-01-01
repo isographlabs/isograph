@@ -9,7 +9,7 @@ With the repository root open in one window, Go to Definition on `name` has two 
 
 ## Which project answers
 
-[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/crates/isograph_cli/src/main.rs#L64-L79) loads one config when the language server starts. The two demos need different plugins, so in i2 the proxy chooses a project when the editor opens a file. The [routing PR](./multiple-configs/pr-route-documents.md) gives the types and the events.
+[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/crates/isograph_cli/src/main.rs#L64-L79) loads one config when the language server starts. The two demos need different plugins, so in i2 the proxy chooses a project when the editor opens a file. The [routing PR](../past/multiple-configs/pr-route-documents.md) gives the types and the events.
 
 The search starts in the file’s folder and proceeds up to the root. Within each folder the proxy tries `isograph.config.json`, `isograph.config.js` and `isograph.config.ts` in that order. The first match decides which project answers hover, completion, definition, references and rename. The `source_files` patterns decide what each daemon compiles. An outer project can compile a file in an inner project even when the inner project excludes the file.
 
@@ -35,21 +35,22 @@ The proxy asks editors that support dynamic registration to watch the three conf
 
 A running daemon reloads its own config. A change to a config whose daemon failed to start lets the proxy retry. For changes outside the folders the editor watches, reopening the file repeats the search and restarting the language server retries failed starts.
 
-## PR order
+## Landed PRs
 
-The first six PRs change the same proxy in sequence.
+The first six PRs landed in order.
 
-1. [Each connection keeps its own pending requests and diagnostics.](./multiple-configs/pr-server-connection.md)
-2. [A worker thread starts and connects to the daemon.](./multiple-configs/pr-connect-in-background.md)
-3. [The proxy reports a failed initialization before it sends any queued requests.](./multiple-configs/pr-failed-initialize.md)
-4. [The proxy warns when a replacement daemon advertises different capabilities.](./multiple-configs/pr-compare-capabilities.md)
-5. [The proxy gives each daemon request to the editor a unique ID.](./multiple-configs/pr-proxy-refresh.md)
-6. [The proxy routes each document to its project.](./multiple-configs/pr-route-documents.md) The editor shows [both projects’ diagnostics](./multiple-configs/pr-route-documents.md#diagnostics) for a shared closed file outside both projects.
+1. [Each connection keeps its own pending requests and diagnostics.](../past/multiple-configs/pr-server-connection.md) [PR #2532](https://github.com/isographlabs/isograph/pull/2532)
+2. [A worker thread starts and connects to the daemon.](../past/multiple-configs/pr-connect-in-background.md) [PR #2533](https://github.com/isographlabs/isograph/pull/2533)
+3. [The proxy reports a failed initialization before it sends any queued requests.](../past/multiple-configs/pr-failed-initialize.md) [PR #2534](https://github.com/isographlabs/isograph/pull/2534)
+4. [The proxy warns when a replacement daemon advertises different capabilities.](../past/multiple-configs/pr-compare-capabilities.md) [PR #2535](https://github.com/isographlabs/isograph/pull/2535)
+5. [The proxy gives each daemon request to the editor a unique ID.](../past/multiple-configs/pr-proxy-refresh.md) [PR #2536](https://github.com/isographlabs/isograph/pull/2536)
+6. [The proxy routes each document to its project.](../past/multiple-configs/pr-route-documents.md) The editor shows [both projects’ diagnostics](../past/multiple-configs/pr-route-documents.md#diagnostics) for a shared closed file outside both projects. [PR #2537](https://github.com/isographlabs/isograph/pull/2537)
 
-After routing, these changes can land independently.
+## Pending PRs
 
 - [The editor formats files without a config.](./multiple-configs/pr-format-without-config.md)
 - [The workspace settings and editor guides cover both demos.](./multiple-configs/pr-editor-settings.md) The [decision about the local compiler for Pets](./multiple-configs/pr-editor-settings.md#decision-needed-before-the-build) is open.
-- [The proxy moves open documents when a config appears or disappears.](./multiple-configs/pr-watch-configs.md) Once the editor reports config changes, [the proxy can retry a failed start when the user repairs the config.](./multiple-configs/pr-retry-config.md)
+- [The proxy moves open documents when a config appears or disappears.](./multiple-configs/pr-watch-configs.md)
+- [The proxy can retry a failed start when the user repairs the config.](./multiple-configs/pr-retry-config.md) This PR depends on [the config watch](./multiple-configs/pr-watch-configs.md).
 
 The `cargo` commands in the PR files use [the Cargo wrapper](../../AGENTS.md#the-computer).
