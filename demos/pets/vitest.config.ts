@@ -17,8 +17,8 @@ const compileFixtures: Plugin = {
       return null;
     }
     const file = path.endsWith('.ts') ? path : `${path}.ts`;
-    // These two files are equal in every project, so no fixture has them.
-    const shared = /\/plugins\/graphql\/((?:store|fetch)\.ts)$/.exec(file);
+    // These files are equal in every project, so no fixture has them.
+    const shared = /\/plugins\/graphql\/(\w+\.ts)$/.exec(file);
     if (shared != null) {
       return `${crates}graphql_plugin/src/${shared[1]}`;
     }

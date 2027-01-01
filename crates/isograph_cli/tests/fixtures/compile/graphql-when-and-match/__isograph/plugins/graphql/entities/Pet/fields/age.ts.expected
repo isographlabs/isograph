@@ -1,3 +1,5 @@
-import * as store from '../../../store';
+import { outputOption } from '../../../outputOption';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Pet$age = store.readScalar('Pet', 'age', store.option(store.value<number>));
+export const Pet$age = readScalar('Pet', 'age', outputOption(outputValue<number>));

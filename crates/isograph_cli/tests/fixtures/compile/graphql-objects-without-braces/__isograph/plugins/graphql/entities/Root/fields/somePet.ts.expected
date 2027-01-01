@@ -1,3 +1,5 @@
-import * as store from '../../../store';
+import { outputOption } from '../../../outputOption';
+import { outputRecord } from '../../../outputRecord';
+import { readLink } from '../../../readLink';
 
-export const Root$somePet = store.readLink('Query', 'somePet', store.option(store.record<import('../../../../../types').Pet>));
+export const Root$somePet = readLink('Query', 'somePet', outputOption(outputRecord<import('../../../../../types').Pet>));

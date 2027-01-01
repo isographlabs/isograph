@@ -49,7 +49,7 @@ export function createGraphQLStore(): GraphQLStore;
 ```
 
 - The store has one cell for each field of each object, with the arguments of the field. The key of an object is its type and its ID. The query type has the ID `null`.
-- `GraphQLStore` is an opaque type of the plugin. `Plugin::entity` returns the file `store.ts` and the type that it exports, so a field can have the global parameter `graphqlStore: GraphQLStore`.
+- `GraphQLStore` is an opaque type of the plugin, so a field can have the global parameter `graphqlStore: GraphQLStore`. `Plugin::entity` returns `store.ts` with this type, and also the files with the functions that the generated files use, such as `readScalar.ts`. The compiler always writes the files of a type.
 - `cell` creates the cell if the store does not have it. A cell is pending until its first write.
 - A value is what the server sent, also `null`. The value of a link is the ID of the object, `null`, or a list of IDs. The function of a field makes an `Option` from it.
 - A link follows its value. If the ID changes, the selection set is constructed for the new object, and then the cleanup of the previous one runs.
@@ -78,7 +78,7 @@ WithFiles {
             globals: [("graphqlStore", "GraphQLStore"), ("graphqlFetch", "GraphQLFetch")],
         },
     }],
-    files: vec![file, /* `fetch.ts` */],
+    files: vec![file],
 }
 ```
 

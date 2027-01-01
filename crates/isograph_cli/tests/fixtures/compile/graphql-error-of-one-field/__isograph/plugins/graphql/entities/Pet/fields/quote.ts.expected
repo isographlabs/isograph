@@ -1,3 +1,5 @@
-import * as store from '../../../store';
+import { outputOption } from '../../../outputOption';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Pet$quote = store.readScalar('Pet', 'quote', store.option(store.value<number>));
+export const Pet$quote = readScalar('Pet', 'quote', outputOption(outputValue<number>));

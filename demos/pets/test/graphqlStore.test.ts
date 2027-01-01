@@ -1,21 +1,19 @@
 import { readPromise } from '@isograph/runtime';
 import { expect, test, vi } from 'vitest';
-import {
-  createGraphQLStore,
-  option,
-  readLink,
-  readLinks,
-  readScalar,
-  record,
-  value,
-} from '../src/__isograph/plugins/graphql/store';
+import { outputOption } from '../src/__isograph/plugins/graphql/outputOption';
+import { outputRecord } from '../src/__isograph/plugins/graphql/outputRecord';
+import { outputValue } from '../src/__isograph/plugins/graphql/outputValue';
+import { readLink } from '../src/__isograph/plugins/graphql/readLink';
+import { readLinks } from '../src/__isograph/plugins/graphql/readLinks';
+import { readScalar } from '../src/__isograph/plugins/graphql/readScalar';
+import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
 
 test('a field of the GraphQL store is pending until a write, and a later write reaches its reader', async () => {
   const graphqlStore = createGraphQLStore();
   const count = readScalar(
     'Query',
     'count',
-    value<number>,
+    outputValue<number>,
   )({ self: null, parameters: { graphqlStore } });
   const pending = count.getUnsafe();
   expect(pending.result).toBeNull();
@@ -38,7 +36,7 @@ test('a field of the GraphQL store has one value for each set of arguments', () 
     readScalar(
       'Query',
       'count',
-      value<number>,
+      outputValue<number>,
     )({ self: null, parameters: { graphqlStore, until } }).getUnsafe();
   graphqlStore.cell('Query', null, 'count', { until: 1801 }).write(2);
   graphqlStore.cell('Query', null, 'count', { until: 1805 }).write(3);
@@ -53,7 +51,7 @@ test('a nullable field of the GraphQL store is the same Option at each read', ()
   const { getUnsafe } = readScalar(
     'Pet',
     'nickname',
-    option(value<string>),
+    outputOption(outputValue<string>),
   )({ self: '3', parameters: { graphqlStore } });
 
   const nickname = getUnsafe();
@@ -82,7 +80,7 @@ test('a later list of the GraphQL store replaces the records of the previous one
   const { mergedSelectionSet, readerSelectionSet } = readLinks(
     'Query',
     'pets',
-    record,
+    outputRecord,
   )({ self: null, parameters: { graphqlStore } });
   const events: Array<string> = [];
   const [constructed, cleanup] = mergedSelectionSet(({ id }) => {
@@ -111,7 +109,7 @@ test('a nullable link of the GraphQL store is an Option of the object', () => {
     const { mergedSelectionSet } = readLink(
       'Query',
       'pet',
-      option(record),
+      outputOption(outputRecord),
     )({ self: null, parameters: { graphqlStore, id } });
     const [found] = mergedSelectionSet((record) => [record, () => {}]);
     return readPromise(found.getUnsafe());

@@ -1,3 +1,5 @@
-import * as store from '../../../store';
+import { outputOption } from '../../../outputOption';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Root$someBoolean = store.readScalar('Query', 'someBoolean', store.option(store.value<boolean>));
+export const Root$someBoolean = readScalar('Query', 'someBoolean', outputOption(outputValue<boolean>));

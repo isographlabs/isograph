@@ -25,7 +25,7 @@ union SearchResult = Pet | Clinic
 input PetFilter { species: [Species!]  minimumAge: Int! = 0 }
 ```
 
-The plugin defines these types and fields. They are written as iso here only for the reader. [The reference of the plugin](../../docs-website/docs/plugins/graphql-reference.md#what-does-not-work-yet) says which of them the plugin does not define yet. A field of a scalar or an enum has no `to`. The comment has the function of `store.ts` that the field uses, and for a scalar the type of its value.
+The plugin defines these types and fields. They are written as iso here only for the reader. [The reference of the plugin](../../docs-website/docs/plugins/graphql-reference.md#what-does-not-work-yet) says which of them the plugin does not define yet. A field of a scalar or an enum has no `to`. The comment has the function of the plugin that the field uses, and for a scalar the type of its value.
 
 ```iso
 struct Query {}
@@ -133,7 +133,7 @@ export const HomePage = iso(`
 - The generator of the host language is `typescript_artifacts`. It knows the plan and TypeScript. It imports the function of a field from the file of the plugin.
 - A binary passes its plugins to `isograph_cli::run`. The binary `isograph`, from the crate `ts_graphql_react_isograph_cli`, passes the plugin `graphql`. Its `main.rs` names the plugin, the generator and the package together.
 - A function of the plugin receives the database, the config of the plugin and one name, and returns what belongs to that name.
-- The files `store.ts` and `fetch.ts` are part of the plugin. The compiler copies them to `__isograph/plugins/graphql`, beside one file for each selected field, such as `entities/Pet/fields/name.ts`, and one for each request. The runtime `@isograph/runtime` does not know plugins.
+- The TypeScript files in `crates/graphql_plugin/src`, such as `store.ts`, `fetch.ts` and `readScalar.ts`, are part of the plugin. The compiler copies them to `__isograph/plugins/graphql`, beside one file for each selected field, such as `entities/Pet/fields/name.ts`, and one for each request. The runtime `@isograph/runtime` does not know plugins.
 
 ```text
 schema.graphql --> graphql_plugin --types, fields, steps--> core

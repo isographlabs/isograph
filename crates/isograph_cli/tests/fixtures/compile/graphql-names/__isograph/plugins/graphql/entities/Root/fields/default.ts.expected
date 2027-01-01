@@ -1,3 +1,4 @@
-import * as store from '../../../store';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Root$default = store.readScalar('Query', 'default', store.value<number>);
+export const Root$default = readScalar('Query', 'default', outputValue<number>);

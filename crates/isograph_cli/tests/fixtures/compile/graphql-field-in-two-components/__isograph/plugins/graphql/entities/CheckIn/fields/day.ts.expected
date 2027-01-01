@@ -1,3 +1,4 @@
-import * as store from '../../../store';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const CheckIn$day = store.readScalar('CheckIn', 'day', store.value<number>);
+export const CheckIn$day = readScalar('CheckIn', 'day', outputValue<number>);

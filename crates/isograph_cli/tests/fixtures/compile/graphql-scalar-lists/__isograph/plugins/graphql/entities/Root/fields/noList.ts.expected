@@ -1,3 +1,6 @@
-import * as store from '../../../store';
+import { outputList } from '../../../outputList';
+import { outputOption } from '../../../outputOption';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Root$noList = store.readScalar('Query', 'noList', store.option(store.list(store.value<string>)));
+export const Root$noList = readScalar('Query', 'noList', outputOption(outputList(outputValue<string>)));

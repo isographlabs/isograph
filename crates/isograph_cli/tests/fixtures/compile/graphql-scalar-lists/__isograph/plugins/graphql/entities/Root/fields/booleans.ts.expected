@@ -1,3 +1,5 @@
-import * as store from '../../../store';
+import { outputList } from '../../../outputList';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Root$booleans = store.readScalar('Query', 'booleans', store.list(store.value<boolean>));
+export const Root$booleans = readScalar('Query', 'booleans', outputList(outputValue<boolean>));

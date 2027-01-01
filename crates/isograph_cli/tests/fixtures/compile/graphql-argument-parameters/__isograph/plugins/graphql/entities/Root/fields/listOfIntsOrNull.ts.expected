@@ -1,3 +1,4 @@
-import * as store from '../../../store';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Root$listOfIntsOrNull = store.readScalar('Query', 'listOfIntsOrNull', store.value<string>);
+export const Root$listOfIntsOrNull = readScalar('Query', 'listOfIntsOrNull', outputValue<string>);

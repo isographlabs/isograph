@@ -103,9 +103,9 @@ fn shows_a_plan(path: &str) -> bool {
     ["/loadables/", "/plugins/"]
         .iter()
         .any(|folder| path.contains(folder))
-        && !["/plugins/graphql/store.ts", "/plugins/graphql/fetch.ts"]
-            .iter()
-            .any(|file| path.ends_with(file))
+        && !path
+            .rsplit_once('/')
+            .is_some_and(|(folder, _)| folder.ends_with("/plugins/graphql"))
 }
 
 pub(super) struct Project {

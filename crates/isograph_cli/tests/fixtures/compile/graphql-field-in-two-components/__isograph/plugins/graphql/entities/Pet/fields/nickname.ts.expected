@@ -1,3 +1,4 @@
-import * as store from '../../../store';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Pet$nickname = store.readScalar('Pet', 'nickname', store.value<string>);
+export const Pet$nickname = readScalar('Pet', 'nickname', outputValue<string>);

@@ -1,3 +1,5 @@
-import * as store from '../../../store';
+import { outputOption } from '../../../outputOption';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Pet$favoritePhrase = store.readScalar('Pet', 'favoritePhrase', store.option(store.value<string>));
+export const Pet$favoritePhrase = readScalar('Pet', 'favoritePhrase', outputOption(outputValue<string>));

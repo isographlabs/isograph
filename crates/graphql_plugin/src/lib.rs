@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common_lang_types::{
@@ -33,6 +33,22 @@ use crate::request::{Request, RequestRoot, request};
 const STORE: &str = "GraphQLStore";
 
 const FETCH: &str = "GraphQLFetch";
+
+/// The files of `GraphQLStore`. The first one exports this type.
+const STORE_FILES: [(&str, &str); 12] = [
+    ("store", include_str!("store.ts")),
+    ("cellOf", include_str!("cellOf.ts")),
+    ("constructLatest", include_str!("constructLatest.ts")),
+    ("createWritableCell", include_str!("createWritableCell.ts")),
+    ("mapCell", include_str!("mapCell.ts")),
+    ("outputList", include_str!("outputList.ts")),
+    ("outputOption", include_str!("outputOption.ts")),
+    ("outputRecord", include_str!("outputRecord.ts")),
+    ("outputValue", include_str!("outputValue.ts")),
+    ("readLink", include_str!("readLink.ts")),
+    ("readLinks", include_str!("readLinks.ts")),
+    ("readScalar", include_str!("readScalar.ts")),
+];
 
 /// Reports the syntax errors of a GraphQL schema, and defines a struct and the
 /// fields of each object type with a field `id: ID!`, and the fields of the
@@ -79,19 +95,23 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         config: &GraphQLConfig,
         name: EntityName,
     ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
-        let file = match name.lookup() {
-            STORE => store_file().wrap_some(),
-            FETCH => fetch_file().wrap_some(),
-            _ => None,
+        let files: &[_] = match name.lookup() {
+            STORE => &STORE_FILES,
+            FETCH => &[("fetch", include_str!("fetch.ts"))],
+            _ => &[],
         };
-        if let Some(file) = file {
+        let files = files
+            .iter()
+            .map(|(name, text)| PluginFile::named(name, TypeScriptArtifact((*text).to())))
+            .collect::<Vec<_>>();
+        if let Some(file) = files.first() {
             return WithFiles {
                 value: Entity {
                     description: None,
                     type_parameters: Vec::new(),
                     body: EntityBody::Opaque(file.export(name.lookup())),
                 },
-                files: file.wrap_vec(),
+                files,
             }
             .wrap_some()
             .wrap_ok();
@@ -178,12 +198,20 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             }
             (Some(_), GraphQLType::NonNull(_) | GraphQLType::Nullable(_)) => ("readLink", type_),
         };
-        let convert = conversion(value);
+        let Code {
+            text: convert,
+            mut functions,
+        } = conversion(value);
+        functions.insert(read);
+        let imports = functions
+            .iter()
+            .map(|function| format!("import {{ {function} }} from '../../../{function}';\n"))
+            .collect::<Vec<_>>()
+            .concat();
         let export = format!("{entity}${name}");
         let text = format!(
-            "import * as store from '../../../store';
-
-export const {export} = store.{read}('{object}', '{name}', {convert});
+            "{imports}
+export const {export} = {read}('{object}', '{name}', {convert});
 "
         );
         let file = PluginFile::named(
@@ -280,12 +308,12 @@ export const {export} = store.{read}('{object}', '{name}', {convert});
             .map(|request| {
                 let file = request.file();
                 let addition = addition(request, file.export("request"));
-                (addition, [file, fetch_file()])
+                (addition, file)
             })
             .unzip::<_, _, Vec<_>, Vec<_>>();
         WithFiles {
             value: additions,
-            files: files.into_iter().flatten().collect(),
+            files,
         }
         .wrap_ok()
     }
@@ -313,16 +341,6 @@ fn addition(request: Request, function: PluginExport) -> Addition {
         index: StepIndex(0),
         step,
     }
-}
-
-fn store_file() -> PluginFile<TypeScriptHostLanguage> {
-    let text = include_str!("store.ts");
-    PluginFile::named("store", TypeScriptArtifact(text.to()))
-}
-
-fn fetch_file() -> PluginFile<TypeScriptHostLanguage> {
-    let text = include_str!("fetch.ts");
-    PluginFile::named("fetch", TypeScriptArtifact(text.to()))
 }
 
 fn defined_field<'a, TProfile: CompilationProfile>(
@@ -468,24 +486,47 @@ fn scalar(name: EntityName) -> Option<&'static str> {
     }
 }
 
-/// The function of `store.ts` that makes the value of a reader from the value
-/// of `type_` in the store.
-fn conversion(type_: &GraphQLType) -> String {
-    match type_ {
-        GraphQLType::NonNull(type_) => non_null_conversion(type_),
-        GraphQLType::Nullable(type_) => {
-            format!("store.option({})", non_null_conversion(type_))
+/// A part of a generated file, and the functions that the file has to import for
+/// it.
+struct Code {
+    text: String,
+    functions: BTreeSet<&'static str>,
+}
+
+impl Code {
+    fn passed_to(mut self, function: &'static str) -> Self {
+        self.functions.insert(function);
+        Self {
+            text: format!("{function}({})", self.text),
+            functions: self.functions,
         }
     }
 }
 
-fn non_null_conversion(type_: &NonNullType) -> String {
+/// Makes the value of a reader from the value of `type_` in the store.
+fn conversion(type_: &GraphQLType) -> Code {
     match type_ {
-        NonNullType::Named(name) => match scalar(name.dereference()) {
-            Some(scalar) => format!("store.value<{}>", scalar.to_lowercase()),
-            None => format!("store.record<import('../../../../../types').{name}>"),
-        },
-        NonNullType::List(item) => format!("store.list({})", conversion(item)),
+        GraphQLType::NonNull(type_) => non_null_conversion(type_),
+        GraphQLType::Nullable(type_) => non_null_conversion(type_).passed_to("outputOption"),
+    }
+}
+
+fn non_null_conversion(type_: &NonNullType) -> Code {
+    match type_ {
+        NonNullType::Named(name) => {
+            let (function, type_) = match scalar(name.dereference()) {
+                Some(scalar) => ("outputValue", scalar.to_lowercase()),
+                None => (
+                    "outputRecord",
+                    format!("import('../../../../../types').{name}"),
+                ),
+            };
+            Code {
+                text: format!("{function}<{type_}>"),
+                functions: BTreeSet::from([function]),
+            }
+        }
+        NonNullType::List(item) => conversion(item).passed_to("outputList"),
     }
 }
 
@@ -627,9 +668,10 @@ mod tests {
                 .expect("the schema has the field");
         assert_eq!(
             field.files[0].content().0.as_ref(),
-            "import * as store from '../../../store';
+            "import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Root$version = store.readScalar('Query', 'version', store.value<string>);
+export const Root$version = readScalar('Query', 'version', outputValue<string>);
 "
         );
     }
@@ -828,9 +870,12 @@ export const Root$version = store.readScalar('Query', 'version', store.value<str
         );
         assert_eq!(
             field.files[0].content().0.as_ref(),
-            "import * as store from '../../../store';
+            "import { outputList } from '../../../outputList';
+import { outputOption } from '../../../outputOption';
+import { outputValue } from '../../../outputValue';
+import { readScalar } from '../../../readScalar';
 
-export const Root$tags = store.readScalar('Query', 'tags', store.option(store.list(store.value<string>)));
+export const Root$tags = readScalar('Query', 'tags', outputOption(outputList(outputValue<string>)));
 "
         );
     }

@@ -1,3 +1,4 @@
-import * as store from '../../../store';
+import { outputRecord } from '../../../outputRecord';
+import { readLinks } from '../../../readLinks';
 
-export const Person$pets = store.readLinks('Person', 'pets', store.record<import('../../../../../types').Pet>);
+export const Person$pets = readLinks('Person', 'pets', outputRecord<import('../../../../../types').Pet>);
