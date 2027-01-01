@@ -305,6 +305,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
             variables: &[],
             enclosing_sets: EnclosingSets::EachIsClosed,
             enclosing_types: &[],
+            blocks_in_reach: 0,
         },
         ParentType {
             type_: FieldType::from(root_type()).reference(),
@@ -426,6 +427,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     let scope = Scope {
         type_parameters: type_parameters.as_slice(),
         enclosing_types: &[],
+        blocks_in_reach: 0,
         ..scope
     };
     let list = loadable.variable_definitions.as_ref().ok();
@@ -872,6 +874,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             type_parameters: parameters.as_slice(),
             enclosing_sets: EnclosingSets::EachIsClosed,
             enclosing_types: enclosing_types.as_slice(),
+            blocks_in_reach: 0,
         };
         check_names_in_set(db, literal, selection_set.item.reference(), &mut |error| {
             problems.push(error);

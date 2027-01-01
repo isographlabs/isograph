@@ -1,6 +1,6 @@
+import type { ReadonlyCell } from '@isograph/runtime';
 import type { Root__silly__read } from '../../../../entities/Root/fields/silly/output_type';
 import type { Root__sillyPet__read } from '../../../../entities/Root/fields/sillyPet/output_type';
-import type { Root__term__read } from '../../../../entities/Root/fields/term/output_type';
 import type {
   SillyPet__birthday__opaque,
   SillyPet__birthday__read,
@@ -38,19 +38,15 @@ type Type2__Term = {
   };
 };
 export type Root__MountRushmorePage__param = {
-  readonly data: {
+  readonly data: ReadonlyCell<{
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly jefferson: ReturnType<
-      typeof Root__term__read<Type1 | Type2__Term>
-    >;
+    readonly jefferson: Type1 | Type2__Term;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly lincoln: ReturnType<typeof Root__term__read<Type1 | Type2__Term>>;
+    readonly lincoln: Type1 | Type2__Term;
     /** Prints `text` when it is constructed and at its cleanup. */
     readonly log: every_type__log__output_type<null>;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly roosevelt: ReturnType<
-      typeof Root__term__read<Type1 | Type2__Term>
-    >;
+    readonly roosevelt: Type1 | Type2__Term;
     readonly silly: ReturnType<
       typeof Root__silly__read<{
         /** The conversion ignores the browser’s language setting. */
@@ -84,10 +80,8 @@ export type Root__MountRushmorePage__param = {
       }>
     >;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly washington: ReturnType<
-      typeof Root__term__read<Type1 | Type2__Term>
-    >;
-  };
+    readonly washington: Type1 | Type2__Term;
+  }>;
   readonly parameters: {};
   readonly self: null;
 };

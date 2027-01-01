@@ -22,6 +22,7 @@ use crate::declaration::{
 use crate::declaration_index::definitions_of_entity;
 use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
 use crate::plugin::{self, Entity, ExportOfPlugin, PluginFile, PluginName, Struct, plugin_entity};
+use crate::resolve_selection::payload_is_type_parameter;
 use crate::schema::{
     CompletionCandidate, EntityKeyword, EntityLiteral, VariantCandidate, literal_item, member_key,
     unknown_entity_diagnostic,
@@ -636,6 +637,24 @@ pub(crate) fn declared_variant_payload<TProfile: CompilationProfile>(
         Some(payload) => checked_type(db, client, definition.type_parameters.reference(), payload),
         None => unit_type().wrap_ok(),
     }
+}
+
+/// The variants whose payload is the type argument of an enum with one, such as
+/// `Ready` of `Async<T>`. `Cell` has none.
+pub(crate) fn variants_with_type_argument<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> impl Iterator<Item = VariantName> {
+    let variants = match entity_body(db, client, entity) {
+        Some(Ok(ConstructorShape::Enum(variants))) => variants.parsed().wrap_some(),
+        _ => None,
+    };
+    variants
+        .into_iter()
+        .flat_map(BTreeMap::keys)
+        .copied()
+        .filter(move |variant| payload_is_type_parameter(db, client, entity, *variant))
 }
 
 #[memo]

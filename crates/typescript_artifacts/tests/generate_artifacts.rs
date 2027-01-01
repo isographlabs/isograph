@@ -1062,57 +1062,47 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
 }
 
 #[test]
-fn braces_inside_removed_layers_are_in_a_match_on_each_layer() {
+fn braces_inside_removed_layers_are_the_value_of_the_field() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-        export const Pet = iso(`entity Pet`)<null>();
-        export const name = iso(`field Pet.name to Cell<Async<Result<String>>>`)(get);
+        iso(`struct Pet { name: String }`);
         export const pet = iso(`field Root.pet(id: String) to Cell<Async<Result<Option<Pet>>>>`)(get);
         export const page = iso(`field Root.page(id: String) => Cell* Async* Result* Option* { pet(id) { name } }`)(read);
         iso(`fn(id: String) => page(id)`);
         ",
     )]);
-    let params = without_whitespace(text_at(
-        artifacts.as_slice(),
-        "entities/Root/fields/page/param_type.ts",
-    ));
-    let type_of_pet = without_whitespace(
-        "readonly pet: ReturnType<
-            typeof Root__pet__read<
-                {
-                    readonly kind: 'Async.Pending';
-                    readonly value: null;
-                } | {
-                    readonly kind: 'Async.Ready';
-                    readonly value: {
-                        readonly kind: 'Result.Err';
-                        readonly value: null;
-                    } | {
-                        readonly kind: 'Result.Ok';
-                        readonly value: {
-                            readonly kind: 'Option.None';
-                            readonly value: null;
-                        } | {
-                            readonly kind: 'Option.Some';
-                            readonly value: {
-                                readonly name: ReturnType<typeof Pet__name__read<Async<Result<string>>>>;
-                            };
-                        };
-                    };
-                }
-            >
-        >;",
+    let type_ = param_type(artifacts.as_slice(), "page");
+    assert!(
+        type_.contains(
+            "readonlydata:ReadonlyCell<Async<Result<Option<{readonlypet:{readonlyname:string;};}>>>>;"
+        ),
+        "{type_}"
     );
-    assert!(params.contains(type_of_pet.as_str()), "{params}");
-    let plan = plan_of_loadable(artifacts.as_slice(), "fn(id: String) => page(id)");
-    let pending =
-        "field:selectVariant('Async.Pending'),selfKey:null,args:[],data:null,nested:wholeRecord";
-    assert!(without_whitespace(plan).contains(pending), "{plan}");
+    let plan = without_whitespace(plan_of_loadable(
+        artifacts.as_slice(),
+        "fn(id: String) => page(id)",
+    ));
+    assert!(
+        plan.contains(
+            "selections:[{alias:'pet'asSelectionName,\
+                layers:{kind:'Removed',block:0,index:0,\
+                    payload:{kind:'Removed',block:0,index:1,\
+                        payload:{kind:'Removed',block:0,index:2,\
+                            payload:{kind:'Removed',block:0,index:3,payload:null,},},},},},]"
+        ),
+        "{plan}"
+    );
+    assert!(
+        plan.contains(
+            "field:selectVariant('Async.Pending'),selfKey:null,args:[],data:null,nested:wholeRecord"
+        ),
+        "{plan}"
+    );
 }
 
 #[test]
-fn the_body_of_a_when_is_inside_the_layers_that_a_type_in_front_removes() {
+fn the_body_of_a_when_has_no_layer_that_a_type_in_front_removes() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -1121,26 +1111,57 @@ fn the_body_of_a_when_is_inside_the_layers_that_a_type_in_front_removes() {
         export const page = iso(`field Root.page => Cell* Result* { chart { when Ready { weight } } }`)(read);
         ",
     )]);
-    let params = without_whitespace(text_at(
-        artifacts.as_slice(),
-        "entities/Root/fields/page/param_type.ts",
-    ));
-    let type_of_chart = without_whitespace(
-        "readonly chart: ReturnType<
-            typeof Root__chart__read<{
-                readonly Ready: {
-                    readonly kind: 'Result.Err';
-                    readonly value: null;
-                } | {
-                    readonly kind: 'Result.Ok';
-                    readonly value: {
-                        readonly weight: number;
-                    };
-                } | null;
-            }>
-        >;",
+    let type_ = param_type(artifacts.as_slice(), "page");
+    assert!(
+        type_.contains(
+            "readonlydata:ReadonlyCell<Result<{readonlychart:{readonlyReady:{readonlyweight:number;}|null;};}>>;"
+        ),
+        "{type_}"
     );
-    assert!(params.contains(type_of_chart.as_str()), "{params}");
+}
+
+#[test]
+fn a_layer_inside_a_list_stays() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        iso(`struct Pet { weight: Async<Number> }`);
+        iso(`struct Home { pets: Array<Pet> }`);
+        export const home = iso(`field Root.home to Async<Home>`)(get);
+        export const page = iso(`field Root.page => Async* { home { pets { weight, later: Async* { weight } } } }`)(read);
+        ",
+    )]);
+    let type_ = param_type(artifacts.as_slice(), "page");
+    assert!(
+        type_.contains(
+            "readonlydata:Async<{readonlyhome:{readonlypets:ReadonlyArray<{\
+                readonlylater:Async<{readonlyweight:number;}>;\
+                readonlyweight:Async<number>;}>;};}>;"
+        ),
+        "{type_}"
+    );
+}
+
+#[test]
+fn a_layer_around_a_block_is_removed_by_the_block_further_out() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        iso(`struct Chart { weight: Number }`);
+        export const chart = iso(`field Root.chart to Async<Result<Chart>>`)(get);
+        export const page = iso(`field Root.page => Result* { chart { later: Option* { when Ready { weight } } } }`)(read);
+        iso(`fn() => page`);
+        ",
+    )]);
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => page"));
+    assert!(
+        plan.contains(
+            "kind:'Block',block:{typesInFront:['Option.Some',],\
+                selections:[{alias:'Ready'asSelectionName,\
+                    layers:{kind:'Removed',block:1,index:0,payload:null,},},],},"
+        ),
+        "{plan}"
+    );
 }
 
 #[test]
@@ -1160,25 +1181,62 @@ fn a_field_in_braces_on_a_layer_that_stays_is_on_the_type_of_the_value() {
         } }`)(read);
         ",
     )]);
-    let params = without_whitespace(text_at(
-        artifacts.as_slice(),
-        "entities/Root/fields/page/param_type.ts",
-    ));
-    let types = without_whitespace(
-        "type Type0__Chart = Async<Result<Chart>>;
-        type Type1 = { readonly kind: 'Result.Err'; readonly value: null; };
-        type Type2 = { readonly kind: 'Result.Ok'; readonly value: { readonly weight: number; }; };
-        export type Root__page__param = {
-            readonly data: {
-                readonly chart: ReturnType<typeof Root__chart__read<{
-                    readonly look: ReturnType<typeof every_type__look__read<Type0__Chart, Type0__Chart>>;
-                    readonly ready: ReturnType<typeof every_type__look__read<Type0__Chart, { readonly Ready: Type1 | Type2 | null; }>>;
-                    readonly unwrap: ReturnType<typeof Async__unwrap__read<Result<Chart>, Type1 | Type2>>;
-                    readonly whole: ReturnType<typeof Async__unwrap__read<Result<Chart>, Result<Chart>>>;
-                }>>;
-            };",
+    let type_ = param_type(artifacts.as_slice(), "page");
+    assert!(
+        type_.contains(
+            "readonlydata:ReadonlyCell<Result<{readonlychart:{\
+                readonlylook:Async<Chart>;\
+                readonlyready:{readonlyReady:{readonlyweight:number;}|null;};\
+                readonlyunwrap:{readonlyweight:number;};\
+                readonlywhole:Chart;};}>>;"
+        ),
+        "{type_}"
     );
-    assert!(params.contains(types.as_str()), "{params}");
+}
+
+#[test]
+fn a_cell_of_a_member_or_of_a_type_argument_is_removed_from_a_selection_without_braces() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        iso(`struct Chart { weight: Number }`);
+        iso(`struct Row { celled: Cell<Chart> }`);
+        iso(`struct Box<T> { item: T }`);
+        export const first = iso(`field<T> Box<T>.first to T`)(get);
+        export const row = iso(`field Root.row to Row`)(get);
+        export const box = iso(`field Root.box to Box<Cell<Chart>>`)(get);
+        export const page = iso(`field Root.page => Cell* { row { celled }, box { first } }`)(read);
+        ",
+    )]);
+    let type_ = param_type(artifacts.as_slice(), "page");
+    assert!(
+        type_.contains(
+            "readonlydata:ReadonlyCell<{readonlybox:{readonlyfirst:Chart;};\
+                readonlyrow:{readonlycelled:Chart;};}>;"
+        ),
+        "{type_}"
+    );
+}
+
+#[test]
+fn a_block_inside_a_cell_that_stays_removes_its_layers() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        iso(`struct Chart { weight: Number }`);
+        export const chart = iso(`field Root.chart to Cell<Chart>`)(get);
+        export const outcome = iso(`field<T> T.outcome to Result<Number>`)(get);
+        export const page = iso(`field Root.page => Option* { chart { later: Result* { outcome } } }`)(read);
+        ",
+    )]);
+    let type_ = param_type(artifacts.as_slice(), "page");
+    assert!(
+        type_.contains(
+            "readonlydata:Option<{readonlychart:ReadonlyCell<\
+                {readonlylater:Result<{readonlyoutcome:number;}>;}>;}>;"
+        ),
+        "{type_}"
+    );
 }
 
 #[test]
@@ -2266,6 +2324,80 @@ fn the_step_of_a_selection_set_returns_its_data() {
     assert!(
         text.contains("data:[{alias:'details'asSelectionName,valueIndex:1asValueIndex,},]"),
         "{text}"
+    );
+}
+
+#[test]
+fn types_in_front_put_the_layers_of_the_fields_around_data() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Pet { id: String }`);
+            export const pet = iso(`field Root.pet to Pet`)(get);
+            export const nicknames = iso(`field Pet.nicknames to Cell<Async<Result<Array<String>>>>`)(get);
+            export const favoritePhrase = iso(`field Pet.favoritePhrase to Cell<Async<Result<Option<String>>>>`)(get);
+            export const PetDetails = iso(`
+                field Pet.PetDetails => Cell* Async(*await) Result* { *await nicknames, *_ favoritePhrase }
+            `)(read);
+            iso(`fn() => pet { PetDetails }`);
+        ",
+    )]);
+    let type_ = param_type(artifacts.as_slice(), "PetDetails");
+    assert!(
+        type_.contains(
+            "readonlydata:ReadonlyCell<Async<Result<{readonlyfavoritePhrase:Async<Option<string>>;readonlynicknames:ReadonlyArray<string>;}>>>;"
+        ),
+        "{type_}"
+    );
+    let plan = without_whitespace(plan_of_loadable(
+        artifacts.as_slice(),
+        "fn() => pet { PetDetails }",
+    ));
+    assert!(
+        plan.contains(
+            "field:removeLayers({\
+                typesInFront:['Cell','Async.Ready','Result.Ok',],\
+                selections:[\
+                    {alias:'favoritePhrase'asSelectionName,\
+                        layers:{kind:'Removed',block:0,index:0,\
+                            payload:{kind:'Variants',arms:[{kind:'Async.Ready',\
+                                payload:{kind:'Removed',block:0,index:2,payload:null,},},],},},},\
+                    {alias:'nicknames'asSelectionName,\
+                        layers:{kind:'Removed',block:0,index:0,\
+                            payload:{kind:'Removed',block:0,index:1,\
+                                payload:{kind:'Removed',block:0,index:2,payload:null,},},},},\
+                ],},Pet__PetDetails__resolver)"
+        ),
+        "{plan}"
+    );
+}
+
+#[test]
+fn types_in_front_of_the_braces_of_a_fn_put_the_layers_around_the_value_of_a_call() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const weight = iso(`field Root.weight to Async<Number>`)(get);
+            export const Page = iso(`field Root.Page => { load: fn() => Async* { weight } }`)(read);
+            iso(`fn() => Page`);
+        ",
+    )]);
+    let type_ = param_type(artifacts.as_slice(), "Page");
+    assert!(
+        type_.contains("readonlyload:()=>ItemCleanupPair<Async<{readonlyweight:number;}>>;"),
+        "{type_}"
+    );
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
+    assert!(
+        plan.contains(
+            "readWithoutLayers({typesInFront:[],\
+                selections:[{alias:'value'asSelectionName,layers:{kind:'Block',block:{\
+                    typesInFront:['Async.Ready',],\
+                    selections:[{alias:'weight'asSelectionName,\
+                        layers:{kind:'Removed',block:0,index:0,payload:null,},},],},},},],},\
+                readFields("
+        ),
+        "{plan}"
     );
 }
 

@@ -20,6 +20,7 @@ mod iso_literals;
 mod iso_type_tests;
 mod isograph_database;
 mod loadable_step;
+mod plan_block;
 mod plugin;
 mod project_config;
 mod project_globs;
@@ -63,8 +64,8 @@ pub use entity_definition::{
 };
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
-    PlanIndex, PlanReader, PlanSelectionSet, PlanStep, ReachedPlan, StepIndex, ValueIndex,
-    VariantStep, composed_selection_set, global_value, loadable_record_plan_key,
+    PlanData, PlanIndex, PlanReader, PlanSelectionSet, PlanStep, ReachedPlan, StepIndex,
+    ValueIndex, VariantStep, composed_selection_set, global_value, loadable_record_plan_key,
     nested_record_plan, plans_of_fns, reached_plans, received_values,
 };
 pub use expected_type::{entities_for_value, expected_type, variables_for_value};
@@ -95,6 +96,9 @@ pub use isograph_database::{
     file_contents, source_file_paths,
 };
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
+pub use plan_block::{
+    LayerType, PlanBlock, PlanLayers, PlanVariants, RemovedLayer, TypeInFrontPosition,
+};
 pub use plugin::{
     AddedStep, Addition, AnyPlugin, Entity, EntityBody, ExportOfPlugin, Field, FieldParameter,
     Member, Plugin, PluginExport, PluginFile, PluginName, PluginStep, Plugins, Struct, Variant,

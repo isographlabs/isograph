@@ -2,6 +2,7 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
   NestedPlan,
+  ReadonlyCell,
   SelectionName,
   ValueIndex,
   VariableIndex,
@@ -11,15 +12,13 @@ import {
   execute,
   readFields,
   readMatch,
+  readWithoutLayers,
   returnData,
   selectVariant,
   wholeRecord,
 } from '@isograph/runtime';
 import { PetCard as Pet__PetCard__resolver } from '../../../src/page.ts';
 import type { Pet__PetCard__output_type } from '../../entities/Pet/fields/PetCard/output_type';
-import type { Pet__age__read } from '../../entities/Pet/fields/age/output_type';
-import type { Root__count__read } from '../../entities/Root/fields/count/output_type';
-import type { Root__pet__read } from '../../entities/Root/fields/pet/output_type';
 import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pet/fields/age';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$count as Root__count__resolver } from '../../plugins/graphql/entities/Root/fields/count';
@@ -34,37 +33,31 @@ import type {
 } from '../../types';
 
 type Type0__Record = Record<PropertyKey, never>;
-type Type1__Result = {
-  readonly count: ReturnType<typeof Root__count__read<Async<Result<number>>>>;
-  readonly pet: ReturnType<
-    typeof Root__pet__read<
-      {
-        readonly kind: 'Async.Pending';
+type Type1__Result = ReadonlyCell<{
+  readonly count: Async<Result<number>>;
+  readonly pet: {
+    readonly kind: 'Async.Pending';
+    readonly value: Type0__Record;
+  } | {
+    readonly kind: 'Async.Ready';
+    readonly value: {
+      readonly kind: 'Result.Err';
+      readonly value: Type0__Record;
+    } | {
+      readonly kind: 'Result.Ok';
+      readonly value: {
+        readonly kind: 'Option.None';
         readonly value: Type0__Record;
       } | {
-        readonly kind: 'Async.Ready';
+        readonly kind: 'Option.Some';
         readonly value: {
-          readonly kind: 'Result.Err';
-          readonly value: Type0__Record;
-        } | {
-          readonly kind: 'Result.Ok';
-          readonly value: {
-            readonly kind: 'Option.None';
-            readonly value: Type0__Record;
-          } | {
-            readonly kind: 'Option.Some';
-            readonly value: {
-              readonly PetCard: Pet__PetCard__output_type;
-              readonly age: ReturnType<
-                typeof Pet__age__read<Async<Result<Option<number>>>>
-              >;
-            };
-          };
+          readonly PetCard: Pet__PetCard__output_type;
+          readonly age: Async<Result<Option<number>>>;
         };
-      }
-    >
-  >;
-};
+      };
+    };
+  };
+}>;
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -159,12 +152,91 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
   ],
   selectionSets: [
-    readFields([
+    readWithoutLayers(
       {
-        alias: 'value' as SelectionName,
-        valueIndex: 3 as ValueIndex,
+        typesInFront: [],
+        selections: [
+          {
+            alias: 'value' as SelectionName,
+            layers: {
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                ],
+                selections: [
+                  {
+                    alias: 'count' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: null,
+                    },
+                  },
+                  {
+                    alias: 'pet' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: {
+                        kind: 'Variants',
+                        arms: [
+                          {
+                            kind: 'Async.Ready',
+                            payload: {
+                              kind: 'Variants',
+                              arms: [
+                                {
+                                  kind: 'Result.Ok',
+                                  payload: {
+                                    kind: 'Variants',
+                                    arms: [
+                                      {
+                                        kind: 'Option.Some',
+                                        payload: {
+                                          kind: 'Object',
+                                          selections: [
+                                            {
+                                              alias: 'PetCard' as SelectionName,
+                                              layers: null,
+                                            },
+                                            {
+                                              alias: 'age' as SelectionName,
+                                              layers: {
+                                                kind: 'Removed',
+                                                block: 0,
+                                                index: 0,
+                                                payload: null,
+                                              },
+                                            },
+                                          ],
+                                        },
+                                      },
+                                    ],
+                                  },
+                                },
+                              ],
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
       },
-    ]),
+      readFields([
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+      ]),
+    ),
   ],
 });
 let recordPlan1: NestedPlan | null = null;

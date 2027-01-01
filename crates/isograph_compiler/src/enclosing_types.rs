@@ -12,8 +12,18 @@ pub(crate) struct EnclosingType {
     /// `None` for a starred type.
     pub introduced: Option<WithSpan<LayerName>>,
     /// Counts the selection sets with a type in front, from the item outwards.
+    /// In a plan, the braces of a list count too.
     pub block: usize,
     pub index: usize,
+}
+
+impl EnclosingType {
+    pub(crate) fn inside_block(&self) -> Self {
+        Self {
+            block: self.block + 1,
+            ..self.clone()
+        }
+    }
 }
 
 pub(crate) struct EnclosingField<'p, 'a> {
@@ -72,10 +82,7 @@ pub(crate) fn types_inside_block<'a>(
     types_in_front: impl Iterator<Item = &'a WithSpan<TypeInFront>>,
     around: &[EnclosingType],
 ) -> Vec<EnclosingType> {
-    let around = around.iter().map(|type_| EnclosingType {
-        block: type_.block + 1,
-        ..type_.clone()
-    });
+    let around = around.iter().map(EnclosingType::inside_block);
     types_of_block(types_in_front).chain(around).collect()
 }
 

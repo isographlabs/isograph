@@ -10,6 +10,7 @@ import {
   execute,
   readFields,
   readMatch,
+  removeLayers,
   selectMember,
   selectVariant,
   wholeRecord,
@@ -221,7 +222,67 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__HomePage__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'henry' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'kiki' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'makayla' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'mimi' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'rezor' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'tiberius' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+        ],
+      }, Root__HomePage__resolver),
       selfKey: null,
       args: [],
       data: [
@@ -428,7 +489,76 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Pet__PetCard__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+          'Async.Ready',
+          'Result.Ok',
+        ],
+        selections: [
+          {
+            alias: 'age' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Removed',
+                block: 0,
+                index: 1,
+                payload: {
+                  kind: 'Removed',
+                  block: 0,
+                  index: 2,
+                  payload: null,
+                },
+              },
+            },
+          },
+          {
+            alias: 'id' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'name' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Removed',
+                block: 0,
+                index: 1,
+                payload: {
+                  kind: 'Removed',
+                  block: 0,
+                  index: 2,
+                  payload: null,
+                },
+              },
+            },
+          },
+          {
+            alias: 'tagline' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Removed',
+                block: 0,
+                index: 1,
+                payload: {
+                  kind: 'Removed',
+                  block: 0,
+                  index: 2,
+                  payload: null,
+                },
+              },
+            },
+          },
+        ],
+      }, Pet__PetCard__resolver),
       selfKey: 'id',
       args: [],
       data: [

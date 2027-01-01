@@ -117,7 +117,7 @@ type Args = ReadonlyArray<Argument>;
 
 type SelectionSet = ReadonlyArray<Selection>;
 
-type Reader = (constructedRecord: ConstructedRecord) => unknown;
+export type Reader = (constructedRecord: ConstructedRecord) => unknown;
 
 /** The object is never null, although `record` can be. */
 type ConstructedRecord = {

@@ -166,7 +166,8 @@ export const Banner = iso(`
 - The body of a `when` and an arm of a `match` are on the payload in the same way. With `=> Cell* Result* { pet(id) { ... } }`, the braces are on `Async<Result<Pet>>`, and `when Ready { name }` in them is on `Pet`.
 - This removes no layer inside a list, no `Cell` inside an enum and no `Cell` of a member of a struct.
 - One or more types can stand after the `=>` of a field, after the `=>` of a `fn` and after an alias, as in `details: Async* Result(*catch) { *catch name }`. No line break can stand between the alias or the `=>` and the `{`, except inside the parentheses of a type.
-- The value of a field in `data` still has each layer that a type in front removes. With `=> Cell* Async* Result* { pet(id) { name } }`, `data.pet` is a cell. Its value is `{ kind: 'Async.Pending', value: null }` until the response arrives, and the object with `name` is the `value` of `Result.Ok`, inside the `value` of `Async.Ready`.
+- The value of a selection set with types in front is its object inside one layer for each of these types, the first one outside. A field in it has its value without the removed layers. With `=> Cell* Async* Result* { pet(id) { name } }`, `data` is a `ReadonlyCell<Async<Result<{ pet: { name: string } }>>>`. Its value is `{ kind: 'Async.Pending', value: null }` until the response arrives.
+- The `when` in `=> Cell* Result* { pet(id) { when Ready { name } } }` loses the `Result` too. The key `Ready` is the object with `name`, or `null` while the `Async` is `Pending`.
 
 ### `fn` in a selection set
 

@@ -11,6 +11,7 @@ import {
   execute,
   readFields,
   readMatch,
+  removeLayers,
   selectMember,
   selectVariant,
   wholeRecord,
@@ -90,7 +91,75 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__Page__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'pet' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Variants',
+                arms: [
+                  {
+                    kind: 'Async.Ready',
+                    payload: {
+                      kind: 'Variants',
+                      arms: [
+                        {
+                          kind: 'Result.Ok',
+                          payload: {
+                            kind: 'Variants',
+                            arms: [
+                              {
+                                kind: 'Option.Some',
+                                payload: {
+                                  kind: 'Object',
+                                  selections: [
+                                    {
+                                      alias: 'loadAge' as SelectionName,
+                                      layers: null,
+                                    },
+                                    {
+                                      alias: 'loadCard' as SelectionName,
+                                      layers: null,
+                                    },
+                                    {
+                                      alias: 'loadId' as SelectionName,
+                                      layers: null,
+                                    },
+                                    {
+                                      alias: 'loadName' as SelectionName,
+                                      layers: null,
+                                    },
+                                    {
+                                      alias: 'name' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        block: 0,
+                                        index: 0,
+                                        payload: null,
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      }, Root__Page__resolver),
       selfKey: null,
       args: [
         {

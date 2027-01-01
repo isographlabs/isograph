@@ -12,6 +12,7 @@ import {
   execute,
   readFields,
   readMatch,
+  removeLayers,
   returnData,
   selectMember,
   selectVariant,
@@ -78,7 +79,71 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__LineagePage__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'term' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Variants',
+                arms: [
+                  {
+                    kind: 'Async.Ready',
+                    payload: {
+                      kind: 'Variants',
+                      arms: [
+                        {
+                          kind: 'Result.Ok',
+                          payload: {
+                            kind: 'Variants',
+                            arms: [
+                              {
+                                kind: 'Option.Some',
+                                payload: {
+                                  kind: 'Object',
+                                  selections: [
+                                    {
+                                      alias: 'Lineage' as SelectionName,
+                                      layers: null,
+                                    },
+                                    {
+                                      alias: 'president' as SelectionName,
+                                      layers: {
+                                        kind: 'Object',
+                                        selections: [
+                                          {
+                                            alias: 'fetch' as SelectionName,
+                                            layers: {
+                                              kind: 'Removed',
+                                              block: 0,
+                                              index: 0,
+                                              payload: null,
+                                            },
+                                          },
+                                        ],
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      }, Root__LineagePage__resolver),
       selfKey: null,
       args: [
         {
@@ -288,7 +353,42 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Card__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'id' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'luckyNumber' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'president' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'fetch' as SelectionName,
+                  layers: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 0,
+                    payload: null,
+                  },
+                },
+              ],
+            },
+          },
+          {
+            alias: 'yearsInOffice' as SelectionName,
+            layers: null,
+          },
+        ],
+      }, Term__Card__resolver),
       selfKey: 'id',
       args: [],
       data: [
@@ -328,7 +428,26 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Lineage__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'Card' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'predecessor' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+        ],
+      }, Term__Lineage__resolver),
       selfKey: 'id',
       args: [],
       data: [
@@ -814,7 +933,42 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Card__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'id' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'luckyNumber' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'president' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'fetch' as SelectionName,
+                  layers: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 0,
+                    payload: null,
+                  },
+                },
+              ],
+            },
+          },
+          {
+            alias: 'yearsInOffice' as SelectionName,
+            layers: null,
+          },
+        ],
+      }, Term__Card__resolver),
       selfKey: 'id',
       args: [],
       data: [
@@ -854,7 +1008,26 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Lineage__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'Card' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'predecessor' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+        ],
+      }, Term__Lineage__resolver),
       selfKey: 'id',
       args: [],
       data: [

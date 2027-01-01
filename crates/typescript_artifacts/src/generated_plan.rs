@@ -1,15 +1,15 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{DiagnosticResult, SelectableName, VariableName};
+use common_lang_types::{DiagnosticResult, SelectableName, SelectionName, VariableName};
 use indexmap::IndexSet;
 use intern::Lookup;
 use isograph_compiler::{
     AddedStep, ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, ExportOfPlugin,
-    IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanIndex,
-    PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader,
-    SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex, ValueIndex,
-    VariantStep, additions, field_cells_at_outside, field_function, global_value,
-    nested_record_plan, reached_plans, received_values,
+    IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanBlock, PlanData,
+    PlanIndex, PlanLayers, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
+    RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey,
+    StepIndex, ValueIndex, VariantStep, additions, field_cells_at_outside, field_function,
+    global_value, nested_record_plan, reached_plans, received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -358,6 +358,114 @@ fn selection_set_step_expression(
     )
 }
 
+fn function_on_block(
+    block: Option<&PlanBlock>,
+    remove_layers: RuntimeFunctionName,
+    function: Expression,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    let Some(block) = block else {
+        return function.wrap_ok();
+    };
+    Expression::Call(
+        CallExpression {
+            callee: imports.runtime_function(remove_layers)?,
+            args: vec![block_expression(block, imports)?, function],
+        }
+        .boxed(),
+    )
+    .wrap_ok()
+}
+
+fn block_expression(
+    block: &PlanBlock,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    let types_in_front = block.types_in_front.iter().map(|type_| {
+        Expression::String(match type_.variant {
+            None => type_.entity.to_string(),
+            Some(variant) => variant_tag(type_.entity, variant),
+        })
+    });
+    let selections = layers_of_selections_expression(block.selections.reference(), imports)?;
+    Expression::Object(vec![
+        property("typesInFront", Expression::Array(types_in_front.collect()))?,
+        property("selections", selections)?,
+    ])
+    .wrap_ok()
+}
+
+fn layers_of_selections_expression(
+    selections: &BTreeMap<SelectionName, Option<PlanLayers>>,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    selections
+        .iter()
+        .map(|(alias, layers)| {
+            Expression::Object(vec![
+                property("alias", alias_expression(alias.dereference(), imports)?)?,
+                property("layers", layers_expression(layers.as_ref(), imports)?)?,
+            ])
+            .wrap_ok()
+        })
+        .collect::<Result<_, _>>()
+        .map(Expression::Array)
+}
+
+fn layers_expression(
+    layers: Option<&PlanLayers>,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    let Some(layers) = layers else {
+        return Expression::Null.wrap_ok();
+    };
+    let (kind, properties) = match layers {
+        PlanLayers::Removed(removed) => (
+            "Removed",
+            vec![
+                property("block", Expression::Number(removed.removed_by.block))?,
+                property("index", Expression::Number(removed.removed_by.index))?,
+                property(
+                    "payload",
+                    layers_expression(removed.payload.as_deref(), imports)?,
+                )?,
+            ],
+        ),
+        PlanLayers::Variants(variants) => {
+            let arms = variants
+                .arms
+                .iter()
+                .map(|(variant, layers)| {
+                    let kind = variant_tag(variants.entity, variant.dereference());
+                    Expression::Object(vec![
+                        property("kind", Expression::String(kind))?,
+                        property("payload", layers_expression(layers.wrap_some(), imports)?)?,
+                    ])
+                    .wrap_ok()
+                })
+                .collect::<Result<_, IdentifierError>>()?;
+            (
+                "Variants",
+                property("arms", Expression::Array(arms))?.wrap_vec(),
+            )
+        }
+        PlanLayers::Cell(payload) => {
+            let payload = layers_expression(payload.as_ref().wrap_some(), imports)?;
+            ("Cell", property("payload", payload)?.wrap_vec())
+        }
+        PlanLayers::Object(selections) => {
+            let selections = layers_of_selections_expression(selections, imports)?;
+            ("Object", property("selections", selections)?.wrap_vec())
+        }
+        PlanLayers::Block(block) => {
+            let block = block_expression(block, imports)?;
+            ("Block", property("block", block)?.wrap_vec())
+        }
+    };
+    let kind = property("kind", Expression::String(kind.to_owned()))?;
+    Expression::Object(std::iter::once(kind).chain(properties).collect()).wrap_ok()
+}
+
 fn loadable_step_expression(
     step: &LoadableStep,
     plan: Expression,
@@ -436,11 +544,13 @@ fn field_step_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let field = function_expression(db, client, step.field, step.directive_set, imports)?;
+    let block = step.data.as_ref().and_then(|data| data.block.as_ref());
+    let field = function_on_block(block, RuntimeFunctionName::RemoveLayers, field, imports)?;
     let arguments = received_values(db, client, step.field, step.arguments.as_slice())?;
     let args = argument_entries(arguments.into_iter(), imports)?;
     let data = match step.data.as_ref() {
         None => Expression::Null,
-        Some(data) => selection_set_expression(data, positions, imports)?,
+        Some(data) => selection_set_expression(data.selection_set.reference(), positions, imports)?,
     };
     step_object(step.directive_set, field, step.self_key, args, data, nested)?.wrap_ok()
 }
@@ -621,6 +731,17 @@ fn value_index_expression(
     )
 }
 
+fn alias_expression(
+    alias: SelectionName,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    as_runtime_type(
+        Expression::String(alias.lookup().to_owned()),
+        RuntimeTypeName::SelectionName,
+        imports,
+    )
+}
+
 fn variable_index_expression(
     variable: PlanVariable,
     imports: &mut ModuleImports,
@@ -642,14 +763,7 @@ fn selection_set_expression(
         .iter()
         .map(|(alias, value_index)| {
             Expression::Object(vec![
-                property(
-                    "alias",
-                    as_runtime_type(
-                        Expression::String(alias.lookup().to_owned()),
-                        RuntimeTypeName::SelectionName,
-                        imports,
-                    )?,
-                )?,
+                property("alias", alias_expression(alias.dereference(), imports)?)?,
                 property(
                     "valueIndex",
                     value_index_expression(positions[value_index.0], imports)?,
@@ -662,18 +776,20 @@ fn selection_set_expression(
 }
 
 fn read_fields_expression(
-    selection_set: &PlanSelectionSet,
+    data: &PlanData,
     positions: &[ValueIndex],
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    Expression::Call(
+    let read = Expression::Call(
         CallExpression {
             callee: imports.runtime_function(RuntimeFunctionName::ReadFields)?,
-            args: selection_set_expression(selection_set, positions, imports)?.wrap_vec(),
+            args: selection_set_expression(data.selection_set.reference(), positions, imports)?
+                .wrap_vec(),
         }
         .boxed(),
-    )
-    .wrap_ok()
+    );
+    let function = RuntimeFunctionName::ReadWithoutLayers;
+    function_on_block(data.block.as_ref(), function, read, imports)
 }
 
 fn nested_plan_expression(
@@ -748,7 +864,9 @@ fn record_plan_expression<TProfile: CompilationProfile>(
                         PlanReader::WholeRecord => {
                             imports.runtime_function(RuntimeFunctionName::ReadRecord)
                         }
-                        PlanReader::Fields(set) => read_fields_expression(set, positions, imports),
+                        PlanReader::Fields(data) => {
+                            read_fields_expression(data, positions, imports)
+                        }
                         PlanReader::Match(projection) => {
                             match_expression(projection, positions, imports)
                         }

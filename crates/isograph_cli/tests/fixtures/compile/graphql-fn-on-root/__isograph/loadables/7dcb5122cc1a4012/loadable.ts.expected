@@ -11,6 +11,7 @@ import {
   execute,
   readFields,
   readMatch,
+  readWithoutLayers,
   returnData,
   selectVariant,
   wholeRecord,
@@ -208,12 +209,87 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     },
   ],
   selectionSets: [
-    readFields([
+    readWithoutLayers(
       {
-        alias: 'value' as SelectionName,
-        valueIndex: 3 as ValueIndex,
+        typesInFront: [],
+        selections: [
+          {
+            alias: 'value' as SelectionName,
+            layers: {
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                ],
+                selections: [
+                  {
+                    alias: 'count' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: null,
+                    },
+                  },
+                  {
+                    alias: 'pet' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: {
+                        kind: 'Variants',
+                        arms: [
+                          {
+                            kind: 'Async.Ready',
+                            payload: {
+                              kind: 'Variants',
+                              arms: [
+                                {
+                                  kind: 'Result.Ok',
+                                  payload: {
+                                    kind: 'Variants',
+                                    arms: [
+                                      {
+                                        kind: 'Option.Some',
+                                        payload: {
+                                          kind: 'Object',
+                                          selections: [
+                                            {
+                                              alias: 'name' as SelectionName,
+                                              layers: {
+                                                kind: 'Removed',
+                                                block: 0,
+                                                index: 0,
+                                                payload: null,
+                                              },
+                                            },
+                                          ],
+                                        },
+                                      },
+                                    ],
+                                  },
+                                },
+                              ],
+                            },
+                          },
+                        ],
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
       },
-    ]),
+      readFields([
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+      ]),
+    ),
   ],
 });
 let recordPlan3: NestedPlan | null = null;

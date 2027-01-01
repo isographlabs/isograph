@@ -1,6 +1,6 @@
+import type { ReadonlyCell } from '@isograph/runtime';
 import type { Name__asString__read } from '../../../../entities/Name/fields/asString/output_type';
 import type { President__NameplateControls__output_type } from '../../../../entities/President/fields/NameplateControls/output_type';
-import type { PresidentRef__fetch__read } from '../../../../entities/PresidentRef/fields/fetch/output_type';
 import type { String__uppercase__read } from '../../../../entities/String/fields/uppercase/output_type';
 import type { Term__yearsInOffice__read } from '../../../../entities/Term/fields/yearsInOffice/output_type';
 import type { Name, TermId } from '../../../../types';
@@ -8,44 +8,39 @@ import type { Name, TermId } from '../../../../types';
 type Type0__Record = Record<PropertyKey, never>;
 type Type1__President = {
   /** Only an ID sends a request. A record is there at once. */
-  readonly fetch: ReturnType<
-    typeof PresidentRef__fetch__read<
-      {
-        readonly kind: 'Async.Pending';
-        readonly value: Type0__Record;
-      } | {
-        readonly kind: 'Async.Ready';
-        readonly value: {
-          readonly kind: 'Result.Err';
-          readonly value: Type0__Record;
-        } | {
-          readonly kind: 'Result.Ok';
-          readonly value: {
-            /** Add or remove the medal on this president’s portraits. */
-            readonly NameplateControls:
-              President__NameplateControls__output_type;
-            /** The gallery and browser tab use the same name. */
-            readonly name: {
-              /** Converting a Name to a String leaves the text unchanged. */
-              readonly asString: ReturnType<
-                typeof Name__asString__read<{
-                  /** The conversion ignores the browser’s language setting. */
-                  readonly uppercase: ReturnType<
-                    typeof String__uppercase__read<string>
-                  >;
-                }>
+  readonly fetch: {
+    readonly kind: 'Async.Pending';
+    readonly value: Type0__Record;
+  } | {
+    readonly kind: 'Async.Ready';
+    readonly value: {
+      readonly kind: 'Result.Err';
+      readonly value: Type0__Record;
+    } | {
+      readonly kind: 'Result.Ok';
+      readonly value: {
+        /** Add or remove the medal on this president’s portraits. */
+        readonly NameplateControls: President__NameplateControls__output_type;
+        /** The gallery and browser tab use the same name. */
+        readonly name: {
+          /** Converting a Name to a String leaves the text unchanged. */
+          readonly asString: ReturnType<
+            typeof Name__asString__read<{
+              /** The conversion ignores the browser’s language setting. */
+              readonly uppercase: ReturnType<
+                typeof String__uppercase__read<string>
               >;
-            };
-            /** A full phrase, such as Painted by Gilbert Stuart in 1803. */
-            readonly portraitCredit: string;
-          };
+            }>
+          >;
         };
-      }
-    >
-  >;
+        /** A full phrase, such as Painted by Gilbert Stuart in 1803. */
+        readonly portraitCredit: string;
+      };
+    };
+  };
 };
 export type Term__Nameplate__param = {
-  readonly data: {
+  readonly data: ReadonlyCell<{
     /** Washington is 1. The two Cleveland presidencies are 22 and 24. */
     readonly id: TermId;
     /** Cleveland held office as the 22nd and 24th president. */
@@ -89,7 +84,7 @@ export type Term__Nameplate__param = {
     readonly yearsInOffice: ReturnType<
       typeof Term__yearsInOffice__read<string>
     >;
-  };
+  }>;
   readonly parameters: {};
   readonly self: TermId;
 };

@@ -10,6 +10,7 @@ import {
   execute,
   readFields,
   readMatch,
+  removeLayers,
   selectVariant,
   wholeRecord,
 } from '@isograph/runtime';
@@ -114,7 +115,240 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__Page__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'matched' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Variants',
+                arms: [
+                  {
+                    kind: 'Async.Ready',
+                    payload: {
+                      kind: 'Variants',
+                      arms: [
+                        {
+                          kind: 'Result.Ok',
+                          payload: {
+                            kind: 'Variants',
+                            arms: [
+                              {
+                                kind: 'Option.Some',
+                                payload: {
+                                  kind: 'Object',
+                                  selections: [
+                                    {
+                                      alias: 'PetCard' as SelectionName,
+                                      layers: null,
+                                    },
+                                    {
+                                      alias: 'age' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        block: 0,
+                                        index: 0,
+                                        payload: null,
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+          {
+            alias: 'matchedNone' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'when' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Object',
+                selections: [
+                  {
+                    alias: 'Ready' as SelectionName,
+                    layers: {
+                      kind: 'Object',
+                      selections: [
+                        {
+                          alias: 'Ok' as SelectionName,
+                          layers: {
+                            kind: 'Object',
+                            selections: [
+                              {
+                                alias: 'Some' as SelectionName,
+                                layers: {
+                                  kind: 'Object',
+                                  selections: [
+                                    {
+                                      alias: 'PetCard' as SelectionName,
+                                      layers: null,
+                                    },
+                                    {
+                                      alias: 'friend' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        block: 0,
+                                        index: 0,
+                                        payload: {
+                                          kind: 'Object',
+                                          selections: [
+                                            {
+                                              alias: 'Ready' as SelectionName,
+                                              layers: {
+                                                kind: 'Object',
+                                                selections: [
+                                                  {
+                                                    alias:
+                                                      'Ok' as SelectionName,
+                                                    layers: {
+                                                      kind: 'Object',
+                                                      selections: [
+                                                        {
+                                                          alias:
+                                                            'Some' as SelectionName,
+                                                          layers: {
+                                                            kind: 'Object',
+                                                            selections: [
+                                                              {
+                                                                alias:
+                                                                  'age' as SelectionName,
+                                                                layers: {
+                                                                  kind:
+                                                                    'Removed',
+                                                                  block: 0,
+                                                                  index: 0,
+                                                                  payload: null,
+                                                                },
+                                                              },
+                                                              {
+                                                                alias:
+                                                                  'friend' as SelectionName,
+                                                                layers: {
+                                                                  kind:
+                                                                    'Removed',
+                                                                  block: 0,
+                                                                  index: 0,
+                                                                  payload: {
+                                                                    kind:
+                                                                      'Object',
+                                                                    selections:
+                                                                      [
+                                                                        {
+                                                                          alias:
+                                                                            'Ready' as SelectionName,
+                                                                          layers:
+                                                                            {
+                                                                              kind:
+                                                                                'Object',
+                                                                              selections:
+                                                                                [
+                                                                                  {
+                                                                                    alias:
+                                                                                      'Ok' as SelectionName,
+                                                                                    layers:
+                                                                                      {
+                                                                                        kind:
+                                                                                          'Object',
+                                                                                        selections:
+                                                                                          [
+                                                                                            {
+                                                                                              alias:
+                                                                                                'pet' as SelectionName,
+                                                                                              layers:
+                                                                                                {
+                                                                                                  kind:
+                                                                                                    'Object',
+                                                                                                  selections:
+                                                                                                    [
+                                                                                                      {
+                                                                                                        alias:
+                                                                                                          'name' as SelectionName,
+                                                                                                        layers:
+                                                                                                          {
+                                                                                                            kind:
+                                                                                                              'Removed',
+                                                                                                            block:
+                                                                                                              0,
+                                                                                                            index:
+                                                                                                              0,
+                                                                                                            payload:
+                                                                                                              null,
+                                                                                                          },
+                                                                                                      },
+                                                                                                    ],
+                                                                                                },
+                                                                                            },
+                                                                                          ],
+                                                                                      },
+                                                                                  },
+                                                                                ],
+                                                                            },
+                                                                        },
+                                                                      ],
+                                                                  },
+                                                                },
+                                                              },
+                                                            ],
+                                                          },
+                                                        },
+                                                      ],
+                                                    },
+                                                  },
+                                                ],
+                                              },
+                                            },
+                                          ],
+                                        },
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+          {
+            alias: 'whenNone' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+        ],
+      }, Root__Page__resolver),
       selfKey: null,
       args: [],
       data: [

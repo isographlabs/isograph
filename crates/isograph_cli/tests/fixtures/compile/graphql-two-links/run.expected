@@ -68,28 +68,7 @@ Page: {
           value: {
             kind: 'Result.Ok',
             value: {
-              pets: {
-                kind: 'Async.Ready',
-                value: {
-                  kind: 'Result.Ok',
-                  value: [
-                    {
-                      age: {
-                        kind: 'Async.Ready',
-                        value: { kind: 'Result.Ok', value: 11 }
-                      },
-                      id: '1'
-                    },
-                    {
-                      age: {
-                        kind: 'Async.Ready',
-                        value: { kind: 'Result.Ok', value: 7 }
-                      },
-                      id: '2'
-                    }
-                  ]
-                }
-              },
+              pets: { age: undefined, id: undefined },
               phone: {
                 kind: 'Async.Ready',
                 value: { kind: 'Result.Ok', value: '555 0100' }

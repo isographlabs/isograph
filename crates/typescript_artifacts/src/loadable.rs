@@ -190,7 +190,15 @@ pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
                 .map(TypeParam::unconstrained)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let value = item_type(db, client, owner, loadable.selection.reference(), imports)?;
+    let selection = loadable.selection.reference();
+    let value = item_type(
+        db,
+        client,
+        owner,
+        selection,
+        loadable.layers.as_ref(),
+        imports,
+    )?;
     let params = loadable
         .parameters
         .iter()

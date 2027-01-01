@@ -10,6 +10,7 @@ import {
   constructOnCellValue,
   execute,
   readFields,
+  removeLayers,
   selectVariant,
   wholeRecord,
 } from '@isograph/runtime';
@@ -82,7 +83,22 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__Page__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'pet' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+        ],
+      }, Root__Page__resolver),
       selfKey: null,
       args: [
         {

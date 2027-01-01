@@ -5,7 +5,7 @@ import {
   mapCell,
   type ReadonlyCell,
 } from './cell';
-import type { SelectionData, SelectionName } from './executionPlan';
+import type { Reader, SelectionData, SelectionName } from './executionPlan';
 
 type VariantKind = `${string}.${string}`;
 
@@ -31,6 +31,7 @@ type Layers =
       readonly payload: Layers;
     }
   | { readonly kind: 'Variants'; readonly arms: ReadonlyArray<Arm> }
+  | { readonly kind: 'Cell'; readonly payload: Layers }
   | { readonly kind: 'Object'; readonly selections: Selections }
   | { readonly kind: 'Block'; readonly block: Block }
   | null;
@@ -46,6 +47,10 @@ export function removeLayers<TOutput>(
       ...input,
       data: valueOfBlock(block, input.data),
     });
+}
+
+export function readWithoutLayers(block: Block, read: Reader): Reader {
+  return (constructedRecord) => valueOfBlock(block, read(constructedRecord));
 }
 
 function valueOfBlock(block: Block, object: unknown): unknown {
@@ -177,6 +182,15 @@ function removeFromValue<TLayer>(
           );
     case 'Variants':
       return removeFromVariant(pass, layers.arms, value as Enum);
+    case 'Cell':
+      // No type in front around the cell removes a layer inside it.
+      return layer.of(
+        layer === noLayer
+          ? mapCell(value as ReadonlyCell<unknown>, (inside) =>
+              removeFromValue(pass, layers.payload, inside),
+            )
+          : value,
+      );
     case 'Removed': {
       const block = blocks[layers.block];
       const isOfThisBlock = layers.block === blocks.length - 1;

@@ -91,6 +91,8 @@ pub(crate) enum RuntimeFunctionName {
     ReadFields,
     ReadMatch,
     ReadRecord,
+    ReadWithoutLayers,
+    RemoveLayers,
     ReturnData,
     SelectListMember,
     SelectMember,

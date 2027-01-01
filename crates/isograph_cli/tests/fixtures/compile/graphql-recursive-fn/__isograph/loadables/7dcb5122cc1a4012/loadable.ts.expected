@@ -10,6 +10,7 @@ import {
   execute,
   readFields,
   readMatch,
+  removeLayers,
   selectMember,
   selectVariant,
   wholeRecord,
@@ -76,7 +77,22 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__Page__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'pet' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+        ],
+      }, Root__Page__resolver),
       selfKey: null,
       args: [],
       data: [
@@ -206,7 +222,31 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Pet__PetCard__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'friend' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'name' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+        ],
+      }, Pet__PetCard__resolver),
       selfKey: 'id',
       args: [],
       data: [
@@ -426,7 +466,31 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Pet__PetCard__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'friend' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'name' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+        ],
+      }, Pet__PetCard__resolver),
       selfKey: 'id',
       args: [],
       data: [

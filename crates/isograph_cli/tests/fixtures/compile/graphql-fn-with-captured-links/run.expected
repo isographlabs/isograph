@@ -72,20 +72,7 @@ Page: {
       value: {
         kind: 'Option.Some',
         value: {
-          friends: {
-            kind: 'Async.Ready',
-            value: {
-              kind: 'Result.Ok',
-              value: [
-                {
-                  name: {
-                    kind: 'Async.Ready',
-                    value: { kind: 'Result.Ok', value: 'Mimi' }
-                  }
-                }
-              ]
-            }
-          },
+          friends: { name: undefined },
           loadMore: {
             requests: [ 2 ],
             value: {

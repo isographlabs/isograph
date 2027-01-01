@@ -11,6 +11,7 @@ import {
   execute,
   readFields,
   readMatch,
+  removeLayers,
   returnData,
   selectMember,
   selectVariant,
@@ -188,7 +189,61 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__MountRushmorePage__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'jefferson' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'lincoln' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'log' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'roosevelt' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'silly' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'sillyPet' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'washington' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+        ],
+      }, Root__MountRushmorePage__resolver),
       selfKey: null,
       args: [],
       data: [
@@ -715,7 +770,42 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Card__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'id' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'luckyNumber' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'president' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'fetch' as SelectionName,
+                  layers: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 0,
+                    payload: null,
+                  },
+                },
+              ],
+            },
+          },
+          {
+            alias: 'yearsInOffice' as SelectionName,
+            layers: null,
+          },
+        ],
+      }, Term__Card__resolver),
       selfKey: 'id',
       args: [],
       data: [

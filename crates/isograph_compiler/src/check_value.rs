@@ -29,6 +29,10 @@ pub(crate) struct Scope<'a> {
     /// The types in front that are in scope, those of the nearest selection
     /// set first. Empty at the start of a `fn`.
     pub(crate) enclosing_types: &'a [EnclosingType],
+    /// A type in front can remove a layer from the value of a selection only if
+    /// its `block` is less. Between the other types and the selection is a list
+    /// or a nested `fn`.
+    pub(crate) blocks_in_reach: usize,
 }
 
 impl Scope<'_> {

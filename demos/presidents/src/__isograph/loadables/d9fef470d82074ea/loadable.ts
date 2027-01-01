@@ -2,6 +2,7 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
   NestedPlan,
+  ReadonlyCell,
   SelectionName,
   ValueIndex,
   VariableIndex,
@@ -12,6 +13,8 @@ import {
   execute,
   readFields,
   readMatch,
+  readWithoutLayers,
+  removeLayers,
   returnData,
   selectListMember,
   selectMember,
@@ -30,7 +33,6 @@ import {
   yearsInOffice as Term__yearsInOffice__resolver,
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../../data-layer/fields.ts';
-import type { Root__presidents__read } from '../../entities/Root/fields/presidents/output_type';
 import type { Term__Card__output_type } from '../../entities/Term/fields/Card/output_type';
 import type { TermRef__fetch__read } from '../../entities/TermRef/fields/fetch/output_type';
 import { log } from '../../plugins/test/functions/log_6a13bf395934c728';
@@ -138,12 +140,41 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
   ],
   selectionSets: [
-    readFields([
+    readWithoutLayers(
       {
-        alias: 'value' as SelectionName,
-        valueIndex: 2 as ValueIndex,
+        typesInFront: [],
+        selections: [
+          {
+            alias: 'value' as SelectionName,
+            layers: {
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                ],
+                selections: [
+                  {
+                    alias: 'presidents' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: null,
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
       },
-    ]),
+      readFields([
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+      ]),
+    ),
   ],
 });
 let recordPlan1: NestedPlan | null = null;
@@ -451,7 +482,42 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Card__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'id' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'luckyNumber' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'president' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'fetch' as SelectionName,
+                  layers: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 0,
+                    payload: null,
+                  },
+                },
+              ],
+            },
+          },
+          {
+            alias: 'yearsInOffice' as SelectionName,
+            layers: null,
+          },
+        ],
+      }, Term__Card__resolver),
       selfKey: 'id',
       args: [],
       data: [
@@ -740,17 +806,15 @@ const getRecordPlan15 = (): NestedPlan => (recordPlan15 ??= {
 export default (globals: {
   readonly cache: ResponseCache;
 }, ...parameters: readonly [ids: ReadonlyArray<PresidentId>]) =>
-  execute(getRecordPlan0(), parameters, globals, null) as ItemCleanupPair<{
-    /** The endpoint returns everyone, and only the presidents with these IDs stay. */
-    readonly presidents: ReturnType<
-      typeof Root__presidents__read<
-        Type1 | {
-          readonly kind: 'Async.Ready';
-          readonly value: Type2 | {
-            readonly kind: 'Result.Ok';
-            readonly value: Type3__Term;
-          };
-        }
-      >
-    >;
-  }>;
+  execute(getRecordPlan0(), parameters, globals, null) as ItemCleanupPair<
+    ReadonlyCell<{
+      /** The endpoint returns everyone, and only the presidents with these IDs stay. */
+      readonly presidents: Type1 | {
+        readonly kind: 'Async.Ready';
+        readonly value: Type2 | {
+          readonly kind: 'Result.Ok';
+          readonly value: Type3__Term;
+        };
+      };
+    }>
+  >;

@@ -198,17 +198,17 @@ fn enum_type(
         )
         .map_err(IdentifierError::from);
     }
-    tagged_union(name, variants, |ty| imports.iso_type(owner, ty))
+    tagged_union(name, variants, |_, ty| imports.iso_type(owner, ty))
 }
 
 pub(crate) fn tagged_union<V, E: From<NotIdentifierNameError>>(
     name: EntityName,
     variants: &BTreeMap<VariantName, V>,
-    mut value_type: impl FnMut(&V) -> Result<TypeScriptType, E>,
+    mut value_type: impl FnMut(VariantName, &V) -> Result<TypeScriptType, E>,
 ) -> Result<TypeScriptType, E> {
     let types = variants.iter().map(|(variant, value)| {
-        let tag = variant_tag(name, variant.dereference());
-        tagged_value(tag, value_type(value)?).map_err(E::from)
+        let variant = variant.dereference();
+        tagged_value(variant_tag(name, variant), value_type(variant, value)?).map_err(E::from)
     });
     let mut types = types.peekable();
     match types.next().transpose()? {

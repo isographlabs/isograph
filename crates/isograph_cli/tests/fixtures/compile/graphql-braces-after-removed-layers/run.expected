@@ -23,20 +23,10 @@ Store: {
 }
 
 Page: {
-  pet: {
-    kind: 'Async.Ready',
-    value: {
-      kind: 'Result.Ok',
-      value: {
-        kind: 'Option.Some',
-        value: {
-          name: {
-            kind: 'Async.Ready',
-            value: { kind: 'Result.Ok', value: 'Makayla' }
-          }
-        }
-      }
-    }
+  kind: 'Async.Ready',
+  value: {
+    kind: 'Result.Ok',
+    value: { kind: 'Option.Some', value: { pet: { name: 'Makayla' } } }
   }
 }
 
@@ -76,18 +66,11 @@ Store: {
 }
 
 Page: {
-  pet: {
-    Ready: {
-      kind: 'Result.Ok',
-      value: {
-        kind: 'Option.Some',
-        value: {
-          name: {
-            kind: 'Async.Ready',
-            value: { kind: 'Result.Ok', value: 'Makayla' }
-          }
-        }
-      }
+  kind: 'Result.Ok',
+  value: {
+    kind: 'Option.Some',
+    value: {
+      pet: { Ready: { name: { kind: 'Async.Ready', value: 'Makayla' } } }
     }
   }
 }

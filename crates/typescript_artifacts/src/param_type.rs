@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, SelectionName, VariableName};
 use intern::Lookup;
-use iso_types::IsoType;
+use iso_types::{FieldType, IsoType};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
-    NestedSelectionSet, ReaderArm, ReaderBody, ReaderSelection, ReaderSelectionItem,
+    NestedSelectionSet, PlanLayers, ReaderArm, ReaderBody, ReaderSelection, ReaderSelectionItem,
     ReaderSelectionSet, SelectableFunction, SelectableKey, SelectedTarget, field_cells_at_outside,
     field_description, field_function, field_has_parameters, field_self, record_id_type,
     selectable_reader_selection_set,
@@ -15,7 +15,7 @@ use prelude::{ErrClone, Postfix};
 
 use crate::generated_names::{FieldArtifact, GeneratedModule, PROPERTY_KEY, RECORD, RETURN_TYPE};
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{ImportedName, LocalName, ModuleImports, TypeOwner};
+use crate::imports::{ImportedName, LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
 use crate::loadable::loadable_function_type;
 use crate::module::{
     Member, MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
@@ -53,7 +53,7 @@ where
     let owner = TypeOwner::Field(field);
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
-        Some(data) => object_type(db, client, owner, data, &mut imports)?,
+        Some(data) => object_type(db, client, owner, data, None, &mut imports)?,
     };
     let file = GeneratedModule::of_field(field, FieldArtifact::ParamType);
     let self_type = self_type(db, client, field, &mut imports)?;
@@ -110,19 +110,53 @@ fn self_type<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
+/// `layers` are those that a selection set further out removes from the value.
 fn object_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     owner: TypeOwner,
     selection_set: &ReaderSelectionSet<VariableName>,
+    layers: Option<&PlanLayers>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
-    if selection_set.0.is_empty() {
+    let (types_in_front, layers) = match (selection_set.block.as_ref(), layers) {
+        (Some(block), _) | (None, Some(PlanLayers::Block(block))) => (
+            block.types_in_front.as_slice(),
+            block.selections.reference().wrap_some(),
+        ),
+        (None, Some(PlanLayers::Object(layers))) => ([].as_slice(), layers.wrap_some()),
+        (None, _) => ([].as_slice(), None),
+    };
+    let names = types_in_front
+        .iter()
+        .map(|type_| match type_.variant {
+            None => imports.runtime_type_identifier(RuntimeTypeName::ReadonlyCell),
+            Some(_) => imports.iso_type_alias(type_.entity),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let selections = selection_set.selections.reference();
+    let object = selections_type(db, client, owner, selections, layers, imports)?;
+    names
+        .into_iter()
+        .rfold(object, |type_, name| {
+            TypeScriptType::generic(name, type_.wrap_vec())
+        })
+        .wrap_ok()
+}
+
+fn selections_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: TypeOwner,
+    selections: &BTreeMap<SelectionName, ReaderSelectionItem<VariableName>>,
+    layers: Option<&BTreeMap<SelectionName, Option<PlanLayers>>>,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<TypeScriptType> {
+    if selections.is_empty() {
         return empty_object(imports).map_err(Diagnostic::from);
     }
     TypeScriptType::Object(
-        selection_set
-            .0
+        selections
             .iter()
             .map(|(alias, selection)| {
                 let description = match selection {
@@ -133,7 +167,8 @@ fn object_type<TProfile: CompilationProfile>(
                     | ReaderSelectionItem::SelectionSet(_)
                     | ReaderSelectionItem::Loadable(_) => None,
                 };
-                let type_ = item_type(db, client, owner, selection, imports)?;
+                let layers = layers.and_then(|layers| layers.get(alias)?.as_ref());
+                let type_ = item_type(db, client, owner, selection, layers, imports)?;
                 property(alias.lookup(), Member { description, type_ }).map_err(Diagnostic::from)
             })
             .collect::<DiagnosticResult<BTreeMap<_, _>>>()?,
@@ -146,11 +181,17 @@ pub(crate) fn item_type<TProfile: CompilationProfile>(
     client: ClientId,
     owner: TypeOwner,
     item: &ReaderSelectionItem<VariableName>,
+    layers: Option<&PlanLayers>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     match item {
-        ReaderSelectionItem::Field(field) => selected_type(db, client, owner, field, imports),
-        ReaderSelectionItem::SelectionSet(set) => object_type(db, client, owner, set, imports),
+        ReaderSelectionItem::Field(field) => match layers {
+            None => selected_type(db, client, owner, field, imports),
+            Some(layers) => layered_type(db, client, owner, field, layers, imports),
+        },
+        ReaderSelectionItem::SelectionSet(set) => {
+            object_type(db, client, owner, set, layers, imports)
+        }
         ReaderSelectionItem::Loadable(loadable) => {
             let function = loadable_function_type(db, client, owner, loadable, imports)?;
             TypeScriptType::Function(function.boxed()).wrap_ok()
@@ -161,6 +202,7 @@ pub(crate) fn item_type<TProfile: CompilationProfile>(
                 client,
                 owner,
                 variant.selection_set.reference(),
+                layers,
                 imports,
             )?,
             TypeScriptType::Keyword(TypeScriptKeyword::Null),
@@ -189,20 +231,119 @@ fn nested_type<TProfile: CompilationProfile>(
     client: ClientId,
     owner: TypeOwner,
     nested: &NestedSelectionSet<VariableName>,
+    layers: Option<&PlanLayers>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     match nested {
-        ReaderBody::Fields(fields) => object_type(db, client, owner, fields, imports),
+        ReaderBody::Fields(fields) => object_type(db, client, owner, fields, layers, imports),
         ReaderBody::Match(matched) => {
-            crate::iso_type_alias::tagged_union(matched.entity, matched.arms.reference(), |arm| {
-                match arm {
-                    ReaderArm::WholePayload(payload) => {
-                        imports.iso_type(owner, payload).map_err(Diagnostic::from)
-                    }
-                    ReaderArm::Body(body) => nested_type(db, client, owner, body, imports),
+            // The reader has a `match` on each enum whose layer is removed.
+            if let Some(PlanLayers::Removed(removed)) = layers
+                && let Some(body) = matched.arms.values().find_map(|arm| match arm {
+                    ReaderArm::WholePayload(_) => None,
+                    ReaderArm::Body(body) => body.wrap_some(),
+                })
+            {
+                let layers = removed.payload.as_deref();
+                return nested_type(db, client, owner, body, layers, imports);
+            }
+            let arms = matched.arms.reference();
+            crate::iso_type_alias::tagged_union(matched.entity, arms, |variant, arm| match arm {
+                ReaderArm::WholePayload(payload) => {
+                    imports.iso_type(owner, payload).map_err(Diagnostic::from)
+                }
+                ReaderArm::Body(body) => {
+                    let layers = match layers {
+                        Some(PlanLayers::Variants(variants)) => {
+                            variants.arms.get(variant.reference())
+                        }
+                        _ => None,
+                    };
+                    nested_type(db, client, owner, body, layers, imports)
                 }
             })
         }
+    }
+}
+
+/// The declared type of the field without the removed layers.
+fn layered_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: TypeOwner,
+    selection: &ReaderSelection<VariableName>,
+    layers: &PlanLayers,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<TypeScriptType> {
+    match selection.target.reference() {
+        SelectedTarget::Opaque => selected_type(db, client, owner, selection, imports),
+        SelectedTarget::WholeRecord(record) => {
+            type_without_layers(owner, record, layers.wrap_some(), imports)
+                .map_err(Diagnostic::from)
+        }
+        SelectedTarget::Body(body) => {
+            // The reader of the braces has nothing for a `Cell`.
+            let cells = cells_around_record(db, client, selection.name)?;
+            let mut cells_that_stay = 0;
+            let mut layers = layers.wrap_some();
+            for _ in 0..cells {
+                layers = match layers {
+                    Some(PlanLayers::Removed(removed)) => removed.payload.as_deref(),
+                    Some(PlanLayers::Cell(inside)) => {
+                        cells_that_stay += 1;
+                        inside.as_ref().wrap_some()
+                    }
+                    _ => {
+                        cells_that_stay += 1;
+                        None
+                    }
+                };
+            }
+            let type_ = nested_type(db, client, owner, body, layers, imports)?;
+            (0..cells_that_stay).try_fold(type_, |type_, _| {
+                let cell = imports.runtime_type_identifier(RuntimeTypeName::ReadonlyCell)?;
+                TypeScriptType::generic(cell, type_.wrap_vec()).wrap_ok()
+            })
+        }
+    }
+}
+
+/// The `Cell` layers on whose value the plan constructs.
+fn cells_around_record<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<usize> {
+    match field_function(db, client, field).clone_err()? {
+        SelectableFunction::SelectMember | SelectableFunction::SelectListMember => 0.wrap_ok(),
+        SelectableFunction::Attached | SelectableFunction::Plugin(_) => {
+            field_cells_at_outside(db, client, field).clone()
+        }
+    }
+}
+
+fn type_without_layers(
+    owner: TypeOwner,
+    type_: &FieldType,
+    layers: Option<&PlanLayers>,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    let inner = match type_ {
+        FieldType::Entity(entity) => entity.arguments().first(),
+        FieldType::Parameter(_) | FieldType::Opaque(_) => None,
+    };
+    match (layers, inner) {
+        (Some(PlanLayers::Removed(removed)), Some(inner)) => {
+            type_without_layers(owner, inner, removed.payload.as_deref(), imports)
+        }
+        (Some(PlanLayers::Variants(variants)), Some(inner)) => {
+            let name = imports.iso_type_alias(variants.entity)?;
+            // Without a `match`, each arm is for the type argument.
+            let layers = variants.arms.values().next();
+            let inner = type_without_layers(owner, inner, layers, imports)?;
+            TypeScriptType::generic(name, inner.wrap_vec()).wrap_ok()
+        }
+        _ => imports.iso_type(owner, type_),
     }
 }
 
@@ -222,12 +363,7 @@ fn selected_type<TProfile: CompilationProfile>(
                 .map_err(Diagnostic::from)
         }
         SelectedTarget::WholeRecord(record) => {
-            let cells = match field_function(db, client, selection.name).clone_err()? {
-                SelectableFunction::SelectMember | SelectableFunction::SelectListMember => 0,
-                SelectableFunction::Attached | SelectableFunction::Plugin(_) => {
-                    *field_cells_at_outside(db, client, selection.name).clone_err()?
-                }
-            };
+            let cells = cells_around_record(db, client, selection.name)?;
             let record = record.inside_layers(cells).unwrap_or(record);
             let on_record = |imports: &mut ModuleImports| {
                 imports.iso_type(owner, record).map_err(Diagnostic::from)
@@ -235,7 +371,7 @@ fn selected_type<TProfile: CompilationProfile>(
             read_type(db, client, owner, selection, on_record, imports)
         }
         SelectedTarget::Body(body) => {
-            let on_record = |imports: &mut _| nested_type(db, client, owner, body, imports);
+            let on_record = |imports: &mut _| nested_type(db, client, owner, body, None, imports);
             read_type(db, client, owner, selection, on_record, imports)
         }
     }

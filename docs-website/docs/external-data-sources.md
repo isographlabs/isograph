@@ -98,7 +98,7 @@ export const promisedRecords = <R>(
 
 `transpose` turns a wrapper of a pair into a pair of a wrapper and a cleanup. It also covers the case in which the page is cleaned up before the response arrives.
 
-The value of the field has the structure that these functions return. A component that selects `pet(id) { name }` receives a `PromiseWrapper` of `{ name }`, and one that selects `pets { name }` receives a `PromiseWrapper` of an array.
+The value of the field has the structure that these functions return. A component that selects `pet(id) { name }` receives a `PromiseWrapper` of `{ name }`, and one that selects `pets { name }` receives a `PromiseWrapper` of an array. The type `Pet` does not say that there is a wrapper or an array, so the value is wrong without an error if a type in front of a selection set, such as `Async*`, stands inside the braces of `pet` or `pets` or removes a layer there.
 
 ## Showing the value
 

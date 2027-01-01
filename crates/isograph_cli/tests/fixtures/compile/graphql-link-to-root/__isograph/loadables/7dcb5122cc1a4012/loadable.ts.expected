@@ -10,6 +10,7 @@ import {
   execute,
   readFields,
   readMatch,
+  removeLayers,
   selectVariant,
   wholeRecord,
 } from '@isograph/runtime';
@@ -81,7 +82,93 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__Page__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'pets' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'name' as SelectionName,
+                  layers: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 0,
+                    payload: null,
+                  },
+                },
+                {
+                  alias: 'root' as SelectionName,
+                  layers: {
+                    kind: 'Object',
+                    selections: [
+                      {
+                        alias: 'count' as SelectionName,
+                        layers: {
+                          kind: 'Removed',
+                          block: 0,
+                          index: 0,
+                          payload: null,
+                        },
+                      },
+                      {
+                        alias: 'pet' as SelectionName,
+                        layers: {
+                          kind: 'Removed',
+                          block: 0,
+                          index: 0,
+                          payload: {
+                            kind: 'Variants',
+                            arms: [
+                              {
+                                kind: 'Async.Ready',
+                                payload: {
+                                  kind: 'Variants',
+                                  arms: [
+                                    {
+                                      kind: 'Result.Ok',
+                                      payload: {
+                                        kind: 'Variants',
+                                        arms: [
+                                          {
+                                            kind: 'Option.Some',
+                                            payload: {
+                                              kind: 'Object',
+                                              selections: [
+                                                {
+                                                  alias: 'age' as SelectionName,
+                                                  layers: {
+                                                    kind: 'Removed',
+                                                    block: 0,
+                                                    index: 0,
+                                                    payload: null,
+                                                  },
+                                                },
+                                              ],
+                                            },
+                                          },
+                                        ],
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }, Root__Page__resolver),
       selfKey: null,
       args: [],
       data: [

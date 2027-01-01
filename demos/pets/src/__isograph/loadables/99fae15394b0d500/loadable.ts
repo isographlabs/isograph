@@ -11,6 +11,7 @@ import {
   execute,
   readFields,
   readMatch,
+  removeLayers,
   selectMember,
   selectVariant,
   wholeRecord,
@@ -91,7 +92,22 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__PetPage__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'pet' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+        ],
+      }, Root__PetPage__resolver),
       selfKey: null,
       args: [
         {
@@ -286,7 +302,76 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Pet__PetCard__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+          'Async.Ready',
+          'Result.Ok',
+        ],
+        selections: [
+          {
+            alias: 'age' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Removed',
+                block: 0,
+                index: 1,
+                payload: {
+                  kind: 'Removed',
+                  block: 0,
+                  index: 2,
+                  payload: null,
+                },
+              },
+            },
+          },
+          {
+            alias: 'id' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'name' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Removed',
+                block: 0,
+                index: 1,
+                payload: {
+                  kind: 'Removed',
+                  block: 0,
+                  index: 2,
+                  payload: null,
+                },
+              },
+            },
+          },
+          {
+            alias: 'tagline' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Removed',
+                block: 0,
+                index: 1,
+                payload: {
+                  kind: 'Removed',
+                  block: 0,
+                  index: 2,
+                  payload: null,
+                },
+              },
+            },
+          },
+        ],
+      }, Pet__PetCard__resolver),
       selfKey: 'id',
       args: [],
       data: [
@@ -394,7 +479,56 @@ const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Pet__PetDetails__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+          'Async.Ready',
+          'Result.Ok',
+        ],
+        selections: [
+          {
+            alias: 'favoritePhrase' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Variants',
+                arms: [
+                  {
+                    kind: 'Async.Ready',
+                    payload: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 2,
+                      payload: null,
+                    },
+                  },
+                ],
+              },
+            },
+          },
+          {
+            alias: 'nicknames' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: {
+                kind: 'Removed',
+                block: 0,
+                index: 1,
+                payload: {
+                  kind: 'Removed',
+                  block: 0,
+                  index: 2,
+                  payload: null,
+                },
+              },
+            },
+          },
+        ],
+      }, Pet__PetDetails__resolver),
       selfKey: 'id',
       args: [],
       data: [

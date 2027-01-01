@@ -12,6 +12,8 @@ import {
   execute,
   readFields,
   readMatch,
+  readWithoutLayers,
+  removeLayers,
   returnData,
   selectListMember,
   selectMember,
@@ -110,7 +112,26 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Root__TimelinePage__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'firstPage' as SelectionName,
+            layers: {
+              kind: 'Removed',
+              block: 0,
+              index: 0,
+              payload: null,
+            },
+          },
+          {
+            alias: 'loadMoreTerms' as SelectionName,
+            layers: null,
+          },
+        ],
+      }, Root__TimelinePage__resolver),
       selfKey: null,
       args: [
         {
@@ -269,12 +290,41 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     },
   ],
   selectionSets: [
-    readFields([
+    readWithoutLayers(
       {
-        alias: 'value' as SelectionName,
-        valueIndex: 2 as ValueIndex,
+        typesInFront: [],
+        selections: [
+          {
+            alias: 'value' as SelectionName,
+            layers: {
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                ],
+                selections: [
+                  {
+                    alias: 'presidentsConnection' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: null,
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
       },
-    ]),
+      readFields([
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+      ]),
+    ),
   ],
 });
 let recordPlan3: NestedPlan | null = null;
@@ -564,7 +614,42 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Card__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'id' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'luckyNumber' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'president' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'fetch' as SelectionName,
+                  layers: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 0,
+                    payload: null,
+                  },
+                },
+              ],
+            },
+          },
+          {
+            alias: 'yearsInOffice' as SelectionName,
+            layers: null,
+          },
+        ],
+      }, Term__Card__resolver),
       selfKey: 'id',
       args: [],
       data: [
@@ -588,7 +673,63 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__TimelineRow__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'Card' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'president' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'fetch' as SelectionName,
+                  layers: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 0,
+                    payload: {
+                      kind: 'Variants',
+                      arms: [
+                        {
+                          kind: 'Async.Ready',
+                          payload: {
+                            kind: 'Variants',
+                            arms: [
+                              {
+                                kind: 'Result.Ok',
+                                payload: {
+                                  kind: 'Object',
+                                  selections: [
+                                    {
+                                      alias: 'facts' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        block: 0,
+                                        index: 0,
+                                        payload: null,
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }, Term__TimelineRow__resolver),
       selfKey: 'id',
       args: [],
       data: [
@@ -738,7 +879,42 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Card__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'id' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'luckyNumber' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'president' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'fetch' as SelectionName,
+                  layers: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 0,
+                    payload: null,
+                  },
+                },
+              ],
+            },
+          },
+          {
+            alias: 'yearsInOffice' as SelectionName,
+            layers: null,
+          },
+        ],
+      }, Term__Card__resolver),
       selfKey: 'id',
       args: [],
       data: [
@@ -762,7 +938,63 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__TimelineRow__resolver,
+      field: removeLayers({
+        typesInFront: [
+          'Cell',
+        ],
+        selections: [
+          {
+            alias: 'Card' as SelectionName,
+            layers: null,
+          },
+          {
+            alias: 'president' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'fetch' as SelectionName,
+                  layers: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 0,
+                    payload: {
+                      kind: 'Variants',
+                      arms: [
+                        {
+                          kind: 'Async.Ready',
+                          payload: {
+                            kind: 'Variants',
+                            arms: [
+                              {
+                                kind: 'Result.Ok',
+                                payload: {
+                                  kind: 'Object',
+                                  selections: [
+                                    {
+                                      alias: 'facts' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        block: 0,
+                                        index: 0,
+                                        payload: null,
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }, Term__TimelineRow__resolver),
       selfKey: 'id',
       args: [],
       data: [

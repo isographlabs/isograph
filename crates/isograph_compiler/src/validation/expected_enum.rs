@@ -3,7 +3,7 @@ use std::fmt;
 use common_lang_types::{SelectionName, VariantName};
 use iso_types::{EntityType, FieldType, TypeParameterName};
 
-use crate::entry_layers::EnumLayer;
+use crate::entry_layers::LayerAtSelection;
 
 pub(crate) fn expected_enum_message(
     parent: ParentType<'_>,
@@ -20,7 +20,7 @@ pub(crate) fn expected_enum_message(
 pub(crate) struct ParentType<'a> {
     pub type_: &'a FieldType,
     pub type_source: Option<TypeSource>,
-    pub enum_layers: &'a [EnumLayer],
+    pub enum_layers: &'a [LayerAtSelection],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
