@@ -1,8 +1,10 @@
 # Where the GraphQL plugin and its open PRs stand
 
-This is the state of January 2, 2027, at commit 48db201de3945736068aa002bc4a25863b161105 of `i2`.
+The GraphQL plugin on [`i2` at `c373016711`](https://github.com/isographlabs/isograph/commit/c373016711a78069d90ba2235d159a7c71a55481) generates queries for built-in scalars and objects with an ID. The compiler and both demos now use types in front of selection sets. A reader can get [one object with `undefined` fields instead of an array](#what-gives-a-wrong-or-surprising-value).
 
-The plugin on `i2` works for object types with an ID, their scalars, links and lists, and for the requests of entrypoints and nested `fn`s. It fits the new model in which a field declares its full type, except for lists of objects. It supports no enums, custom scalars, input objects, unions, interfaces or objects without an ID. Ten PRs are open. None of them applies to `i2` today. Nine of them are one stack on top of a store that contradicts the new model, and most of what they add is still missing on `i2`. What follows is a finding for each PR. The owner decides.
+The plugin still lacks GraphQL enums, custom scalars, input objects, unions, interfaces and objects without an ID. Even with those types, the [GitHub demo needs mutations](./github-demo-readiness.md) to resolve a thread, mark a file viewed or publish a review. None of the ten open PRs generates a mutation or reports the outcome of a write to the app.
+
+On January 2, 2027, GitHub reports conflicts with `i2` for [#2468](https://github.com/isographlabs/isograph/pull/2468) and [#2474](https://github.com/isographlabs/isograph/pull/2474). The other eight PRs target branches in the same stack as #2468. The recommendations below remain open for the owner.
 
 - [#2468](https://github.com/isographlabs/isograph/pull/2468), plain values in the store: close it, and build three of its parts as small PRs.
 - [#2469](https://github.com/isographlabs/isograph/pull/2469), object types without an ID: write it again, smaller, on the store of `i2`.
@@ -17,7 +19,7 @@ The plugin on `i2` works for object types with an ID, their scalars, links and l
 
 ## What this doc rests on
 
-I read the descriptions and the source diffs of all ten PRs, the code of the plugin on `i2`, its test cases and the docs of the new model. I checked with `git merge-tree` what happens if the commit of each PR is put on `i2` by itself. I built nothing and ran nothing. A statement about a PR that does not exist yet is derived from reading.
+The original review compared the descriptions and diffs of all ten PRs with the plugin, its tests and the design docs. Every conflict count below comes from applying one PR commit at a time with `git merge-tree` to [`48db201de3`](https://github.com/isographlabs/isograph/commit/48db201de3945736068aa002bc4a25863b161105). The update at `c373016711` checks the merged code, committed fixture outputs and PR status. It includes no new builds, test runs or conflict counts.
 
 "Test case" means a folder in [crates/isograph_cli/tests/fixtures/compile](../../crates/isograph_cli/tests/fixtures/compile). Its `compile.expected` has the errors of the compiler, and its `run.expected` has the requests, the store and the data of the page.
 
@@ -36,7 +38,9 @@ The stack starts at commit f49983115a of January 1. Since then, these changes la
 
 Six PRs of the old stack are closed already. Three of them landed in a new form: [#2472](https://github.com/isographlabs/isograph/pull/2472) as [#2502](https://github.com/isographlabs/isograph/pull/2502), [#2490](https://github.com/isographlabs/isograph/pull/2490) as [#2499](https://github.com/isographlabs/isograph/pull/2499), and [#2491](https://github.com/isographlabs/isograph/pull/2491) as [#2498](https://github.com/isographlabs/isograph/pull/2498). The other three, [#2470](https://github.com/isographlabs/isograph/pull/2470), [#2480](https://github.com/isographlabs/isograph/pull/2480) and [#2483](https://github.com/isographlabs/isograph/pull/2483), went into [#2468](https://github.com/isographlabs/isograph/pull/2468).
 
-No other open PR concerns the plugin. The next two PRs of the new model have commits in worktrees and no PR yet: [pr-blocks-in-types-and-plans.md](./async-enum/pr-blocks-in-types-and-plans.md) and [pr-demos-use-blocks-everywhere.md](./async-enum/pr-demos-use-blocks-everywhere.md). This doc calls the first one the blocks PR. From then on, types in front of a selection set change the value that a reader gets. The three list PRs at the end of [enum-block-prs.md](./async-enum/enum-block-prs.md#after-the-minimum) come after that.
+[#2538](https://github.com/isographlabs/isograph/pull/2538) moved the layers that a reader removes from individual fields around the selection set. [#2539](https://github.com/isographlabs/isograph/pull/2539) converted both demos. For example, [`PetCard`](../../demos/pets/src/PetCard.tsx) reads one cell with `useCell(data)`. After `Async.Ready` and `Result.Ok`, the card reads `name` as a string.
+
+[#2540](https://github.com/isographlabs/isograph/pull/2540) lets an author or a plugin mark an enum as `@unwrappable`. The [enum](../../crates/isograph_compiler/src/plugin.rs#L428-L442) must have one type parameter and two variants, with the parameter as the payload of one and absent from the other. The GraphQL enums, unions and interfaces in the stack have no type parameters, so their iso enums take `EnumDirectiveSet::None`.
 
 ## The plugin on i2 today
 
@@ -44,7 +48,7 @@ No other open PR concerns the plugin. The next two PRs of the new model have com
 
 - It selects the fields of the query type on `Root`. The query type can have another name, and `extend type` and `extend schema` work: [graphql-query-type-with-another-name](../../crates/isograph_cli/tests/fixtures/compile/graphql-query-type-with-another-name/run.expected), [graphql-extended-types](../../crates/isograph_cli/tests/fixtures/compile/graphql-extended-types/run.expected).
 - It selects built-in scalars and every form of a list of them, such as `[[Int]]`: [graphql-scalars](../../crates/isograph_cli/tests/fixtures/compile/graphql-scalars/run.expected), [graphql-scalar-lists](../../crates/isograph_cli/tests/fixtures/compile/graphql-scalar-lists/run.expected).
-- It selects objects whose type has the field `id: ID!`, as `Pet!`, `Pet` or `[Pet!]!`: [graphql-objects](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/run.expected).
+- It selects objects with `id: ID!` as `Pet!` or `Pet`. In [graphql-braces-after-removed-layers](../../crates/isograph_cli/tests/fixtures/compile/graphql-braces-after-removed-layers/run.expected), the reader gets `{ pet: { name: 'Makayla' } }` inside `Async.Ready`, `Result.Ok` and `Option.Some`. A list of type `[Pet!]!` compiles, with the [limitation below](#what-gives-a-wrong-or-surprising-value).
 - It passes arguments of built-in scalars, also in an `Option` or a list: [graphql-argument-literals](../../crates/isograph_cli/tests/fixtures/compile/graphql-argument-literals/run.expected).
 - An entrypoint sends one request with everything that its components select: [graphql-field-in-two-components](../../crates/isograph_cli/tests/fixtures/compile/graphql-field-in-two-components/run.expected), [graphql-aliases](../../crates/isograph_cli/tests/fixtures/compile/graphql-aliases/run.expected).
 - A nested `fn` on an object sends a request with `node(id: $id)`, if the type implements `Node`. It does not ask for a field that the page has and that the nested `fn` selects itself: [graphql-fn-on-an-object](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-on-an-object/run.expected).
@@ -74,7 +78,7 @@ In the [schema of the demo](../../demos/pets/schema.graphql), 3 of the 8 fields 
 
 - `Option.None` is sent as `null`. If an argument is declared as `limit: Int = 10`, an app cannot get the default of 10. The owner has decided that `Option.None` leaves the argument out, and that a `None` inside a list stays `null`. This is not built on `i2`. The code is in [inputOption.ts](../../crates/graphql_plugin/src/inputOption.ts), and [graphql-argument-literals](../../crates/isograph_cli/tests/fixtures/compile/graphql-argument-literals/run.expected) shows the variables.
 - If two requests for one field run at the same time, the response that arrives last decides the value, also if its request started first. If one of them fails, a field without a value has the error until the other response arrives. If a second call removes an error and is cleaned up before its response, the first page waits again. The section "time" of [graphqlPages.test.ts](../../demos/pets/test/graphqlPages.test.ts) has a test for each.
-- A field with a list of objects declares only the type of an item: `Root.pets: [Pet!]!` has the type `Pet`. [readLinks.ts](../../crates/graphql_plugin/src/readLinks.ts) adds the cell, the `Async`, the `Result` and the list, and no type says so. Today the value is right. After the blocks PR, `Cell* Async* Result* { pets { id, name } }` compiles and its reader gets a wrong value, until [pr-graphql-list-fields-declare-their-list.md](./async-enum/pr-graphql-list-fields-declare-their-list.md) is built.
+- The list bug occurs even with only `Cell*` in front of the selection set. In [graphql-objects](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/src/page.ts), the server returns Henry and Makayla for `pets` and an empty array for `noPets`. The [store has both lists](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/run.expected#L44-L77), but the reader gets `{ id: undefined, name: undefined }` for each list. [`signature`](../../crates/graphql_plugin/src/lib.rs#L374-L393) declares `pets: [Pet!]!` as `Pet`, so the [generated plan](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/__isograph/loadables/7dcb5122cc1a4012/loadable.ts.expected#L262-L282) reads one object where [`readLinks`](../../crates/graphql_plugin/src/readLinks.ts) returns a cell of an `Async<Result<ReadonlyArray<…>>>`.
 
 I found no case in which a field shows the value of another object.
 
@@ -104,7 +108,7 @@ The rule of the plugin is to create as few requests as possible ([AGENTS.md](../
 
 ## The PRs
 
-The examples use the syntax of today. Types in front of a selection set act in them as after the blocks PR.
+The examples show what each feature would let an app do. The conflict counts describe the [original comparison](#what-this-doc-rests-on).
 
 ### Plain values in the store, #2468
 
@@ -118,7 +122,7 @@ const name = readPromise(pet.name);
 const name = useCell(pet.name);
 ```
 
-It does not apply. 299 of its 521 files conflict. 270 of these are expected files of test cases and 10 are generated files of the demo. The others include `fetch.ts`, `graphql_schema.rs`, `lib.rs`, `request.rs`, `store.ts`, the four components of the demo and its tests. The conflict is one of meaning.
+299 of its 521 files conflicted. 270 of these are expected files of test cases and 10 are generated files of the demo. The others include `fetch.ts`, `graphql_schema.rs`, `lib.rs`, `request.rs`, `store.ts`, the four components of the demo and its tests. The conflict is one of meaning.
 
 These parts contradict the new model:
 
@@ -153,7 +157,7 @@ type PetStats { cuteness: Int! }
 pet("pet-3") { stats { cuteness } }
 ```
 
-It does not apply. 104 of its 168 files conflict, 83 of them expected files and 10 generated files of the demo. `read.ts` and `normalize.ts` do not exist on `i2`, because they come from [#2468](https://github.com/isographlabs/isograph/pull/2468). The idea does not depend on [#2468](https://github.com/isographlabs/isograph/pull/2468), only the code does.
+104 of its 168 files conflicted, 83 of them expected files and 10 generated files of the demo. `read.ts` and `normalize.ts` do not exist on `i2`, because they come from [#2468](https://github.com/isographlabs/isograph/pull/2468). The idea does not depend on [#2468](https://github.com/isographlabs/isograph/pull/2468), only the code does.
 
 - Still right: the store generates an ID from the path, such as `Pet:pet-3.stats`, with the arguments and the positions in lists. The type is an opaque type in iso, and its value is this ID. A link without a selection asks for `__typename`, because GraphQL does not allow empty braces. A link to the query type has one fixed ID.
 - Obsolete: everything about the shape of the store. The store of `i2` has the key `[type, id, field, args]`, and a generated ID fits into it ([store.ts](../../crates/graphql_plugin/src/store.ts)).
@@ -175,7 +179,7 @@ export const favoritePet = iso(`
 
 A page that selects `favoritePet { PetCard }` sends `node(id: "pet-4")` after the function of `favoritePet` has run. Today the card waits forever.
 
-It does not apply. 213 of its 275 files conflict, 193 of them expected files and 8 generated files of the demo. The others include `fetch.ts`, `lib.rs`, `read.ts` and `request.rs`. The conflict is partly one of meaning.
+213 of its 275 files conflicted, 193 of them expected files and 8 generated files of the demo. The others include `fetch.ts`, `lib.rs`, `read.ts` and `request.rs`. The conflict is partly one of meaning.
 
 - Still right: the second request, because the ID is known only after the function has run. A nested `fn` sends one request for the fields of its object and of `Root`, as the rule about few requests demands. A nested `fn` around a `when` sends its request.
 - Obsolete: the request for fields below a link to `Root`. `i2` has them in the request of the page.
@@ -185,7 +189,7 @@ It does not apply. 213 of its 275 files conflict, 193 of them expected files and
 
 Finding: write it again. I am sure that the layers have to change. I have not worked out how the layers and the single request fit together. One way is to add the step to the plan of the object inside all layers. It needs no code for layers, but then a nested `fn` with fields of `Root` still sends two requests.
 
-It waits for the blocks PR, which changes the plan of a selection set under a type in front. It does not need [#2468](https://github.com/isographlabs/isograph/pull/2468) or [#2469](https://github.com/isographlabs/isograph/pull/2469).
+The plan changes in [#2538](https://github.com/isographlabs/isograph/pull/2538) have landed. Q122 remains open. Fetching an object by ID does not depend on [#2468](https://github.com/isographlabs/isograph/pull/2468) or [#2469](https://github.com/isographlabs/isograph/pull/2469).
 
 ### A plugin receives all entrypoints, #2474
 
@@ -195,7 +199,7 @@ It waits for the blocks PR, which changes the plan of a selection set under a ty
 { "<hash>": "query ($v0: ID!) { pet__v0: pet(id: $v0) { id name } }" }
 ```
 
-It is not part of the stack. 9 of its 70 files conflict, and no expected file does. The source files are `lib.rs` of the plugin and of the test plugin, `execution_plan.rs`, three files with test plugins and `generate_artifacts.rs`, and two are docs. All conflicts are text: renames, deleted comments and changed types. The change does not touch the new model.
+It is not part of the stack. 9 of its 70 files conflicted. None of them were expected files. The source files are `lib.rs` of the plugin and of the test plugin, `execution_plan.rs`, three files with test plugins and `generate_artifacts.rs`, and two are docs. All conflicts are text: renames, deleted comments and changed types. The change does not touch the new model.
 
 - Still right: a plugin has no good way to write a file for the whole project. [plugin-api.md](../../docs-website/docs/plugins/plugin-api.md#all-entrypoints-of-an-app) describes the gap, and five ideas in [plugin-ideas.md](./plugin-ideas.md) need it.
 - Against the rules: the plugin `graphql` returns an empty list for the new field `Additions::files`, and only the test plugin fills it, so it has no production reader. `plugin_additions` receives the steps of all plans and picks those of one plan, which [pico.md](../../docs-website/docs/design-docs/pico.md#a-memo-returns-one-fact) forbids.
@@ -215,7 +219,7 @@ pets(Option.Some([Species.DOG])) { species }
 species: { kind: 'Species.DOG', value: null }
 ```
 
-It does not apply. 23 of its 39 files conflict, 3 of them expected files and 11 generated files of the demo. The others are `graphql_schema.rs`, `input.ts`, `lib.rs`, `read.ts`, `request.rs`, a component, a test and two docs. The conflicts come from the files and names of the stack below it, and its meaning fits `i2`.
+23 of its 39 files conflicted, 3 of them expected files and 11 generated files of the demo. The others are `graphql_schema.rs`, `input.ts`, `lib.rs`, `read.ts`, `request.rs`, a component, a test and two docs. The conflicts come from the files and names of the stack below it, and its meaning fits `i2`.
 
 - Still right: a GraphQL enum is an iso enum without payloads. A generated table converts in both directions. One memo says which kind of type a name has (`type_kind`).
 - To change: the field declares `Cell<Async<Result<Species>>>`. `entity` returns `EntityBody::Enum` with the descriptions of the schema. The conversion of each enum is in a generated file of its own, because a page that selects `species` does not need the conversion for arguments.
@@ -223,7 +227,7 @@ It does not apply. 23 of its 39 files conflict, 3 of them expected files and 11 
 
 Finding: write it again, smaller. I am sure that it depends on none of the PRs below it in the stack, because it changes neither the store nor the selections.
 
-It waits for nothing. Built before the blocks PR, its demo and test cases have to change once more.
+The demo and fixtures can use the same selection syntax as [`PetCard`](../../demos/pets/src/PetCard.tsx). Q124 remains open for enum values such as `created_asc`.
 
 ### Custom scalars, #2482
 
@@ -235,7 +239,7 @@ export const DateTime = iso(`entity DateTime`)<string>();
 
 `VetVisit.time` is then a `DateTime`, and its value is the text that the server sent.
 
-It does not apply. 16 of its 40 files conflict, 2 of them expected files and 6 generated files of the demo. The others are `input.ts`, `lib.rs`, `request.rs`, `entity_definition.rs`, a component, a test and two docs.
+16 of its 40 files conflicted, 2 of them expected files and 6 generated files of the demo. The others are `input.ts`, `lib.rs`, `request.rs`, `entity_definition.rs`, a component, a test and two docs.
 
 - Still right: the project declares the type, because the plugin cannot know it. The value goes through unchanged.
 - To change: the type of the field gets its layers, as above.
@@ -262,7 +266,7 @@ pets(
 )
 ```
 
-It does not apply. 14 of its 50 files conflict, 1 of them an expected file and 5 generated files of the demo. The others are `graphql_schema.rs`, `lib.rs`, the README and a component of the demo, a test and three docs. Its meaning fits `i2`, because arguments have no layers.
+14 of its 50 files conflicted, 1 of them an expected file and 5 generated files of the demo. The others are `graphql_schema.rs`, `lib.rs`, the README and a component of the demo, a test and three docs. Its meaning fits `i2`, because arguments have no layers.
 
 - Still right: an input object is an iso `struct` with all its members. A generated conversion lists the members, and it can contain itself.
 - To change: the conversion of each input object is in a file of its own. `input_object_members` returns the whole list and its callers pick a part, which the rule about memos forbids. The text of the API for plugins changes so that `entity` can ask whether another type is defined, which depends on the answer to Q120.
@@ -283,7 +287,7 @@ search("ki", Option.None) {
 }
 ```
 
-It does not apply. 24 of its 55 files conflict, 4 of them expected files and 8 generated files of the demo. The others are all source files of the plugin in the stack, the README and a component of the demo, two tests and two docs.
+24 of its 55 files conflicted, 4 of them expected files and 8 generated files of the demo. The others are all source files of the plugin in the stack, the README and a component of the demo, two tests and two docs.
 
 - Still right: a union is an iso enum with one variant for each object type. The query asks for `__typename`. A generated table leads from the type to the variant. Each key inside a fragment starts with the type, as in `Pet__name`, because GraphQL does not allow one key for `String` and `String!`.
 - To change: `Query.search` declares `Cell<Async<Result<Array<SearchResult>>>>`. The store keeps the type and the ID for such a link.
@@ -304,7 +308,7 @@ activities {
 }
 ```
 
-It does not apply. 152 of its 194 files conflict, 127 of them expected files and 16 generated files of the demo. The others are `graphql_schema.rs`, `input.ts`, `lib.rs`, `read.ts`, `request.rs`, a component, a test and two docs. Many of the expected files change only because the test schemas contain the interface `Node`, which becomes a type.
+152 of its 194 files conflicted, 127 of them expected files and 16 generated files of the demo. The others are `graphql_schema.rs`, `input.ts`, `lib.rs`, `read.ts`, `request.rs`, a component, a test and two docs. Many of the expected files change only because the test schemas contain the interface `Node`, which becomes a type.
 
 - Still right: an interface is an iso enum with one variant for each object type that implements it. The fields of the interface are fields on the enum, and a project can declare more of them. A generated table leads from the variant to the object, so `time` and `when VetVisit { time }` read one value in the store.
 - To change: the types of the fields get their layers, and each field of the interface gets its own file.
@@ -327,7 +331,7 @@ activities {
 }
 ```
 
-It does not apply. 13 of its 56 files conflict, 4 of them generated files of the demo. The others are `lib.rs`, `read.ts`, `request.rs`, the README and three components of the demo, a test and a doc. The conflicts come from the stack below it.
+13 of its 56 files conflicted, 4 of them generated files of the demo. The others are `lib.rs`, `read.ts`, `request.rs`, the README and three components of the demo, a test and a doc. The conflicts come from the stack below it.
 
 - Still right: one request has a fragment for each possible type, because the compiler does not know which object it is.
 - To change: everything that [#2471](https://github.com/isographlabs/isograph/pull/2471) has to change, because it uses the same functions.
@@ -340,19 +344,25 @@ It waits for the new forms of [#2471](https://github.com/isographlabs/isograph/p
 
 ## An order of work
 
-1. The blocks PR and the PR for the demos. Both are built and not landed.
-2. The three list PRs. The first one is being built. The last one ends the only case in which a field of the plugin hides its type. Between 1 and the end of 2, a list under `Async*` has a wrong value.
-3. The generated selections say how many lists are around an object. This removes the code that looks at the response. It changes no behavior and can start now.
-4. Object types without an ID. They are the largest gap for a schema with connections, and unions need them.
-5. Enums. They depend on nothing and can start now, beside 1 to 4.
-6. `Option.None` leaves an argument out. Input objects build on it.
-7. Input objects. After 2 and 4 to 7, the demo can select `Query.pets`.
-8. Every form of a list of objects, such as `[Pet]!` and `[VetVisit!]`. It needs 2 and 3.
-9. Custom scalars, after the answers to Q120 and Q121. They depend on nothing else.
-10. Unions. They need 2, 3 and 4.
-11. Interfaces. They need 10.
-12. A query for an object that a field of the project leads to. It needs 1 and the answer to Q122. It does not need 2 to 11, so it can come earlier if pages that wait forever are more urgent than missing types.
-13. A request that starts at a union or an interface. It needs 11 and 12.
+The three list changes remain pending on `i2`. Each builds on the previous one.
+
+1. [Braces select fields on each item](./async-enum/pr-braces-are-on-each-item-of-a-list.md), including the items in the payload of `Result.Ok`.
+2. [Types in front of a selection set remove layers inside lists](./async-enum/pr-types-in-front-go-through-lists.md), so each pet's `name` can become a string.
+3. [The GraphQL plugin declares the list](./async-enum/pr-graphql-list-fields-declare-their-list.md) as `Cell<Async<Result<Array<Pet>>>>` for `[Pet!]!`. The reader can then get an array of objects. Nullable items and nested lists of objects still need changes to how the plugin stores a response.
+
+Several changes can proceed independently of the list work.
+
+- The generated selections can give the number of lists around each object. The plugin can then use that number instead of inspecting the response.
+- GraphQL enums depend on no other PR. Q124 concerns the variant names.
+- Omitting an argument for `Option.None` needs no new type. Input objects build on omission and enums, and on custom scalars when a member has one. Q120 and Q121 concern custom scalars.
+- A query for an object that a linked client field returns needs the answer to Q122. The new plans for selection sets are on `i2`.
+
+The rest depends on which types a query uses.
+
+- Objects without an ID need the generated list depth for IDs that include a position. Reading pet names through `Query.pets` in the demo also needs the three list changes for `PetConnection.edges`, an input object for `PetFilter` and enums for `Species` and `PetOrder`.
+- Other forms of lists of objects, such as `[Pet]!` and `[VetVisit!]`, need the three list changes and the generated list depth.
+- Unions need objects without an ID and the three list changes for the demo. Interfaces build on unions. The demo also needs a custom scalar for `Activity.time`.
+- A request that starts at a union or an interface needs interfaces and the query for a linked client field. Q123 depends on the answer to Q122.
 
 [#2474](https://github.com/isographlabs/isograph/pull/2474) has no place in this order, because no step needs it.
 
