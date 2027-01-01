@@ -105,9 +105,9 @@ Today it declares these types without `Cell`, and `to Pet` for `Person.pets` ([l
 
 ## How the compiler holds the two additions
 
-`Cell` is a built-in entity. `built_ins.iso` declares `entity Cell<T>` with `@provided`, as it declares `Array<T>`, and a type with a cell is an `IsoType::Entity` with the name `Cell`. No enum of the compiler has a variant for it. Where the compiler has to know that a layer is a cell, it compares the name of the entity with `CELL`, as it does with `ARRAY` for a list.
+`Cell` is a built-in entity. `built_ins.iso` declares `entity Cell<T>` with `@provided`, as it declares `Array<T>`, and a type with a cell is an `IsoType::Entity` with the name `Cell`. No enum of the compiler has a variant for it. Where the compiler has to know that a layer is a cell, it compares the name of the entity with the name of the built-in, as it does with `ARRAY` for a list.
 
-`_` is no entity. The type after `to` is a `FieldType`, which is a type of its own next to `IsoType`, and only it can hold a `_`.
+`_` is no entity. The type after `to` is a `FieldType`, which is a type of its own next to `IsoType`, and only it can hold a `_`. The enum has a type parameter for what stands at a `_`. `FieldType<()>` is the declared type, from a literal or from a plugin, and a `_` in it is `Opaque(())`. `FieldType<OpaqueType>` is what the memo `field_type` returns, and each `_` in it is the `OpaqueType` of one field.
 
 ```rust
 // crates/iso_types/src/iso_type.rs. `IsoType` does not change.
@@ -119,17 +119,19 @@ pub struct EntityType<TArgument = IsoType> {
     arguments: Vec<TArgument>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, strum::Display)]
-pub enum FieldType {
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, derive_more::From, strum::Display)]
+pub enum FieldType<TOpaque = OpaqueType> {
     #[strum(transparent)]
-    Entity(EntityType<FieldType>),
+    #[from]
+    Entity(EntityType<FieldType<TOpaque>>),
     #[strum(transparent)]
+    #[from]
     Parameter(TypeParameterName),
-    #[strum(transparent)]
-    Opaque(OpaqueType),
+    #[strum(to_string = "_")]
+    Opaque(TOpaque),
 }
 
-impl From<IsoType> for FieldType { … }
+impl<TOpaque> From<IsoType> for FieldType<TOpaque> { … }
 impl FieldType {
     pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, FieldType>) -> Option<FieldType>;
 }
@@ -157,8 +159,9 @@ ReadonlyCell<{ favoritePet: Option<{ name: Async<Result<string>> }> }>
 ## What follows
 
 - A `_` in the type of a parameter, of a member, of a payload or of the parent of a field is the error "`_` can only stand in the type after `to` of a field.", which the function that resolves a written type to an `IsoType` reports. A `Cell` there is valid. `to Cell<Pet, Pet>` is the error "Wrong number of type arguments: `Cell` takes 1, and this type passes 2."
-- `Field::target` of a plugin is an `Option<FieldType>`. `Field::parent`, `FieldParameter::type_`, `Member::type_`, `Variant::payload`, `EntityBody::Wrapper` and `PluginStep::globals` stay an `IsoType`. A plugin passes a type that it has to `FieldType::from`.
+- `Field::target` of a plugin is an `Option<FieldType<()>>`. `Field::parent`, `FieldParameter::type_`, `Member::type_`, `Variant::payload`, `EntityBody::Wrapper` and `PluginStep::globals` stay an `IsoType`. A plugin passes a type that it has to `FieldType::from`.
 - A member and a payload are declared with an `IsoType`. The type of a selection of a member, and of the payload in an arm, is that type with the type arguments of the record, and these are `FieldType`s. With `struct Edge<T> { node: T }`, `node` below `to Edge<_>` has the `_` of that field. So the bindings of type parameters, the type arguments of a selection and the record that a selection set is on are `FieldType`s.
+- A parameter can get the type `_` when the type arguments of the record are put in. With `field<T> Edge<T>.withFallback(fallback: T)`, a selection below `to Edge<_>` has a parameter of the type `_`. An argument for it is the error "The expected type is `_`. No value can be passed to a `_`."
 - `field Option<Pet>.describe` is not on a record of the type `Option<Cell<Pet>>`, whose value holds a cell. `field<T> Option<T>.describe` is on it with `Cell<Pet>` for `T`, and its function receives the cell.
 - `field_type` returns a `DiagnosticResult<FieldType>`, and the `_` of the field for a declaration without `to`. `field_target` returns `None` if the type is exactly `_`. `SelectableKind` keeps `Opaque` and `To`. A type with a layer around a `_`, such as `Cell<_>`, is `To`, as `Async<Result<_>>` is in the PR for `_`.
 - The parser does not change for `Cell`. A written type stays a name with type arguments, and `Cell<Option<Pet>>` parses today ([types.rs](../../../crates/isograph_parser/src/types.rs#L17-L26)). The PR for `Cell` and the PR for `_` change nothing in the plan and at run time.
@@ -172,8 +175,5 @@ ReadonlyCell<{ favoritePet: Option<{ name: Async<Result<string>> }> }>
 
 ## Not decided
 
-- A parameter can get a type with a `_` when the type arguments of the record are put in. With `field<T> Edge<T>.withFallback(fallback: T)`, a selection below `to Edge<_>` has a parameter of the type `_`. The check of a value takes an `IsoType` ([lib.rs](../../../crates/iso_value_check/src/lib.rs#L89-L165)), and no value that iso can write has a type that only TypeScript knows. The PR for `_` meets this.
-  - The selection is an error with a new message at the argument. This needs one function from a `FieldType` to an `Option<IsoType>`.
-  - The argument is not checked, as an argument is not checked today when the type of its parameter has an error. The function then receives a value that its TypeScript type does not describe.
-- The TypeScript type at a `Cell` with a `_` inside is not verified. `ReadonlyCell<T>` has no brand, and `T` stands only where the cell gives a value out ([cell.ts](../../../libs/isograph-runtime/src/cell.ts#L3-L8)), so a `ReadonlyCell<typeof BiographyPanel>` should be assignable to a `ReadonlyCell<unknown>`, and `Cell<_>` should need no special form. No one has run this through TypeScript. `Async` and `Result` have a brand, and the session that builds the PR for `_` found with TypeScript 5.6.3 that `Async<Result<typeof BiographyPanel>>` is not assignable to `Async<Result<unknown>>`. `Cell<Async<Result<_>>>` therefore needs the form of the PR for `_` inside the cell. Both PRs keep `ConstructedField`, so this stays open with the question whether a function returns the cell itself, in "Not decided" of [data-as-one-cell.md](./data-as-one-cell.md#not-decided).
-- The PR for `_` fixes the name of the enum that this doc writes as `FieldType`, and of its variants.
+- With `to Cell<_>`, a cell with `set` reaches the reader as a `ReadonlyCell`, without `set`. `to Cell<_>` and `to Cell<Async<Result<_>>>` infer the exact type with the overload of the PR for `_`, which the session that built the `Cell` type found by running TypeScript. It is not decided whether a field can give its reader the cell with `set` through a declared `Cell`. `President.isFavorite` and `President.zoom` of `demos/presidents` keep a declaration without `to` for this reason.
+- `iso` demands a `ConstructedField<ReadonlyCell<…>>` from the function of a field that declares `to Cell<…>`, and a function that returns `latestRecord(…)` is a type error there. What the function of such a field returns when its reader has braces or a `match` is a question of [pr-fields-declare-cell.md](./pr-fields-declare-cell.md#decisions-needed-before-the-build). The question whether a function returns the cell itself, in "Not decided" of [data-as-one-cell.md](./data-as-one-cell.md#not-decided), is the same one.

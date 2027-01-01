@@ -7,8 +7,8 @@ This series builds the blocks of [enum-layers-in-selection-sets.md](./enum-layer
 The PRs land in this order. Each line says what its PR depends on, and each file has one PR.
 
 1. The parser accepts `Type*` and `Type(*name)` in front of a selection set, `*name` and `*_` before a field, and a block after the `=>` of a `fn`, and nothing reads them yet. The doc is [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md). It depends on no other PR and knows nothing about types. The owner approves it.
-2. `Cell<T>` is a built-in type with a TypeScript type. The doc is [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md). It depends on no other PR, and 1 and 2 do not depend on each other. The owner approves it.
-3. Validation accepts in front of a selection set only a type that can stand there. The doc is [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md). It depends on 1. The owner approves it.
+2. `Cell<T>` is a built-in type with a TypeScript type. The doc is [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md). It depends on no PR of this list, and 1 and 2 do not depend on each other. Its built commit is on top of the PR of line 6 and reads nothing that PR adds. The owner approves it.
+3. Validation accepts in front of a selection set only a type that can stand there. The doc is [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md). It depends on 1 and 2. The owner approves it.
 4. Validation checks each entry before a field against the layers of the field. The doc is [pr-entry-validation.md](./pr-entry-validation.md). It depends on 1, 2 and 3. The owner approves it.
 5. The fields of the GraphQL plugin and of the presidents demo declare `Cell`, and their readers get `Cell*`. The doc is [pr-fields-declare-cell.md](./pr-fields-declare-cell.md). It depends on 1 to 4. The owner approves it.
 6. `_` is the opaque type in the type after `to`, and a field without `to` has it. The doc is [opaque-type-underscore.md](./opaque-type-underscore.md), and [declared-type-of-a-field.md](./declared-type-of-a-field.md) has the rules. It depends on no PR of this list. The owner approves it.
@@ -17,6 +17,11 @@ The PRs land in this order. Each line says what its PR depends on, and each file
 9. The braces of a field are on its named type. The doc is [pr-braces-on-the-named-type.md](./pr-braces-on-the-named-type.md). It depends on 4. The owner approves it.
 10. `removeLayers` is in `@isograph/runtime`, with `flatMapCell` and `collectCells`. The doc is [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md). It depends on no PR of this list, and it is written for the `data` of 8. The owner approves it.
 11. The compiler writes the type of a block and calls `removeLayers` in the generated plan. The doc is [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md). It depends on 1 to 5 and on 8, 9 and 10. The owner approves it.
+12. Every reader of both demos uses a type in front of its selection set. The doc is [pr-demos-use-blocks-everywhere.md](./pr-demos-use-blocks-everywhere.md). It depends on 11. The owner approves it.
+
+## The milestone
+
+After PR 12, `Cell*` and the other types in front of a selection set are used everywhere in the demos.
 
 ## After the minimum
 
@@ -32,10 +37,9 @@ The PRs land in this order. Each line says what its PR depends on, and each file
 
 Each line has its question in the list "The owner decides" of the file that it gives as its source.
 
-- What are the braces of a member of a struct on if the type of the member has a `Cell` at the outside? It blocks PR 2. Source: [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md#decisions-needed-before-the-build).
+- What does the function of a field that declares `Cell` return? `iso` demands a `ConstructedField<ReadonlyCell<…>>` from it, so `latestRecord(…)` is a type error there. It blocks PR 5. Source: [pr-fields-declare-cell.md](./pr-fields-declare-cell.md#decisions-needed-before-the-build).
 - What is the rule for a type with a `Cell` and an `Array`? It blocks the readers with a list in PR 5 and PR 11. Sources: [pr-fields-declare-cell.md](./pr-fields-declare-cell.md#decisions-needed-before-the-build) and [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md#decisions-needed-before-the-build). Item 1 of "Not decided" in [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#not-decided) is the same question.
 - Which form does each reader of the demos get? It blocks the demo change of PR 11. Source: [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md#decisions-needed-before-the-build).
-- What does the compiler do with an argument whose parameter gets the type `_` after the type arguments of the record are put in? It blocks PR 6. Source: [opaque-type-underscore.md](./opaque-type-underscore.md#not-decided), and [declared-type-of-a-field.md](./declared-type-of-a-field.md#not-decided) has the options.
 - What are the braces of an arm of a `match` on if the payload of the variant has layers? It blocks PR 9. Source: [pr-braces-on-the-named-type.md](./pr-braces-on-the-named-type.md#decisions-needed-before-the-build).
 - How does a step say that its nested plan runs on a variant? It blocks PR 9. Source: [pr-braces-on-the-named-type.md](./pr-braces-on-the-named-type.md#decisions-needed-before-the-build).
 - What do braces do at an `Array` inside an enum layer? It blocks PR 9. Source: [pr-braces-on-the-named-type.md](./pr-braces-on-the-named-type.md#decisions-needed-before-the-build).

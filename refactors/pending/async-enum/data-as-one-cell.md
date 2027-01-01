@@ -51,7 +51,7 @@ export function constructLatest<T, C>(
 
 ## A record inside a cell
 
-`Root.favoritePet` has the type `Cell<Pet>`, and a reader selects `favoritePet { name }`. The function of the field returns a `ConstructedField` ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L180-L188)), as the function of each field of the GraphQL plugin does today ([readField.ts](../../../crates/graphql_plugin/src/readField.ts#L11-L24)).
+`Root.favoritePet` has the type `Cell<Pet>`, and a reader selects `favoritePet { name }`. The function of the field returns a `ConstructedField` ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L180-L188)), as the function of each field of the GraphQL plugin does today ([readField.ts](../../../crates/graphql_plugin/src/readField.ts#L11-L24)). The built `Cell` type demands a `ConstructedField<ReadonlyCell<Pet>>` from the function of a field with `to Cell<Pet>`, whose record is the cell and not the record inside it. The question of [pr-fields-declare-cell.md](./pr-fields-declare-cell.md#decisions-needed-before-the-build) about what such a function returns decides whether this section holds as written.
 
 - `mergedSelectionSet` is `constructLatest(cell, construct)`. The executor passes a `construct` that runs the nested plan on one record, so the plan runs on the record of Makayla, and again on the record of Mimi when the cell holds Mimi. The run on Makayla is then cleaned up.
 - `readerSelectionSet` is `mapCell(constructed, read)`. Each reader gets a `ReadonlyCell<{ readonly name: … }>`, which is the `Cell` of the declared type around the object of the braces.
@@ -116,7 +116,7 @@ No item blocks a PR of this doc.
 - Can several calls of `set` give a block one value? A response that writes `name` and `age` gives the `data` of the example two values. That needs a function in the cell API that groups them.
 - What does a cell of the GraphQL store hold before its first write? The store knows `Async.Pending`, or the function that creates the cell takes the first value as an argument.
 - Is the response cache of the presidents demo a store in this sense? If it keeps a failed response, "Try again" gets the same error.
-- Does a function return the cell itself where its type has a `Cell` around a record, so that the executor calls `constructLatest` and `ConstructedField` goes away? No PR of the minimum needs it. [declared-type-of-a-field.md](./declared-type-of-a-field.md#not-decided) has the TypeScript question that it depends on.
+- Does a function return the cell itself where its type has a `Cell` around a record, so that the executor calls `constructLatest` and `ConstructedField` goes away? The PR of [pr-fields-declare-cell.md](./pr-fields-declare-cell.md) meets it first, because `iso` demands a `ConstructedField<ReadonlyCell<…>>` from the function of a field that declares `to Cell<…>`. [declared-type-of-a-field.md](./declared-type-of-a-field.md#not-decided) has the TypeScript question that it depends on.
 - Does `constructLatest` move into the runtime, so that the GraphQL plugin and the presidents demo share it? No PR of this doc moves it.
 - Not active, because it concerns a list: what is kept when a cell holds a later list? `constructLatest` keeps nothing, so the nested plan runs on every item again.
 - Not active, because it concerns a list: how does a step say that its nested plan runs on each item of a list? [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md#decisions-needed-before-the-build) has this question.

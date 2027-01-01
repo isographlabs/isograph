@@ -96,7 +96,7 @@ pub struct Enum {
 }
 ```
 
-- `removable_layer` of the minimum keeps its signature and returns `RemovableLayer::Enum` with `EnumBody.staying_value`. `built_in_staying_value_variant` is deleted. No reader of the memo changes.
+- The memo of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) that says whether an entity can stand in front of a selection set keeps its signature, and it returns the fact from `EnumBody.staying_value`. `built_in_staying_value_variant` is deleted. No reader of the memo changes.
 - The message of that doc for an enum that cannot stand in front of a selection set becomes `` `Stay` cannot stand in front of a selection set. Only an enum that has a variant with `@stays` can.``
 - `DirectiveTarget::Variant` accepts the new directive. Its hover text is ``Only enum variants accept `@stays`. It takes no arguments. The enum can stand in front of a selection set, and this variant holds the object of that selection set. An enum has at most one variant with `@stays`. The enum has exactly one type parameter, and it is the payload of this variant.``
 - `Enum.staying_value` has the form of `Struct.id`, so a plugin cannot write down two such variants. The other three conditions are errors of the plugin, in the form of today and with the sentences above, such as ``The plugin `test` gives the entity `Access` the variant `Granted(String)` with `@stays`. The payload of a variant with `@stays` is the type parameter of the enum, as in `Granted(T)`.``
