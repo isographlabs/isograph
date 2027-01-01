@@ -17,6 +17,7 @@ The most important thing in a design is to articulate all of its degrees of free
 - List every choice that is independent of the others, with all of its options, before you recommend one.
 - Orthogonal: each primitive decides exactly one of these choices, and any two can be combined.
 - Comprehensive: the primitives together can express every combination that makes sense. Say which ones they cannot express.
+- GraphQL is no model for a design. What GraphQL does is no argument for an option.
 
 This is about the design. What gets built is still only what the owner asked for.
 
