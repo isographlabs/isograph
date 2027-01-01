@@ -33,7 +33,7 @@ type Layers =
 
 type Unwrapped = {
   readonly kind: 'Unwrapped';
-  readonly unwraps: ReadonlyArray<VariantKind | 'Cell'>;
+  readonly unwraps: ReadonlyArray<UnwrapFunctions<unknown>>;
   readonly payload: Layers;
 };
 
@@ -69,13 +69,10 @@ function valueFromType(
   index: number,
   value: unknown,
 ): unknown {
-  const type = unwrapped.unwraps[index];
-  if (type == null) {
-    return removeType(unwrapped, index, noLayer, value);
-  }
-  return type === 'Cell'
-    ? layerOfType(unwrapped, index, cellFunctions, value)
-    : layerOfType(unwrapped, index, enumFunctions(type), value);
+  const layer = unwrapped.unwraps[index];
+  return layer == null
+    ? removeType(unwrapped, index, noLayer, value)
+    : layerOfType(unwrapped, index, layer, value);
 }
 
 function layerOfType<TLayer>(
@@ -100,11 +97,22 @@ type LayerFunctions<TLayer> = {
   ) => TLayer;
 };
 
-const cellFunctions: LayerFunctions<ReadonlyCell<unknown>> = {
+type UnwrapFunctions<TLayer> = LayerFunctions<TLayer> & {
+  /** `layer` stays, and the result has the layer of `outer` around it. */
+  readonly traverse: <TOuter>(
+    outer: LayerFunctions<TOuter>,
+    layer: TLayer,
+    f: (value: unknown) => TOuter,
+  ) => TOuter;
+};
+
+export const cellFunctions = {
   of: createCell,
   flatMap: flatMapCell,
   collect: (cells, f) => mapCell(collectCells(cells), f),
-};
+  // The unwrap of a cell comes before those of the layers inside it.
+  traverse: (outer, cell) => outer.of(cell),
+} satisfies UnwrapFunctions<ReadonlyCell<unknown>> as UnwrapFunctions<unknown>;
 
 const noLayer: LayerFunctions<unknown> = {
   of: (value) => value,
@@ -112,7 +120,7 @@ const noLayer: LayerFunctions<unknown> = {
   collect: (values, f) => f(values),
 };
 
-function enumFunctions(kind: VariantKind): LayerFunctions<Enum> {
+export function enumFunctions(kind: VariantKind): UnwrapFunctions<unknown> {
   return {
     of: (value) => ({ kind, value }),
     flatMap: (layer, f) => (layer.kind === kind ? f(layer.value) : layer),
@@ -121,7 +129,11 @@ function enumFunctions(kind: VariantKind): LayerFunctions<Enum> {
         kind,
         value: f(layers.map(({ value }) => value)),
       },
-  };
+    traverse: (outer, layer, f) =>
+      layer.kind === kind
+        ? mapLayer(outer, f(layer.value), (value) => ({ kind, value }))
+        : outer.of(layer),
+  } satisfies UnwrapFunctions<Enum> as UnwrapFunctions<unknown>;
 }
 
 function mapLayer<TLayer>(
@@ -214,14 +226,9 @@ function removeFromValue<TLayer>(
           removeFromValue(pass, layers.payload, inside),
         );
       }
-      const kind = removedBy.unwraps[layers.index]!;
-      return kind === 'Cell'
-        ? layer.of(value)
-        : removeFromVariant(
-            pass,
-            [{ kind, payload: layers.payload }],
-            value as Enum,
-          );
+      return removedBy.unwraps[layers.index]!.traverse(layer, value, (inside) =>
+        removeFromValue(pass, layers.payload, inside),
+      );
     }
   }
 }

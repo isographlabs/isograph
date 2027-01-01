@@ -8,8 +8,10 @@ import type {
   VariableIndex,
 } from '@isograph/runtime';
 import {
+  cellFunctions,
   constructOnCellValue,
   constructOnCellValueDisposable,
+  enumFunctions,
   execute,
   readFields,
   readMatch,
@@ -74,9 +76,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
             layers: {
               kind: 'Unwrapped',
               unwraps: [
-                'Cell',
-                'Result.Ok',
-                'Async.Ready',
+                cellFunctions,
+                enumFunctions('Result.Ok'),
+                enumFunctions('Async.Ready'),
               ],
               payload: {
                 kind: 'Removed',
@@ -244,9 +246,9 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
       field: removeLayers({
         kind: 'Unwrapped',
         unwraps: [
-          'Cell',
-          'Result.Ok',
-          'Async.Ready',
+          cellFunctions,
+          enumFunctions('Result.Ok'),
+          enumFunctions('Async.Ready'),
         ],
         payload: {
           kind: 'Object',
@@ -451,9 +453,9 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
       field: removeLayers({
         kind: 'Unwrapped',
         unwraps: [
-          'Cell',
-          'Result.Ok',
-          'Async.Ready',
+          cellFunctions,
+          enumFunctions('Result.Ok'),
+          enumFunctions('Async.Ready'),
         ],
         payload: {
           kind: 'Object',

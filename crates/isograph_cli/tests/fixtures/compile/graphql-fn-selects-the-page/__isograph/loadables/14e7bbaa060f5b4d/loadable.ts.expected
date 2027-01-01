@@ -8,6 +8,7 @@ import type {
   VariableIndex,
 } from '@isograph/runtime';
 import {
+  cellFunctions,
   constructOnCellValue,
   execute,
   readFields,
@@ -161,7 +162,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
             layers: {
               kind: 'Unwrapped',
               unwraps: [
-                'Cell',
+                cellFunctions,
               ],
               payload: {
                 kind: 'Object',

@@ -85,8 +85,10 @@ pub(crate) enum EntityExport {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
 #[strum(serialize_all = "camelCase")]
 pub(crate) enum RuntimeFunctionName {
+    CellFunctions,
     ConstructOnCellValue,
     ConstructOnCellValueDisposable,
+    EnumFunctions,
     Execute,
     ReadFields,
     ReadMatch,

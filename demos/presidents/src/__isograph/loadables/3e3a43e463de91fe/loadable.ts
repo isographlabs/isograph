@@ -7,8 +7,10 @@ import type {
   VariableIndex,
 } from '@isograph/runtime';
 import {
+  cellFunctions,
   constructOnCellValue,
   constructOnCellValueDisposable,
+  enumFunctions,
   execute,
   readFields,
   readMatch,
@@ -99,9 +101,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: removeLayers({
         kind: 'Unwrapped',
         unwraps: [
-          'Cell',
-          'Result.Ok',
-          'Async.Ready',
+          cellFunctions,
+          enumFunctions('Result.Ok'),
+          enumFunctions('Async.Ready'),
         ],
         payload: {
           kind: 'Object',
@@ -209,7 +211,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
             layers: {
               kind: 'Unwrapped',
               unwraps: [
-                'Cell',
+                cellFunctions,
               ],
               payload: {
                 kind: 'Removed',
@@ -520,9 +522,9 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
       field: removeLayers({
         kind: 'Unwrapped',
         unwraps: [
-          'Cell',
-          'Result.Ok',
-          'Async.Ready',
+          cellFunctions,
+          enumFunctions('Result.Ok'),
+          enumFunctions('Async.Ready'),
         ],
         payload: {
           kind: 'Object',
@@ -604,9 +606,9 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
             layers: {
               kind: 'Unwrapped',
               unwraps: [
-                'Cell',
-                'Result.Ok',
-                'Async.Ready',
+                cellFunctions,
+                enumFunctions('Result.Ok'),
+                enumFunctions('Async.Ready'),
               ],
               payload: {
                 kind: 'Object',

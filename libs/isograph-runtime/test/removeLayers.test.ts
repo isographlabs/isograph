@@ -1,7 +1,9 @@
 import { expect, test, vi } from 'vitest';
 import {
   type Cell,
+  cellFunctions,
   createCell,
+  enumFunctions,
   type ReadonlyCell,
   removeLayers,
   returnData,
@@ -47,7 +49,7 @@ const some = (value: unknown) => ({ kind: 'Option.Some', value });
 test('a removed layer decides the variant of the value, and a layer that stays does not', () => {
   // Cell* Async(*await) Result* { *await nicknames, *_ favoritePhrase }
   const petDetailsLayers = unwrapped(
-    ['Cell', 'Async.Ready', 'Result.Ok'],
+    [cellFunctions, enumFunctions('Async.Ready'), enumFunctions('Result.Ok')],
     object([
       select(
         'favoritePhrase',
@@ -96,7 +98,7 @@ test('the first unwrap is decided first', () => {
   expect(
     valueOf(
       unwrapped(
-        ['Async.Ready', 'Result.Ok'],
+        [enumFunctions('Async.Ready'), enumFunctions('Result.Ok')],
         object([
           select('name', asyncThenResult),
           select('age', asyncThenResult),
@@ -108,7 +110,7 @@ test('the first unwrap is decided first', () => {
   expect(
     valueOf(
       unwrapped(
-        ['Result.Ok', 'Async.Ready'],
+        [enumFunctions('Result.Ok'), enumFunctions('Async.Ready')],
         object([
           select('name', resultThenAsync),
           select('age', resultThenAsync),
@@ -124,7 +126,7 @@ test('a removed layer of the other variant is the value, with its payload', () =
   expect(
     valueOf(
       unwrapped(
-        ['Access.Granted'],
+        [enumFunctions('Access.Granted')],
         object([select('chart', removed(0, 0)), select('name', null)]),
       ),
       { chart: denied, name: 'Makayla' },
@@ -133,13 +135,13 @@ test('a removed layer of the other variant is the value, with its payload', () =
 });
 
 test('an unwrap that removes nothing gives its layer', () => {
-  expect(valueOf(unwrapped(['Option.Some'], null), { name: 'Mimi' })).toEqual(
-    some({ name: 'Mimi' }),
-  );
+  expect(
+    valueOf(unwrapped([enumFunctions('Option.Some')], null), { name: 'Mimi' }),
+  ).toEqual(some({ name: 'Mimi' }));
 });
 
 const petLayers = unwrapped(
-  ['Cell'],
+  [cellFunctions],
   object([
     select('pet', removed(0, 0, object([select('name', removed(0, 0))]))),
   ]),
@@ -194,13 +196,18 @@ test('the value of an inactive `when` is null inside the layers of the unwraps',
   const data = { Boarding: null };
   expect(
     valueOf(
-      unwrapped(['Async.Ready'], object([select('Boarding', layers)])),
+      unwrapped(
+        [enumFunctions('Async.Ready')],
+        object([select('Boarding', layers)]),
+      ),
       data,
     ),
   ).toEqual(ready({ Boarding: null }));
   expect(
     valueOf(
-      object([select('Boarding', unwrapped(['Async.Ready'], layers))]),
+      object([
+        select('Boarding', unwrapped([enumFunctions('Async.Ready')], layers)),
+      ]),
       data,
     ),
   ).toEqual({ Boarding: ready(null) });
@@ -211,7 +218,12 @@ test('the unwraps before a field put their layers around its value', () => {
   const layers = removed(0, 0, removed(0, 1));
   const age = createCell<unknown>(pending);
   const data = valueOf(
-    object([select('age', unwrapped(['Cell', 'Async.Ready'], layers))]),
+    object([
+      select(
+        'age',
+        unwrapped([cellFunctions, enumFunctions('Async.Ready')], layers),
+      ),
+    ]),
     { age },
   ) as { readonly age: ReadonlyCell<unknown> };
   expect(data.age.getUnsafe()).toEqual(pending);
@@ -224,7 +236,7 @@ test('the function of the field gets the other keys of the input', () => {
   const input = { data: {}, parameters: { size: 1 } };
   expect(
     removeLayers(
-      unwrapped(['Option.Some'], null),
+      unwrapped([enumFunctions('Option.Some')], null),
       (received: unknown) => received,
     )(input),
   ).toEqual({ data: some({}), parameters: { size: 1 } });
@@ -233,9 +245,12 @@ test('the function of the field gets the other keys of the input', () => {
 test('a layer inside an inner selection set that an outer unwrap removes is a layer of the outer value', () => {
   // Cell* Async(*await) { later: Result* { *await age } }
   const age_ = removed(1, 0, removed(1, 1, removed(0, 0)));
-  const later = unwrapped(['Result.Ok'], object([select('age', age_)]));
+  const later = unwrapped(
+    [enumFunctions('Result.Ok')],
+    object([select('age', age_)]),
+  );
   const layers = unwrapped(
-    ['Cell', 'Async.Ready'],
+    [cellFunctions, enumFunctions('Async.Ready')],
     object([select('later', later)]),
   );
   const age = createCell<unknown>(pending);

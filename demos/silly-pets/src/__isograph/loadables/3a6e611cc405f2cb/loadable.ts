@@ -6,6 +6,7 @@ import type {
   ValueIndex,
 } from '@isograph/runtime';
 import {
+  enumFunctions,
   execute,
   readFields,
   readMatch,
@@ -189,7 +190,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       field: removeLayers({
         kind: 'Unwrapped',
         unwraps: [
-          'SillyMood.Hungry',
+          enumFunctions('SillyMood.Hungry'),
         ],
         payload: {
           kind: 'Object',

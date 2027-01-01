@@ -1156,7 +1156,7 @@ fn a_layer_around_a_selection_set_is_removed_by_the_unwrap_further_out() {
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => page"));
     assert!(
         plan.contains(
-            "kind:'Unwrapped',unwraps:['Option.Some',],payload:{kind:'Object',\
+            "kind:'Unwrapped',unwraps:[enumFunctions('Option.Some'),],payload:{kind:'Object',\
                 selections:[{alias:'Ready'asSelectionName,\
                     layers:{kind:'Removed',unwrapped:1,index:0,payload:null,},},],},"
         ),
@@ -2356,7 +2356,7 @@ fn unwraps_put_the_layers_of_the_fields_around_data() {
     assert!(
         plan.contains(
             "field:removeLayers({kind:'Unwrapped',\
-                unwraps:['Cell','Async.Ready','Result.Ok',],\
+                unwraps:[cellFunctions,enumFunctions('Async.Ready'),enumFunctions('Result.Ok'),],\
                 payload:{kind:'Object',selections:[\
                     {alias:'favoritePhrase'asSelectionName,\
                         layers:{kind:'Removed',unwrapped:0,index:0,\
@@ -2397,7 +2397,7 @@ fn an_enum_with_unwrappable_puts_its_layer_around_data() {
     assert!(
         plan.contains(
             "field:removeLayers({kind:'Unwrapped',\
-                unwraps:['Access.Granted',],\
+                unwraps:[enumFunctions('Access.Granted'),],\
                 payload:{kind:'Object',selections:[\
                     {alias:'chart'asSelectionName,\
                         layers:{kind:'Removed',unwrapped:0,index:0,payload:null,},},\
@@ -2428,7 +2428,7 @@ fn unwraps_of_the_braces_of_a_fn_put_the_layers_around_the_value_of_a_call() {
         plan.contains(
             "readWithoutLayers({kind:'Object',\
                 selections:[{alias:'value'asSelectionName,layers:{kind:'Unwrapped',\
-                    unwraps:['Async.Ready',],\
+                    unwraps:[enumFunctions('Async.Ready'),],\
                     payload:{kind:'Object',selections:[{alias:'weight'asSelectionName,\
                         layers:{kind:'Removed',unwrapped:0,index:0,payload:null,},},],},},},],},\
                 readFields("
@@ -2457,7 +2457,7 @@ fn unwraps_before_a_field_put_the_layers_around_its_value() {
     assert!(
         plan.contains(
             "removeLayers({kind:'Object',selections:[{alias:'pet'asSelectionName,\
-                layers:{kind:'Unwrapped',unwraps:['Cell','Async.Ready','Option.Some',],\
+                layers:{kind:'Unwrapped',unwraps:[cellFunctions,enumFunctions('Async.Ready'),enumFunctions('Option.Some'),],\
                     payload:{kind:'Removed',unwrapped:0,index:0,\
                         payload:{kind:'Removed',unwrapped:0,index:1,\
                             payload:{kind:'Removed',unwrapped:0,index:2,\

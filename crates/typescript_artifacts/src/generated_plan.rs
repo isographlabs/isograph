@@ -5,8 +5,8 @@ use indexmap::IndexSet;
 use intern::Lookup;
 use isograph_compiler::{
     AddedStep, ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, ExportOfPlugin,
-    IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanData, PlanIndex,
-    PlanLayers, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
+    IsographDb, LayerType, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanData,
+    PlanIndex, PlanLayers, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
     RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey,
     StepIndex, ValueIndex, VariantStep, additions, field_cells_at_outside, field_function,
     global_value, nested_record_plan, reached_plans, received_values,
@@ -443,16 +443,15 @@ fn layers_expression(
             ("Object", property("selections", selections)?.wrap_vec())
         }
         PlanLayers::Unwrapped(unwrapped) => {
-            let unwraps = unwrapped.unwraps.iter().map(|type_| {
-                Expression::String(match type_.variant {
-                    None => type_.entity.to_string(),
-                    Some(variant) => variant_tag(type_.entity, variant),
-                })
-            });
+            let unwraps = unwrapped
+                .unwraps
+                .iter()
+                .map(|type_| layer_functions_expression(type_.dereference(), imports))
+                .collect::<Result<_, _>>()?;
             (
                 "Unwrapped",
                 vec![
-                    property("unwraps", Expression::Array(unwraps.collect()))?,
+                    property("unwraps", Expression::Array(unwraps))?,
                     property(
                         "payload",
                         layers_expression(unwrapped.payload.as_deref(), imports)?,
@@ -463,6 +462,24 @@ fn layers_expression(
     };
     let kind = property("kind", Expression::String(kind.to_owned()))?;
     Expression::Object(std::iter::once(kind).chain(properties).collect()).wrap_ok()
+}
+
+fn layer_functions_expression(
+    type_: LayerType,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    let Some(variant) = type_.variant else {
+        return imports.runtime_function(RuntimeFunctionName::CellFunctions);
+    };
+    let kind = variant_tag(type_.entity, variant);
+    Expression::Call(
+        CallExpression {
+            callee: imports.runtime_function(RuntimeFunctionName::EnumFunctions)?,
+            args: Expression::String(kind).wrap_vec(),
+        }
+        .boxed(),
+    )
+    .wrap_ok()
 }
 
 fn loadable_step_expression(

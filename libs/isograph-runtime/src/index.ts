@@ -42,5 +42,10 @@ export {
   type Unbranded,
 } from './isoTypes';
 export { type Cell, createCell, mapCell, type ReadonlyCell } from './cell';
-export { readWithoutLayers, removeLayers } from './removeLayers';
+export {
+  cellFunctions,
+  enumFunctions,
+  readWithoutLayers,
+  removeLayers,
+} from './removeLayers';
 export { createLocalStorage } from './storage';
