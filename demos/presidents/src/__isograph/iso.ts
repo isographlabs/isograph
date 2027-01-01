@@ -48,7 +48,7 @@ import type loadable__08c2036814789e76 from './loadables/08c2036814789e76/loadab
 import type loadable__108f2bd260eae3c5 from './loadables/108f2bd260eae3c5/loadable';
 import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
-import type loadable__7567d5f805394b4c from './loadables/7567d5f805394b4c/loadable';
+import type loadable__d9fef470d82074ea from './loadables/d9fef470d82074ea/loadable';
 import type {
   Async,
   Connection,
@@ -237,7 +237,7 @@ export function iso<$T>(
     & MatchesExactString<
       `
   // The list waits for one request, and each Card then requests its president.
-  fn(ids: Array<PresidentId>) => {
+  fn(ids: Array<PresidentId>) => Cell* {
     match presidents(ids) {
       Pending => {}
       Ready => match {
@@ -263,7 +263,7 @@ export function iso<$T>(
 `,
       $T
     >,
-): typeof loadable__7567d5f805394b4c;
+): typeof loadable__d9fef470d82074ea;
 export function iso<$T>(
   literal: $T & MatchesExactString<`fn() => MountRushmorePage`, $T>,
 ): typeof loadable__69e1e2a1a39aa6e7;

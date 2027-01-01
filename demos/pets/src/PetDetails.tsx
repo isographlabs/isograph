@@ -3,7 +3,7 @@ import { iso } from './__isograph/iso';
 
 // `*_` keeps the `Async` of `favoritePhrase`, and `*catch` is for its `Result`.
 export const PetDetails = iso(`
-  field Pet.PetDetails => Async(*await) Result(*catch) {
+  field Pet.PetDetails => Cell* Async(*await) Result(*catch) {
     *catch *await nicknames
     *catch *_ favoritePhrase
   }

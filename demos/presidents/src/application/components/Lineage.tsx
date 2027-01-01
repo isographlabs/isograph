@@ -10,7 +10,7 @@ import { ReadCell } from '../ReadCell';
 export const Lineage = iso(`
   field Term.Lineage @description(
     "Each card loads its predecessor, one at a time, back to Washington."
-  ) => {
+  ) => Cell* {
     Card
     match predecessor {
       Pending => {}

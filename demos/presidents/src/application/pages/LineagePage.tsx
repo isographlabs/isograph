@@ -7,7 +7,7 @@ import { ReadCell } from '../ReadCell';
 export const LineagePage = iso(`
   field Root.LineagePage(termId: TermId) @description(
     "The list starts with the selected president and ends with Washington."
-  ) => {
+  ) => Cell* {
     match term(termId) {
       Pending => {}
       Ready => match {

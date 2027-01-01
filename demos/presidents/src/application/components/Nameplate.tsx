@@ -6,7 +6,7 @@ import { ordinal } from '../ordinal';
 export const Nameplate = iso(`
   field Term.Nameplate @description(
     "The caption shows who held office, when and how the term ended."
-  ) => {
+  ) => Cell* {
     president {
       match fetch {
         Pending => {}

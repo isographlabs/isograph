@@ -3,7 +3,7 @@ import type { Root__HomePage__param } from './__isograph/entities/Root/fields/Ho
 import { iso } from './__isograph/iso';
 
 export const HomePage = iso(`
-  field Root.HomePage => {
+  field Root.HomePage => Cell* {
     makayla: match pet("pet-1") {
       Pending => {}
       Ready => match {

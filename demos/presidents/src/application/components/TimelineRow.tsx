@@ -7,7 +7,7 @@ import { ReadCell } from '../ReadCell';
 export const TimelineRow = iso(`
   field Term.TimelineRow @description(
     "The card is on the left, and the facts are on the right."
-  ) => {
+  ) => Cell* {
     Card
     president {
       match fetch {

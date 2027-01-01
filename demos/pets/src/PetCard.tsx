@@ -2,7 +2,7 @@ import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
-  field Pet.PetCard => Async* Result* {
+  field Pet.PetCard => Cell* Async* Result* {
     id
     name
     age

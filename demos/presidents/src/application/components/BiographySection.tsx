@@ -19,7 +19,7 @@ export const Biography = iso(`
 export const BiographySection = iso(`
   field President.BiographySection @description(
     "The section shows the panel as soon as its code is there."
-  ) => {
+  ) => Cell* {
     Biography
   }
 `)(({ data, self }) => {

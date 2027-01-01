@@ -9,7 +9,7 @@ import { ReadCell } from '../ReadCell';
 
 const loadFavorites = iso(`
   // The list waits for one request, and each Card then requests its president.
-  fn(ids: Array<PresidentId>) => {
+  fn(ids: Array<PresidentId>) => Cell* {
     match presidents(ids) {
       Pending => {}
       Ready => match {

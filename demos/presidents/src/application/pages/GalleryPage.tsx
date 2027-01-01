@@ -9,7 +9,7 @@ import { ReadCell } from '../ReadCell';
 export const GalleryPage = iso(`
   field Root.GalleryPage(termId: TermId) @description(
     "The previous and next presidents flank the selected portrait."
-  ) => {
+  ) => Cell* {
     match term(termId) {
       Pending => {}
       Ready => match {

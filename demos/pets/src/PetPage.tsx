@@ -3,7 +3,7 @@ import { iso } from './__isograph/iso';
 import { ShowMore } from './ShowMore';
 
 export const PetPage = iso(`
-  field Root.PetPage(id: String) => {
+  field Root.PetPage(id: String) => Cell* {
     match pet(id) {
       Pending => {}
       Ready => match {

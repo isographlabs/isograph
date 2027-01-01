@@ -12,7 +12,7 @@ export const RevealFunFact = iso(`
   field President.RevealFunFact @description(
     "Both requests start at the click."
   ) => {
-    loadFacts: fn() => Async(*await) Result(*catch) {
+    loadFacts: fn() => Cell* Async(*await) Result(*catch) {
       name
       *catch *await funFact
       *catch *await birthplace
