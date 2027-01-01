@@ -41,7 +41,7 @@ A member whose outermost type is `Array<X>` keeps what it has today, and so does
 
 ### The changes of the compiler
 
-- `selected_target` ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs)) returns `inside_cells()` of the declared type for `SelectableFunction::SelectMember` too. Its signature does not change.
+- `field_target` ([selectable_definition.rs](../../../crates/isograph_compiler/src/selectable_definition.rs)) returns `inside_cells()` of the declared type for `SelectableFunction::SelectMember` too, in the arm that PR 2521 added for a field with a function. `selected_target` does not change.
 - `selections_inside_cell_errors` of [pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md) goes on for `SelectableFunction::SelectMember` too.
 - `function_expression` ([generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs)) writes `constructOnCellValue(…)` of [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md) around `selectMember('mood')`, once for each `Cell` layer at the outside of the type of the member.
 
@@ -59,7 +59,7 @@ No new struct, enum or function is needed, and the API for plugins does not grow
 ### An example from start to end
 
 1. The plugin `isograph_test_plugin` declares the member `mood: Cell<SillyMood>` of `SillyPet`, and its function `sillyPet` returns `mood: createCell({ kind: 'SillyMood.Hungry', value: { wants: 'a bone' } })`.
-2. `MountRushmorePage` has `=> Cell* { … sillyPet { mood { when Hungry { wants } } } }`. `selected_target` returns `SillyMood` for `mood`, so `when Hungry` is valid. `Cell*` removes the `Cell` of `mood`, so the check reports nothing.
+2. `MountRushmorePage` has `=> Cell* { … sillyPet { mood { when Hungry { wants } } } }`. `field_target` returns `SillyMood` for `mood`, so `when Hungry` is valid. `Cell*` removes the `Cell` of `mood`, so the check reports nothing.
 3. The step of `mood` in the generated plan has `field: constructOnCellValue(selectMember('mood'))`. At run time, it constructs the `when` on the value that the cell holds, and its value is a cell.
 4. The component reads it with `const mood = useCell(sillyPet.mood);` and shows `mood.Hungry?.wants`.
 
@@ -69,7 +69,7 @@ The owner decided that the function of a field that declares `Cell` returns the 
 
 ## Changes
 
-1. `selected_target`, `selections_inside_cell_errors`, `function_expression` and `param_type.rs`, as above.
+1. `field_target`, `selections_inside_cell_errors`, `function_expression` and `param_type.rs`, as above.
 2. [lib.rs](../../../crates/isograph_test_plugin/src/lib.rs) of `isograph_test_plugin`: the member `mood` of `SillyPet` gets the type `Cell<SillyMood>`, and `sillyPet` returns the cell of step 1. In [MountRushmorePage.tsx](../../../demos/presidents/src/application/pages/MountRushmorePage.tsx), the literal stays, and the component gets the line of step 4.
 3. [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) gets the sentence that the rule for a field with a function holds for a member.
 

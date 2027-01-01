@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from the commit of [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md) (PR 2521) and from the commit of [pr-entry-validation.md](./pr-entry-validation.md) (PR 2520).
+This PR is not built, and nothing in this file has run. It starts from the commit of [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md) (PR 2521), on top of `i2`, which has [pr-entry-validation.md](./pr-entry-validation.md) (PR 2520).
 
 ```text
 // Root.pet(id: String): Cell<Async<Result<Option<Pet>>>>
@@ -14,7 +14,7 @@ Valid before this PR, and an error after it.
 Valid before and after.
 ```
 
-The PR adds one check to the compiler. No generated file, no plan and no run-time behavior changes.
+The PR adds one check to the compiler. One nested `fn` of `demos/presidents` gets `Cell*`, and no other generated file, plan or run-time behavior changes.
 
 ## What
 
@@ -54,7 +54,7 @@ What follows from the rules that exist:
 - A selection without braces and without a `match` has no error, and its reader gets the cell.
 - No type in front of a selection set is in scope inside a nested `fn`. `=> Cell* { load: fn() => match pet(id) { … } }` has the error of rule 1, and `load: fn() => Cell* { match pet(id) { … } }` is valid.
 - With two `Cell` layers at the outside, both are removed. With `Root.motto: Cell<Cell<Motto>>`, `=> Cell(*live) { *live motto { text } }` has the error of rule 2, because the inner `Cell` stays.
-- The type that the braces and the `match` are on does not change. It is the declared type without the `Cell` layers at its outside, as in the commit of [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md). With `Cell*` in front, `pet(id) { name }` is still the error ``Field `Async<Result<Option<Pet>>>.name` is not defined.``
+- The type that the braces and the `match` are on does not change. It is the declared type without the `Cell` layers at its outside, which `field_target` returns since PR 2521, and `field_target` does not change. With `Cell*` in front, `pet(id) { name }` is still the error ``Field `Async<Result<Option<Pet>>>.name` is not defined.``
 
 ### The check
 
@@ -88,9 +88,33 @@ The owner decided that no layer is hidden from the author of a selection set. Af
 
 ## Changes
 
-1. `crates/isograph_compiler/src/validation/entries_before_field.rs` of PR 2520 gets `selections_inside_cell_errors`, and `types_in_front_and_entry_errors` ([validation.rs](../../../crates/isograph_compiler/src/validation.rs)) calls it.
+1. [entries_before_field.rs](../../../crates/isograph_compiler/src/validation/entries_before_field.rs) gets `selections_inside_cell_errors`, and `types_in_front_and_entry_errors` ([validation.rs](../../../crates/isograph_compiler/src/validation.rs)) calls it.
 2. Fixtures. Each compile case under [compile](../../../crates/isograph_cli/tests/fixtures/compile) with a `match` on a field of the GraphQL plugin gets `Cell*` after the `=>` of that selection set, and `grep -rln "match " crates/isograph_cli/tests/fixtures/compile/graphql-*/src` lists the cases. `./scripts/regenerate-lsp-fixtures.sh` writes the expected files. The case `entries-before-a-field` gets one literal for each of the two errors.
 3. Docs under `docs-website/docs`. Each literal with a `match` on a field of the GraphQL plugin or of the presidents demo gets `Cell*`, in [quickstart.md](../../../docs-website/docs/quickstart.md), [pagination.md](../../../docs-website/docs/pagination.md), [graphql.md](../../../docs-website/docs/plugins/graphql.md), [introduction.md](../../../docs-website/docs/plugins/introduction.md) and [graphql-reference.md](../../../docs-website/docs/plugins/graphql-reference.md). [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) and [match.md](../../../docs-website/docs/match.md) get the rule.
+4. [TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx): the nested `fn` `loadMoreTerms` is the one reader of both demos with a `match` on such a field and no `Cell` in front, so it gets `Cell*`. A type in front needs braces, so a call returns an object with the cell, and `loadPage` reads the key.
+
+   ```tsx
+   // before
+   // loadMoreTerms: fn(after: Option<Cursor>) => match presidentsConnection(pageSize, after) {
+   //   Pending => {}
+   //   Ready => match { … }
+   // }
+   (_first: number, after: Option<Cursor>) => loadMoreTerms(after),
+
+   // after
+   // loadMoreTerms: fn(after: Option<Cursor>) => Cell* {
+   //   match presidentsConnection(pageSize, after) {
+   //     Pending => {}
+   //     Ready => match { … }
+   //   }
+   // }
+   (_first: number, after: Option<Cursor>) => {
+     const [page, cleanup] = loadMoreTerms(after);
+     return [page.presidentsConnection, cleanup] as const;
+   },
+   ```
+
+   The generated `param_type.ts` of `TimelinePage` and the plan of `loadMoreTerms` under `loadables` change with it, and [generatedPlan.test.ts](../../../demos/presidents/test/generatedPlan.test.ts) reads the key `presidentsConnection` of the object that `loadMoreTerms` returns.
 
 ## Tests and demo
 
@@ -98,7 +122,7 @@ The owner decided that no layer is hidden from the author of a selection set. Af
 - A second test asserts no error and the message for the two literals of rule 2.
 - A third test asserts the message for `=> Cell* { load: fn() => match pet(id) { Pending => {} Ready => {} } }` and for `=> Cell(*live) { *live motto { text } }`.
 
-No reader of a demo stops compiling with this PR. Each reader of both demos with a `match` on such a field has `Cell*` in front on `i2`, and `loadMoreTerms` of `TimelinePage` has it since [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md). A project with the error writes no generated file, so a demo cannot show it.
+Each other reader of both demos with a `match` on such a field has `Cell*` in front on `i2`. `loadMoreTerms` of `TimelinePage` has none on `i2` and after PR 2521, and this PR adds it. A project with the error writes no generated file, so a demo cannot show the error.
 
 ## Checks
 
@@ -137,4 +161,5 @@ No question of this PR needs the owner before the build.
 - The check has a message of its own. The other option resolves the braces on the type with the `Cell` and gives the message of a field that a type does not have. Then a field that is declared on every type, such as `log`, could be selected in the braces of a cell that stays, and at run time the selection would still be constructed on the value in the cell.
 - The messages give no advice to write `Cell*`, as the messages of [pr-entry-validation.md](./pr-entry-validation.md) give none.
 - The error is at the name of the field.
+- `loadMoreTerms` selects its `match` without an alias, so the key of the object is `presidentsConnection`.
 - The name `selections_inside_cell_errors` and the texts of the two messages are proposals.

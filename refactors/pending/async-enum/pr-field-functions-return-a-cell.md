@@ -109,9 +109,11 @@ impl FieldType {
 }
 ```
 
-- `field_overload` ([iso.rs](../../../crates/typescript_artifacts/src/iso.rs)) and `inferred_type` ([output_type.rs](../../../crates/typescript_artifacts/src/output_type.rs)) take the declared type in place of `inside_cells()` of it.
+- Today, [iso.rs](../../../crates/typescript_artifacts/src/iso.rs) and [output_type.rs](../../../crates/typescript_artifacts/src/output_type.rs) read the type of a field from the memo `field_target`. Since PR 2521, `field_target` returns `inside_cells()` of the declared type for a field with a function, so `field_overload` writes `ConstructedField<Async<Result<string>>>`, and `inferred_type` infers a `_` from `Async<Result<infer TOpaque>>`.
+- In this PR, both files read the memo `field_type`, which returns the declared type, and a type that is `_` is no target for them, as in `field_target`. `field_overload` and `inferred_type` then receive `Cell<Async<Result<String>>>`, and `typescript_type` writes `ReadonlyCell<…>` for the `Cell`. Neither function changes.
+- `constructed_functions` ([output_type.rs](../../../crates/typescript_artifacts/src/output_type.rs)) writes `ReadonlyCell<…>` around `TRead`, once for each `Cell` layer at the outside of the declared type.
 - `function_expression` ([generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs)) writes the calls around the function for `SelectableFunction::Attached` and `SelectableFunction::Plugin`. `RuntimeFunctionName` ([imports.rs](../../../crates/typescript_artifacts/src/imports.rs)) gets the two names.
-- `selected_target` keeps `inside_cells()`, so braces and a `match` are resolved as before this PR.
+- `field_target` and `selected_target` do not change, so braces and a `match` are resolved as before this PR.
 
 ### The functions that change
 
