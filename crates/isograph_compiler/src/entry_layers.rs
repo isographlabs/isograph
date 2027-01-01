@@ -48,7 +48,7 @@ fn entity_layer<'a>(
     let introducing = match entries.peek().map(|entry| entry.item.reference()) {
         Some(LayerEntry::Name(name)) => types
             .iter()
-            .find(|type_| type_.introduced == name.0.wrap_some())
+            .find(|type_| type_.introduced.map(|introduced| introduced.item) == name.0.wrap_some())
             .copied(),
         Some(LayerEntry::Stays(_)) | None => None,
     };

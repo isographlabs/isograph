@@ -1,0 +1,5 @@
+export const name = iso(`field Root.name to Async<String>`)(f);
+export const Card = iso(`field Root.Card => Async(*await) { *await name }`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":61}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":51}}}

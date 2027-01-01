@@ -1,0 +1,8 @@
+export const name = iso(`
+  field Root.name to Async<String>
+`)(f);
+export const Card = iso(`
+  field Root.Card => Async(*await) {
+    *await name
+  }
+`)(f);

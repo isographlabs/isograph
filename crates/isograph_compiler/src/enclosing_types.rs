@@ -1,7 +1,7 @@
-use common_lang_types::{EntityName, LayerName};
+use common_lang_types::{EntityName, LayerName, LiteralSpan};
 use isograph_parser::{
-    SelectionBodyParent, SelectionItemParent, SelectionPath, SelectionSetParent, TypeInFront,
-    TypeInFrontForm, every_item,
+    LayerNameWrapperParent, LayerNameWrapperPath, SelectionBodyParent, SelectionItemParent,
+    SelectionPath, SelectionSetParent, TypeInFront, TypeInFrontForm, every_item,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -9,7 +9,7 @@ use span::WithSpan;
 pub(crate) struct EnclosingType {
     pub type_name: EntityName,
     /// `None` for a starred type.
-    pub introduced: Option<LayerName>,
+    pub introduced: Option<WithSpan<LayerName>>,
     /// Counts the selection sets with a type in front, from the item outwards.
     pub block: usize,
     pub index: usize,
@@ -46,7 +46,7 @@ pub(crate) fn enclosing_types_of_item(parent: &SelectionItemParent<'_>) -> Vec<E
                             let [name] = names.as_slice() else {
                                 return None;
                             };
-                            name.item.0.wrap_some()
+                            name.map(|name| name.0).wrap_some()
                         }
                     };
                     EnclosingType {
@@ -59,6 +59,28 @@ pub(crate) fn enclosing_types_of_item(parent: &SelectionItemParent<'_>) -> Vec<E
                 })
         })
         .collect()
+}
+
+pub(crate) fn introducing_type(
+    enclosing: &[EnclosingType],
+    name: LayerName,
+) -> Option<&EnclosingType> {
+    enclosing
+        .iter()
+        .find(|type_| type_.introduced.map(|introduced| introduced.item) == name.wrap_some())
+}
+
+pub fn introduced_name_location(path: &LayerNameWrapperPath<'_>) -> Option<LiteralSpan> {
+    let location = match path.parent.reference() {
+        LayerNameWrapperParent::IntroducedNameSlot(slot) => slot.inner.item.location,
+        LayerNameWrapperParent::Selection(selection) => {
+            let enclosing = enclosing_types_of_item(selection.parent.reference());
+            introducing_type(enclosing.as_slice(), path.inner.0)?
+                .introduced?
+                .location
+        }
+    };
+    LiteralSpan(location).wrap_some()
 }
 
 /// The nearest field is first.

@@ -56,6 +56,7 @@ pub use directive_set::{
     Directive, SelectableDeclarationDirectiveSet, SourceDirective, SourcePosition,
     read_only_declaration, written_description, written_source,
 };
+pub use enclosing_types::introduced_name_location;
 pub use entity_definition::{
     KeySignature, entity_body, entity_description, entity_files, entity_keyword, key_signature,
     keys_for_entity, named_type_parameters, opaque_entity_export, variants_for_entity,

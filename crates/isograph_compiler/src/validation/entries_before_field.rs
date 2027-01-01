@@ -1,4 +1,4 @@
-use common_lang_types::{Diagnostic, EntityName, LayerName, LiteralSpan, SelectionName};
+use common_lang_types::{Diagnostic, EntityName, LiteralSpan, SelectionName};
 use intern::Lookup;
 use iso_types::OpaqueBuiltIn;
 use isograph_parser::{
@@ -7,7 +7,9 @@ use isograph_parser::{
 };
 use prelude::Postfix;
 
-use crate::enclosing_types::{EnclosingType, enclosing_fields, enclosing_types_of_item};
+use crate::enclosing_types::{
+    EnclosingType, enclosing_fields, enclosing_types_of_item, introducing_type,
+};
 use crate::entry_layers::{EntityLayer, entry_layers};
 use crate::field_declaration::selected_type;
 use crate::resolve_selection::bind_written_arguments;
@@ -132,12 +134,6 @@ pub(crate) fn entry_errors<TProfile: CompilationProfile>(
             .filter_map(layer_error)
             .for_each(&mut *report);
     });
-}
-
-fn introducing_type(enclosing: &[EnclosingType], name: LayerName) -> Option<&EnclosingType> {
-    enclosing
-        .iter()
-        .find(|type_| type_.introduced == name.wrap_some())
 }
 
 fn is_cell(entity: EntityName) -> bool {
