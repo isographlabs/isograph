@@ -19,7 +19,7 @@ export function getOrInsertRecord(
   link: StoreLink,
 ): StoreRecord {
   const recordsById = (dataLayer[link.__typename] ??= Object.create(null));
-  return (recordsById[link.__link] ??= {});
+  return (recordsById[link.__link] ??= Object.create(null));
 }
 
 /**
@@ -65,7 +65,9 @@ export function getMutableStoreRecordProxy(
             if (storeRecord == null) {
               return undefined;
             }
-            const value = Reflect.get(storeRecord, propertyName);
+            const value = Object.hasOwn(storeRecord, propertyName)
+              ? Reflect.get(storeRecord, propertyName)
+              : undefined;
             if (value !== undefined) {
               return value;
             }
@@ -83,8 +85,7 @@ export function getMutableStoreRecordProxy(
               return false;
             }
 
-            const value = Reflect.has(storeRecord, propertyName);
-            if (value) {
+            if (Object.hasOwn(storeRecord, propertyName)) {
               return true;
             }
           }
@@ -206,7 +207,7 @@ function mergeDataLayer(target: StoreLayerData, source: StoreLayerData): void {
         targetRecordById[id] = null;
         continue;
       }
-      const targetRecord = (targetRecordById[id] ??= {});
+      const targetRecord = (targetRecordById[id] ??= Object.create(null));
       Object.assign(targetRecord, sourceRecord);
     }
   }

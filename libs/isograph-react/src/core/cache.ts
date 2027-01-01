@@ -26,7 +26,13 @@ import {
   type StoreLayerWithData,
 } from './optimisticProxy';
 import type { ReaderLinkedField, ReaderScalarField } from './reader';
-import { type Argument, type ArgumentValue, isArray, stableCopy } from './util';
+import {
+  type Argument,
+  type ArgumentValue,
+  getOwn,
+  isArray,
+  stableCopy,
+} from './util';
 
 export const TYPENAME_FIELD_NAME = '__typename';
 
@@ -234,7 +240,10 @@ function normalizeScalarField(
   variables: Variables,
 ): RecordHasBeenUpdated {
   const networkResponseKey = getNetworkResponseKey(astNode);
-  const networkResponseData = networkResponseParentRecord[networkResponseKey];
+  const networkResponseData = getOwn(
+    networkResponseParentRecord,
+    networkResponseKey,
+  );
   const parentRecordKey = getParentRecordKey(astNode, variables);
   const existingValue = targetStoreRecord[parentRecordKey];
 
@@ -261,7 +270,10 @@ function normalizeLinkedField(
   mutableEncounteredIds: EncounteredIds,
 ): RecordHasBeenUpdated {
   const networkResponseKey = getNetworkResponseKey(astNode);
-  const networkResponseData = networkResponseParentRecord[networkResponseKey];
+  const networkResponseData = getOwn(
+    networkResponseParentRecord,
+    networkResponseKey,
+  );
   const parentRecordKey = getParentRecordKey(astNode, variables);
   const existingValue = targetParentRecord[parentRecordKey];
 
@@ -335,7 +347,9 @@ function normalizeInlineFragment(
   mutableEncounteredIds: EncounteredIds,
 ): RecordHasBeenUpdated {
   const typeToRefineTo = astNode.type;
-  if (networkResponseParentRecord[TYPENAME_FIELD_NAME] === typeToRefineTo) {
+  if (
+    getOwn(networkResponseParentRecord, TYPENAME_FIELD_NAME) === typeToRefineTo
+  ) {
     const hasBeenModified = normalizeDataIntoRecord(
       environment,
       storeLayer,
@@ -388,7 +402,7 @@ function normalizeNetworkResponseObject(
     indexes,
   );
   const __typename =
-    astNode.concreteType ?? networkResponseData[TYPENAME_FIELD_NAME];
+    astNode.concreteType ?? getOwn(networkResponseData, TYPENAME_FIELD_NAME);
 
   if (__typename == null) {
     throw new Error(
@@ -580,7 +594,7 @@ function getDataIdOfNetworkResponse(
   indexes: readonly number[],
 ): DataId {
   const __typename =
-    astNode.concreteType ?? dataToNormalize[TYPENAME_FIELD_NAME];
+    astNode.concreteType ?? getOwn(dataToNormalize, TYPENAME_FIELD_NAME);
   if (__typename == null) {
     throw new Error(
       'Unexpected missing __typename in network response when normalizing a linked field. ' +
@@ -596,7 +610,7 @@ function getDataIdOfNetworkResponse(
   // Check whether the dataToNormalize has an id field. If so, that is the key.
   // If not, we construct an id from the parentRecordId and the field parameters.
 
-  const dataId = dataToNormalize.id;
+  const dataId = getOwn(dataToNormalize, 'id');
   if (dataId != null) {
     return dataId as DataId;
   }

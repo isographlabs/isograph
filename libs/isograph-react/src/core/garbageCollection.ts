@@ -13,7 +13,7 @@ import {
 } from './IsographEnvironment';
 import type { BaseStoreLayer } from './optimisticProxy';
 import { type PromiseWrapper, type PromiseWrapperOk } from './PromiseWrapper';
-import { isArray } from './util';
+import { getOwn, isArray } from './util';
 
 export type RetainedQuery = {
   readonly normalizationAst: PromiseWrapper<NormalizationAst>;
@@ -162,7 +162,7 @@ function recordReachableIdsFromRecord(
   for (const selection of selections) {
     switch (selection.kind) {
       case 'InlineFragment':
-        if (currentRecord[TYPENAME_FIELD_NAME] === selection.type) {
+        if (getOwn(currentRecord, TYPENAME_FIELD_NAME) === selection.type) {
           recordReachableIdsFromRecord(
             dataLayer,
             currentRecord,
@@ -174,7 +174,7 @@ function recordReachableIdsFromRecord(
         continue;
       case 'Linked':
         const linkKey = getParentRecordKey(selection, variables ?? {});
-        const links = getLinks(currentRecord[linkKey]);
+        const links = getLinks(getOwn(currentRecord, linkKey));
 
         let typeStore =
           selection.concreteType != null
