@@ -1,6 +1,6 @@
 # A type in front of a selection set removes layers from its fields
 
-This doc states how the type of a field says with layers that its value can be pending, failed or missing, or that it changes, and how a type in front of a selection set removes such layers from the fields, so that they are around `data` and the reader handles them once. [enum-block-prs.md](./enum-block-prs.md) lists the PRs that build it. The opaque type `_`, the syntax in front of a selection set and before a field, the type `Cell<T>` and the check of the types in front of a selection set are built, as the docs in `refactors/past/async-enum` say: [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md), [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) and [pr-no-type-introduces-underscore.md](../../past/async-enum/pr-no-type-introduces-underscore.md). Nothing else in this doc is built.
+This doc states how the type of a field says with layers that its value can be pending, failed or missing, or that it changes, and how a type in front of a selection set removes such layers from the fields, so that they are around `data` and the reader handles them once. [enum-block-prs.md](./enum-block-prs.md) lists the PRs that build it. The opaque type `_`, the syntax in front of a selection set and before a field, the type `Cell<T>` and the check of the types in front of a selection set are built, as the docs in `refactors/past/async-enum` say: [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md), [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md), [pr-no-type-introduces-underscore.md](../../past/async-enum/pr-no-type-introduces-underscore.md) and, for the `data` without a cell around it, [pr-data-without-a-constant-cell.md](../../past/async-enum/pr-data-without-a-constant-cell.md). The check of the entries before a field is on `i2` too ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md)). Nothing else in this doc is on `i2`.
 
 ## Types
 
@@ -39,8 +39,9 @@ struct Kennel {
 ```
 
 - A `Cell` stands around the part of a value that arrives later or changes. The user can choose another favorite pet, so the type of `Root.favoritePet` has a `Cell` at its outside. A kennel has a scale or it has none, and only the weight on the scale changes, so the `Cell` of `Kennel.weight` is inside its `Option`.
+- The function of a field returns a value of its declared type, and TypeScript checks it. The function of a field with `to Cell<Pet>` returns a cell of a pet ([pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md)).
 - The reader of a field gets a `ReadonlyCell` exactly where the type has a `Cell`. The executor never inspects a value to find out whether it is a cell, and it subscribes to no cell. The function of a field runs once for each construction of the field, and a later value reaches the readers through a cell.
-- Every field of the GraphQL plugin is one cell of the store around `Async<Result<…>>`. `Pet.name: String!` has the type `Cell<Async<Result<String>>>`, and the nullable `Pet.tagline: String` has the type `Cell<Async<Result<Option<String>>>>`.
+- Every field of the GraphQL plugin, except a field with a list of objects, is one cell of the store around `Async<Result<…>>`. `Pet.name: String!` has the type `Cell<Async<Result<String>>>`, and the nullable `Pet.tagline: String` has the type `Cell<Async<Result<Option<String>>>>`.
 - A field that calls a REST API declares what holds for it. A field `Root.settings to Cell<Async<Settings>>` cannot fail in the model of its author, so it has no `Result`.
 - A component is a field with the type `_`. Its function returns the component, and no cell is made for it.
 
@@ -49,30 +50,57 @@ struct Kennel {
 The `data` of a field is the object of its selection set, with one key for each selection. The executor builds this object once and puts no cell around it.
 
 - At the key of a selection, the reader gets a value of the field's declared type, with every layer of that type. The named type is the record, and at a `_` it is the value as the function returned it.
-- The braces after a field, as in `favoritePet { name }`, are on the named type of the field, whatever layers are around it, and nothing is written to get through a layer. The reader then gets the object of the braces in place of the record. Nothing is declared for this either, so it holds for every enum with a type argument, also for one that a project or a plugin declares, such as `Access<T>`, and for `Cell`.
-- The braces go through a cell for a field with a function and for a member of a struct alike, because a member is a field. With the member `favorite: Cell<Pet>` of `Kennel`, `favorite { name }` selects `Pet.name` ([pr-member-braces-go-through-cells-and-lists.md](./pr-member-braces-go-through-cells-and-lists.md)).
-- A field that is declared on a type with a layer, such as `field Option<Owner>.Profile`, cannot be selected in the braces of a field of the type `Option<Owner>`, because those braces are on `Owner`.
+- No layer is hidden from the author. The braces after a field, as in `favoritePet { name }`, are on the type that the field has at that place, which is its declared type without the layers that a type in front of a selection set removes. Nothing goes through a layer that stays.
+- A layer that stays is handled with a `match`, one for each enum layer. A `Cell` has no `match`, so the braces and a `match` inside a `Cell` need a `Cell` in front of a selection set that removes it ([pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md)).
+- The braces after an arm of a `match` are on the payload of the variant as it is at that place.
+- The rule is the same for a field with a function and for a member of a struct, because a member is a field ([pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md)).
+- A reader that wants the object of the braces inside its layers as one value writes a block after an alias, as in `card: Cell* Async* Result* Option* { pet(id) { name } }`.
+- A field that is declared on a type with a layer, such as `field Option<Owner>.Profile`, is selected in the braces of a field of the type `Option<Owner>`, as today.
+
+```text
+// Root.favoritePet: Cell<Pet>
+// Root.pet(id: String): Cell<Async<Result<Option<Pet>>>>
+// Pet.name: Cell<Async<Result<String>>>
+
+=> { favoritePet }
+data: { favoritePet: ReadonlyCell<Pet> }
+
+=> { favoritePet { name } }
+An error. The braces are on the value in the `Cell` of `favoritePet`, and no `Cell` in front removes that cell.
+
+=> Cell* { favoritePet { name } }
+data: ReadonlyCell<{ favoritePet: { name: Async<Result<string>> } }>
+
+=> Cell* Async* Result* { pet(id) { name } }
+An error. `name` is no field of `Option<Pet>`.
+
+=> Cell* Async* Result* Option* { pet(id) { name } }
+data: ReadonlyCell<Async<Result<Option<{ pet: { name: string } }>>>>
+
+=> Cell* Async* Result* { match pet(id) { None => {} Some => { name } } }
+data: ReadonlyCell<Async<Result<{ pet: { kind: 'Option.None'; value: {} } | { kind: 'Option.Some'; value: { name: string } } }>>>
+```
+
+A component that subscribes to one field by itself writes `Cell` with a name, and the `Cell` of each field without an entry stays.
 
 ```tsx
-// Root.favoritePet: Cell<Pet>
-// Pet.name: Cell<Async<Result<String>>>
 export const HomePage = iso(`
-  field Root.HomePage => {
-    favoritePet {
+  field Root.HomePage => Cell(*live) {
+    *live favoritePet {
       name
     }
   }
 `)(({ data }) => {
-  // data: { favoritePet: ReadonlyCell<{ name: ReadonlyCell<Async<Result<string>>> }> }
+  // data: ReadonlyCell<{ favoritePet: { name: ReadonlyCell<Async<Result<string>>> } }>
   return function HomePageComponent() {
-    const favoritePet = useCell(data.favoritePet);
+    const { favoritePet } = useCell(data);
     const name = useCell(favoritePet.name);
     return <Name name={name} />;
   };
 });
 ```
 
-`favoritePet` is a cell of the object of its braces, and `name` is the cell of its field, so the component subscribes to each of them by itself. The type of a selection set is a tree of objects, enums and cells, with the layers of each field at its key.
+The block removes the cell of `favoritePet`, and `name` keeps the cell of its field, so the component subscribes to each of them by itself. The type of a selection set is a tree of objects, enums and cells, with the layers of each field at its key.
 
 The types of `data` in this doc are written without `readonly` and with the keys in written order. The generated types have `readonly` and order the keys by name.
 
@@ -83,7 +111,7 @@ A block is a selection set with one or more types in front of it, as in `Cell* A
 - A starred type is the type with a star, as in `Cell*`.
 - A type that introduces a name is the type with the name in parentheses, as in `Async(*await)`. An entry is that name before a field, as in `*await name`. The author chooses the name, and this doc uses `*await`, `*catch`, `*nonNull` and `*live`.
 
-A block can mix the two forms, and one type can stand in front of it starred and with a name. A name that a type introduces is an error if a type in front of the same selection set, or of a selection set around it, already introduces that name, also across a nested `fn`. Rule 4 of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) has the message. A name therefore refers to one type, and no rule says which of two types a name refers to.
+A block can mix the two forms, and one type can stand in front of it starred and with a name. A name that a type introduces is an error if a type in front of the same selection set, or of a selection set around it, already introduces that name. Rule 4 of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) has the message. A name therefore refers to one type, and no rule says which of two types a name refers to.
 
 Which type can stand in front of a selection set is a fact of the entity definition, and one memo returns it for one entity name ([pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md)). No syntax declares the fact yet. It is set in one place for `Async`, `Result`, `Option` and `Cell`, and [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md) has the declaration for a project and a plugin.
 
@@ -123,9 +151,7 @@ data: ReadonlyCell<Async<{ name: string }>>
 
 In the first literal, both layers of `name` stay. In the second, the block removes the `Cell`, and the `Async` stays. In the third, the block removes both.
 
-Three rules say what a block can remove, one for a nested `fn`, one for a `Cell` and one for an enum, from the one that binds most tightly.
-
-1. A nested `fn` binds most tightly. No type in front of a selection set removes a layer of a field inside a nested `fn`, and a `fn` cannot be removed. An entry before a field in a nested `fn` with a name that a type outside the `fn` introduces is an error.
+The types in front of each selection set around a field are in scope at that field, up to the nearest `fn`. Nothing is in scope past a `fn`, so no type in front of a selection set removes a layer of a field inside a nested `fn`, and no name is in scope there.
 
 ```text
 // Pet.name: Cell<Async<String>>
@@ -135,7 +161,9 @@ Three rules say what a block can remove, one for a nested `fn`, one for a `Cell`
 data: ReadonlyCell<Async<{ name: string; loadAge: () => ItemCleanupPair<{ age: ReadonlyCell<Async<number>> }> }>>
 ```
 
-2. A `Cell` is next. A layer inside a `Cell` is removed only together with that `Cell`, by a `Cell` that is written before the type that removes the layer, in front of the same selection set or of one further out. `Cell* Async* { name }` above is valid for that reason.
+Two rules say what a type that is in scope can remove, one for a `Cell` and one for an enum.
+
+1. A layer inside a `Cell` is removed only together with that `Cell`, by a `Cell` that is written before the type that removes the layer, in front of the same selection set or of one further out. `Cell* Async* { name }` above is valid for that reason.
 
 ```text
 // Pet.name: Cell<Async<String>>
@@ -147,7 +175,7 @@ An error. The `Async` of `name` is inside a `Cell` that stays.
 An error. `data` would be an Async<ReadonlyCell<…>>, so the `Async` would have to come out of the cell first.
 ```
 
-3. An enum binds least. Every layer inside an enum layer can be removed while the enum layer stays.
+2. Every layer inside an enum layer can be removed while the enum layer stays.
 
 ```text
 // Pet.nickname: Option<Cell<String>>
@@ -173,12 +201,15 @@ export const PetCard = iso(`
     name
     age
     tagline
-    owner {
-      phone
+    match owner {
+      None => {}
+      Some => {
+        phone
+      }
     }
   }
 `)(({ data }) => {
-  // data: ReadonlyCell<Async<Result<{ name: string; age: number; tagline: Option<string>; owner: Option<{ phone: string }> }>>>
+  // data: ReadonlyCell<Async<Result<{ name: string; age: number; tagline: Option<string>; owner: { kind: 'Option.None'; value: {} } | { kind: 'Option.Some'; value: { phone: string } } }>>>
   return function PetCardComponent() {
     const card = useCell(data);
     if (card.kind === 'Async.Pending') {
@@ -202,7 +233,7 @@ export const PetCard = iso(`
 });
 ```
 
-`Cell* Async* Result*` removes the `Cell`, the `Async` and the `Result` of every field, also of `phone` below `owner`. The `Option` of a nullable field stays. With `Option*` as a fourth type, the `Option`s are removed as well, and one `None` anywhere in the selection set makes the block `None`.
+`Cell* Async* Result*` removes the `Cell`, the `Async` and the `Result` of every field, also of `phone` below `owner`. The `Option` of a nullable field stays, so `owner` has a `match`. With `Option*` as a fourth type, the `Option`s are removed as well, `owner` is written as `owner { phone }`, and one `None` anywhere in the selection set makes the block `None`.
 
 - The position of a layer in the type has no effect. Under `Cell* Async* Result*`, `Cell<Async<Result<T>>>` and `Cell<Result<Async<T>>>` both give the reader `T`.
 - Several layers of one type are all removed, and they give the block one layer. `Cell<Async<Result<Cell<Async<Result<T>>>>>>` gives `T` as well.
@@ -223,7 +254,7 @@ The entries before a field are for its enum layers and its `Cell` layers, one fo
 - The entries end at the last layer that an entry removes. Every layer inside that one stays, and nothing is written for it. An entry is an error if no layer is left for it.
 - An entry does not act on the selections in the braces of its field.
 - Two entries with one name before a field remove two layers, and both go to the one layer of the block. A block can also have one enum twice in front, with two names, as in `Option(*outer) Option(*inner)`. The two layers of the block then say which of the two removed layers was `None`.
-- `*_` removes nothing. The layer that it is for stays, so that an entry further from the field can be for a layer inside that one. It can be for a layer of any type, also for a `Cell`, and no type can introduce the name `_`. A `*_` whose layer would stay without it changes nothing. It is valid, and nothing is reported for it ([pr-stays-entry.md](./pr-stays-entry.md)).
+- `*_` removes nothing. The layer that it is for stays, so that an entry further from the field can be for a layer inside that one. It can be for a layer of any type, also for a `Cell`, and no type can introduce the name `_`. It is never for a layer whose type is starred. A `*_` whose layer would stay without it changes nothing. It is valid, and nothing is reported for it ([pr-stays-entry.md](./pr-stays-entry.md)).
 
 ```ts
 // Pet.name: Cell<Async<Result<String>>>
@@ -241,7 +272,7 @@ export const PetDetails = iso(`
 - In `*catch *await name`, `*await` is nearest to the field, so it is for the `Async`, and `*catch` is for the `Result`. `*await *catch name` is an error, because the `Async` is outside the `Result`.
 - The entries of `age` end at `*await`, so its `Result` stays.
 
-An entry wins over a star. At a layer whose type is starred, an entry is for the layer if it is `*_` or has a name that this type introduced. Otherwise the starred type removes the layer, and the entry is for a layer further in. In `=> Cell* Async* Async(*await) { *await name }`, `*await` takes the `Async` of `name`, and `Async*` removes only the `Async` layers that have no entry. With a field `name` of the type `Async<String>`, `=> Async* { *_ name }` keeps the `Async` at `name`. Rule 3 of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#what-is-enforced) is the one place that says which layer each entry is for.
+An entry with a name wins over a star. At a layer whose type is starred, an entry is for the layer only if it has a name that this type introduced. Otherwise the starred type removes the layer, and the entry is for a layer further in. In `=> Cell* Async* Async(*await) { *await name }`, `*await` takes the `Async` of `name`, and `Async*` removes only the `Async` layers that have no entry. With a field `name` of the type `Async<String>`, `=> Async* { *_ name }` is an error, because `Async*` removes the `Async` and no layer is left for `*_`. The section "Which layer an entry is for" of [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#which-layer-an-entry-is-for) is the one place that says which layer each entry is for.
 
 ## Which block removes a layer
 
@@ -249,7 +280,7 @@ Several blocks can be around one selection, and the same type can stand in front
 
 1. The layer that an entry removes goes to the type that introduced the name of the entry, whatever stands in front of a nearer block.
 2. For a layer without an entry, only the nearest block around the selection that has the type of the layer in front counts. If the type is starred there, it removes the layer. If the type only introduces a name there, the layer stays, and a starred type of a block further out does not remove it.
-3. Different types never compete, because each removes only its own layers. Rule 2 of the section "What a block removes" is the one place where `Cell` and the other types depend on each other.
+3. Different types never compete, because each removes only its own layers. Rule 1 of the section "What a block removes" is the one place where `Cell` and the other types depend on each other.
 4. The layer that a type puts around its block stays at that block. No type of a block further out removes it.
 
 ```ts
@@ -332,8 +363,8 @@ A failure goes to the nearest enclosing block with `Result` in front, also out o
 
 `Cell` is the normal type of the section "Types", and it stands in front of a selection set by the rules of every type there. `Cell*` removes every `Cell` layer of every selection of its block, and an author writes it to get one cell of plain values. `Cell(*live)` removes a `Cell` layer only where `*live` stands before a field. With `Cell(*live) { *live name, age }` and the fields of `PetDetails`, the reader gets a `ReadonlyCell<{ name: Async<Result<string>>; age: ReadonlyCell<Async<Result<number>>> }>` and calls `useCell` on `age` by itself. Exactly two facts differ from an enum.
 
-1. A `Cell` has no variants. The layer that `Cell` puts around its block is a cell, which holds a new value of the block each time a removed cell holds a new value. A `match` on a field whose `Cell` stays is an error for now.
-2. A layer can move into a cell and never out of one. Rule 2 of the section "What a block removes" states what that allows.
+1. A `Cell` has no variants. The layer that `Cell` puts around its block is a cell, which holds a new value of the block each time a removed cell holds a new value. The braces and a `match` on a field whose outermost layer is a `Cell` that stays are an error.
+2. A layer can move into a cell and never out of one. Rule 1 of the section "What a block removes" states what that allows.
 
 The second fact follows from what the removal of a layer needs. A block that removes a layer `L` from a field moves `L` outward, past every layer that stays outside `L` and past every layer that the block puts inside `L`. Each such move needs a function from `A<L<X>>` to `L<A<X>>`.
 
@@ -351,7 +382,8 @@ A `Cell` is around a layer if it is a layer of the same field outside that layer
 - Starred types and entries act first. `match` handles the outermost enum that stays at the field. That enum is a layer, or the named type itself when no layer stays and the named type is an enum, such as `Stay`.
 - `match` is the one form that handles a layer at its field. The reader gets the value at the field, with a `kind` and a `value`.
 - `match` on an enum that is not the outermost one that stays at the field is an error. That includes a layer that a starred type or an entry removed.
-- `match` on a field whose outermost layer that stays is a `Cell` is an error for now, because a cell has no variants. With `Cell` in front of the selection set, the cell is removed, and the `match` is on the layer inside it. [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) has the message.
+- `match` on a field whose outermost layer that stays is a `Cell` is an error, because a cell has no variants. With `Cell` in front of the selection set, the cell is removed, and the `match` is on the layer inside it. [pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md) has the message.
+- The braces after an arm are on the payload of the variant as it is at that place, and a `match` directly after `=>` is on the outermost enum of that payload.
 - A nested `match` stands directly after `=>`, as today.
 - The selections in the arms are part of the tree, so the starred types of a block remove their layers too.
 - A pattern of a `match` that writes a layer, as in `Cell => { … }` and in the nested `Ready(Ok) => { … }`, is not designed.
@@ -376,7 +408,7 @@ export const Weight = iso(`
 
 ## `when`
 
-`when` is one of the selections in the braces of a field, next to the others. The braces are on the named type, so `when` never acts on a layer of the field. It works where the named type itself is an enum. The reader gets one key for each `when`, and the key is `null` for another variant, as today.
+`when` is one of the selections in the braces of a field, next to the others. The braces are on the type that the field has at that place, and `when` works where that type is an enum, as today. The reader gets one key for each `when`, and the key is `null` for another variant, as today.
 
 ```iso
 enum Stay {
@@ -399,12 +431,17 @@ export const KennelNumber = iso(`
 `)(({ data }) => …);
 ```
 
-- `when` on a layer is an error. In `owner { when Some { phone } }`, the braces of `owner` are on `Owner`, and `Owner` has no variant `Some`.
-- A field with an `Option` has two forms. `owner { phone }` gives `Option<{ phone: … }>`, and `match owner` with the arms `None` and `Some` handles the `Option` at the field.
+- `when` works on an enum layer that stays, as on every enum. With `Pet.owner: Option<Owner>`, `owner { when Some { phone } }` gives the reader `{ owner: { Some: { phone: … } | null } }`.
+- A field with an `Option` that stays has two forms, `match owner` with the arms `None` and `Some`, and `owner { when Some { phone } }`. With `Option*` in front of the selection set, it is `owner { phone }`.
 
 ## Lists
 
-Nothing in this section is decided. The owner has put lists aside, and no other section of this doc states a rule for a list. The statements are for enum layers, and the rule for a type with a `Cell` and an `Array` under a block is not written.
+The owner has put lists aside and comes back to them later. Two things hold today and stay until then.
+
+- The braces on a member of a struct whose outermost type is `Array<X>` are on `X`, and the reader gets an array with the object for each item.
+- A field of the GraphQL plugin with a list of objects, such as `Root.pets`, declares the type `Pet` of one item, with no `Cell` and no `Array`, and its function handles its list and its cell itself.
+
+Nothing below is decided, and no other section of this doc states a rule for a list. The statements are for enum layers, and the rule for a type with a `Cell` and an `Array` under a block is not written.
 
 - `Array<T>` is a layer of a type, as an enum and `Cell` are.
 - A selection set after a field with a list applies to each item of the list, as today. The reader gets an array with the object for each item. No `match` and no other syntax is written for a list.
@@ -420,7 +457,7 @@ Nesting alone decides what is constructed, and when. The types in front of a blo
 
 - All selections on one record are constructed together. The value of one selection never delays or prevents the construction of another selection on the same record, so their requests run in parallel. In a `Result*` block with two selections, the second one is constructed also when the first one is `Err`.
 - What is below a field is constructed only for the current variant of each of its enum layers, on the record that each of its cells holds. Below a value that is `Pending`, `Err` or `None`, the selection set of the field is not constructed, because there is no record to construct it on. The arms of a `match` and the selections under a `when` are constructed only for the current variant, as today.
-- When a value changes its variant, or a cell holds another record, what was constructed before is cleaned up, and what belongs to the new value is constructed.
+- When a value changes its variant, or a cell is set to a value that is not identical to the one that it holds, what was constructed before is cleaned up, and what belongs to the new value is constructed.
 
 In `PetCard` above, `name`, `age`, `tagline` and `owner` are on the same record, so their requests start at the same time. `phone` is below `owner`, so it is constructed when `owner` is `Ready`, `Ok` and `Some`.
 
@@ -435,9 +472,9 @@ enum Access<T> {
 
 ```ts
 // Root.admin: Access<Root>
-// Root.pet(id: String): Cell<Async<Result<Option<Pet>>>>
+// Root.pet(id: String): Cell<Async<Result<Pet>>>
 // Pet.name: Cell<Async<Result<String>>>
-// data: ReadonlyCell<Async<Result<{ admin: { kind: 'Access.Denied'; value: {} } | { kind: 'Access.Granted'; value: { pet: Option<{ name: string }> } } }>>>
+// data: ReadonlyCell<Async<Result<{ admin: { kind: 'Access.Denied'; value: {} } | { kind: 'Access.Granted'; value: { pet: { name: string } } } }>>>
 export const AdminPage = iso(`
   field Root.AdminPage(id: String) => Cell* Async* Result* {
     match admin {
@@ -484,11 +521,8 @@ The language server offers two quick fixes.
 
 ## Not decided
 
-1. What does the function of a field that declares `Cell` return? The built `Cell` type demands a `ConstructedField<ReadonlyCell<Async<Result<string>>>>` from the function of a field with `to Cell<Async<Result<String>>>`, which running TypeScript on the built commit shows. `applyDirectly(cell)` type checks there, and `latestRecord(loaded(…))`, which the functions of the demo return today, is a type error. The answer decides how the braces of a field with a function go through a cell at run time.
-   - The function returns the value of its declared type, and the framework goes through the declared layers. A member and a field with a function are then one mechanism.
-   - The `ConstructedField` of the author keeps deciding the structure.
-2. Can a field give its reader a cell with `set` through a declared `Cell`? With `to Cell<_>`, a cell with `set` reaches the reader as a `ReadonlyCell`, without `set`. A field whose reader calls `set` therefore declares no `to`, as `President.isFavorite` and `President.zoom` of `demos/presidents` do.
-3. Are the selections in the braces of a field constructed again when its cell holds the same record again? `constructLatest` of the GraphQL plugin does that today. With a comparison by `Object.is`, nothing happens for the same record, and the components below keep their state.
-4. The section "Lists" is not decided. It is also not decided whether a field of the GraphQL plugin with a list of objects, such as `Root.pets`, declares `Cell<Async<Result<Array<Pet>>>>`, or keeps the type `Pet` of one item, which it declares today, with no `Cell`. And it is not decided what is kept when a cell holds a later list. `constructLatest` keeps nothing today, so every item is constructed again.
-5. The syntax with which an enum of a project or of a plugin declares that it can stand in front of a selection set is not decided. [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md#decisions-needed-before-the-build) has the options.
-6. It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#decisions-needed-before-the-build) says what is built.
+1. Can a field give its reader a cell with `set` through a declared `Cell`? With `to Cell<_>`, a cell with `set` reaches the reader as a `ReadonlyCell`, without `set`. A field whose reader calls `set` therefore declares no `to`, as `President.isFavorite` and `President.zoom` of `demos/presidents` do.
+2. When are two values of a cell the same, so that the selections below a field are not constructed again? [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md#decisions-needed-before-the-build) is written with a comparison by `Object.is` and has the other option.
+3. The syntax with which an enum of a project or of a plugin declares that it can stand in front of a selection set is not decided. [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md#decisions-needed-before-the-build) has the options.
+4. The rules of the section "Lists" are not decided. Until the owner comes back to them, a field of the GraphQL plugin with a list of objects, such as `Root.pets`, keeps the type `Pet` of one item, and the braces on a member with an `Array` stay on the item. It is also not decided what is kept when a cell holds a later list. `constructLatest` of the plugin keeps nothing today, so every item is constructed again.
+5. It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#decisions-needed-before-the-build) says what is built.

@@ -312,7 +312,7 @@ Of these PRs, only [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explici
 - [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md), for `InFrontOfSelectionSet`, the field of `EntityDefinition`, the constant, the memo `in_front_of_selection_set` and `check_types_in_front`.
 - [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), for the memo `staying_value_variant`, the field and the constant that it reads, and `plan_block` and `block_type`.
 - [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), for `OpaqueBuiltIn::Cell`.
-- [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), [pr-braces-on-the-named-type.md](./pr-braces-on-the-named-type.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md), for the block `hunger: SillyMood* { mood { wants } }` of the demo and for the example.
+- [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md), for the block `hunger: SillyMood* { mood { wants } }` of the demo and for the example.
 
 It does not depend on [pr-stays-entry.md](./pr-stays-entry.md), and the two can land in either order.
 
