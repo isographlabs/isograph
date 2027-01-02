@@ -2,11 +2,18 @@ import { iso } from '../__isograph/iso';
 import { githubSelectedData } from './githubSelectedData';
 
 export const RepositoryDescription = iso(
-  `field Repository.RepositoryDescription => Cell* Result* Async* { description }`,
+  `
+    field Repository.RepositoryDescription => Cell* Result* Async* {
+      description
+    }
+  `,
 )(githubSelectedData);
 
 export const RepositoryOverview = iso(`
-  field Root.RepositoryOverview(owner: String, name: String) => Cell* Result* Async* Option* {
+  field Root.RepositoryOverview(
+    owner: String
+    name: String
+  ) => Cell* Result* Async* Option* {
     repository(Option.Some(true), name, owner) {
       id
       nameWithOwner

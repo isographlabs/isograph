@@ -12,7 +12,10 @@ import {
 import { githubSelectedData } from './githubSelectedData';
 
 export const ViewerRepositories = iso(`
-  field Root.ViewerRepositories(first: Number, after: Option<String>) => Cell* Result* Async* {
+  field Root.ViewerRepositories(
+    first: Number
+    after: Option<String>
+  ) => Cell* Result* Async* {
     viewer {
       repositories(
         Option.None
@@ -24,15 +27,19 @@ export const ViewerRepositories = iso(`
         Option.None
         Option.None
         Option.None
-        Option.Some(RepositoryOrder {
-          direction: OrderDirection.DESC
-          field: RepositoryOrderField.PUSHED_AT
-        })
-        Option.Some([
-          Option.Some(RepositoryAffiliation.OWNER)
-          Option.Some(RepositoryAffiliation.COLLABORATOR)
-          Option.Some(RepositoryAffiliation.ORGANIZATION_MEMBER)
-        ])
+        Option.Some(
+          RepositoryOrder {
+            direction: OrderDirection.DESC
+            field: RepositoryOrderField.PUSHED_AT
+          }
+        )
+        Option.Some(
+          [
+            Option.Some(RepositoryAffiliation.OWNER)
+            Option.Some(RepositoryAffiliation.COLLABORATOR)
+            Option.Some(RepositoryAffiliation.ORGANIZATION_MEMBER)
+          ]
+        )
         Option.None
         Option.None
       ) {

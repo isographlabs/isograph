@@ -4,15 +4,26 @@ import { projectGithubRepositoryListPage } from './githubRepositoryListPage';
 import { githubSelectedData } from './githubSelectedData';
 
 export const ProfileName = iso(
-  `field User.ProfileName => Cell* Result* Async* { name }`,
+  `
+    field User.ProfileName => Cell* Result* Async* {
+      name
+    }
+  `,
 )(githubSelectedData);
 
 export const ProfileBio = iso(
-  `field User.ProfileBio => Cell* Result* Async* { bio }`,
+  `
+    field User.ProfileBio => Cell* Result* Async* {
+      bio
+    }
+  `,
 )(githubSelectedData);
 
 export const Profile = iso(`
-  field Root.Profile(login: String, after: Option<String>) => Cell* Result* Async* {
+  field Root.Profile(
+    login: String
+    after: Option<String>
+  ) => Cell* Result* Async* {
     user(login) {
       when Some {
         id
@@ -29,10 +40,12 @@ export const Profile = iso(`
           Option.None
           Option.None
           Option.None
-          Option.Some(RepositoryOrder {
-            direction: OrderDirection.DESC
-            field: RepositoryOrderField.PUSHED_AT
-          })
+          Option.Some(
+            RepositoryOrder {
+              direction: OrderDirection.DESC
+              field: RepositoryOrderField.PUSHED_AT
+            }
+          )
           Option.Some([Option.Some(RepositoryAffiliation.OWNER)])
           Option.None
           Option.None
