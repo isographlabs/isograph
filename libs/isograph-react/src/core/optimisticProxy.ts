@@ -545,14 +545,17 @@ function compareData(
       DataId,
       StoreRecord | null,
     ][]) {
-      if (newRecord == null) {
+      const oldRecord = oldRecords?.[id];
+      if (newRecord === null || oldRecord == null) {
+        if (newRecord !== oldRecord) {
+          insertEmptySetIfMissing(encounteredIds, typeName).add(id);
+        }
         continue;
       }
-      const oldRecord = oldRecords?.[id];
 
       for (const [recordKey, newRecordValue] of Object.entries(newRecord)) {
         // TODO: compare links, compare arrays
-        if (newRecordValue !== oldRecord?.[recordKey as ParentRecordKey]) {
+        if (newRecordValue !== oldRecord[recordKey as ParentRecordKey]) {
           const set = insertEmptySetIfMissing(encounteredIds, typeName);
           set.add(id);
           continue outer;
