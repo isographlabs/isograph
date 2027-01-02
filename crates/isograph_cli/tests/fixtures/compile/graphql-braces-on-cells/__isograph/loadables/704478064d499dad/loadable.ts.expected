@@ -1,0 +1,184 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type {
+  NestedPlan,
+  ReadonlyCell,
+  SelectionName,
+  ValueIndex,
+} from '@isograph/runtime';
+import {
+  cellFunctions,
+  constructOnCellValue,
+  execute,
+  readFields,
+  readMatch,
+  readValue,
+  readWithoutLayers,
+  returnData,
+  selectMember,
+  selectVariant,
+  wholeRecord,
+} from '@isograph/runtime';
+import { either as Root__either__resolver } from '../../../src/page.ts';
+
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Root__either__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan1,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'either' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readWithoutLayers(
+      {
+        kind: 'Object',
+        selections: [
+          {
+            alias: 'value' as SelectionName,
+            layers: {
+              kind: 'Unwrapped',
+              unwraps: [
+                cellFunctions,
+              ],
+              payload: {
+                kind: 'Object',
+                selections: [
+                  {
+                    alias: 'either' as SelectionName,
+                    layers: {
+                      kind: 'Variants',
+                      arms: [
+                        {
+                          kind: 'Either.Left',
+                          payload: {
+                            kind: 'Removed',
+                            unwrapped: 0,
+                            index: 0,
+                            payload: null,
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      readFields([
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ]),
+    ),
+  ],
+});
+let recordPlan1: NestedPlan | null = null;
+const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Either.Left'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan2,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Either.Right'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan3,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Either.Left',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Either.Right',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan4,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+  steps: [],
+  selectionSets: [
+    readFields([]),
+  ],
+});
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('name'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'name' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default (globals: {}) =>
+  execute(getRecordPlan0(), [], globals, null) as ItemCleanupPair<
+    ReadonlyCell<{
+      readonly either: {
+        readonly kind: 'Either.Left';
+        readonly value: {
+          readonly name: string;
+        };
+      } | {
+        readonly kind: 'Either.Right';
+        readonly value: Record<PropertyKey, never>;
+      };
+    }>
+  >;

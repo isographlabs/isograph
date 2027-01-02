@@ -1,0 +1,191 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
+import {
+  constructOnItems,
+  execute,
+  readFields,
+  readValue,
+  returnData,
+  selectMember,
+  wholeRecord,
+} from '@isograph/runtime';
+import {
+  crate as Root__crate__resolver,
+  groups as Root__groups__resolver,
+  kennel as Root__kennel__resolver,
+} from '../../../src/page.ts';
+import type { Root__crate__read } from '../../entities/Root/fields/crate/output_type';
+import type { Root__groups__read } from '../../entities/Root/fields/groups/output_type';
+import type { Root__kennel__read } from '../../entities/Root/fields/kennel/output_type';
+
+type Type0__ReadonlyArray = ReadonlyArray<{
+  readonly name: string;
+}>;
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Root__crate__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan1,
+    },
+    {
+      kind: 'ConstructField',
+      field: Root__groups__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan2,
+    },
+    {
+      kind: 'ConstructField',
+      field: Root__kennel__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan3,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'crate' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+        {
+          alias: 'groups' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'kennel' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'value' as SelectionName,
+        valueIndex: 3 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan1: NestedPlan | null = null;
+const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('content'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan4,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'content' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnItems,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan4,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('pets'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan4,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'pets' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnItems,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan5,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('name'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'name' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default (globals: {}) =>
+  execute(getRecordPlan0(), [], globals, null) as ItemCleanupPair<{
+    readonly crate: ReturnType<
+      typeof Root__crate__read<{
+        readonly content: Type0__ReadonlyArray;
+      }>
+    >;
+    readonly groups: ReturnType<
+      typeof Root__groups__read<ReadonlyArray<Type0__ReadonlyArray>>
+    >;
+    readonly kennel: ReturnType<
+      typeof Root__kennel__read<{
+        readonly pets: Type0__ReadonlyArray;
+      }>
+    >;
+  }>;

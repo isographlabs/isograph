@@ -1,0 +1,284 @@
+# fn() => { load: fn() => Async* { pets { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  load: {
+    requests: [],
+    value: {
+      kind: 'Async.Ready',
+      value: { pets: [ { name: 'Makayla' }, { name: 'Mimi' } ] }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Async* { pets { name, load: fn() => name } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: {
+    pets: [
+      {
+        load: {
+          requests: [],
+          value: { kind: 'Async.Ready', value: 'Makayla' }
+        },
+        name: 'Makayla'
+      },
+      {
+        load: { requests: [], value: { kind: 'Async.Ready', value: 'Mimi' } },
+        name: 'Mimi'
+      }
+    ]
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { pets { load: fn() => Async* { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  pets: [
+    {
+      load: {
+        requests: [],
+        value: { kind: 'Async.Ready', value: { name: 'Makayla' } }
+      }
+    },
+    {
+      load: {
+        requests: [],
+        value: { kind: 'Async.Ready', value: { name: 'Mimi' } }
+      }
+    }
+  ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* { cells { load: fn() => Async(*await) { *await name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  cells: [
+    {
+      load: {
+        requests: [],
+        value: { kind: 'Async.Ready', value: { name: 'Makayla' } }
+      }
+    },
+    {
+      load: {
+        requests: [],
+        value: { kind: 'Async.Ready', value: { name: 'Mimi' } }
+      }
+    }
+  ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { home { load: fn() => Cell* Async* when Inside { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  home: {
+    load: {
+      requests: [],
+      value: { kind: 'Async.Ready', value: { name: 'Makayla' } }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Result* { twice { load: fn() => { when Some { when Ok { name } } } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Result.Ok',
+  value: {
+    twice: {
+      load: {
+        requests: [],
+        value: {
+          Some: { Ok: { name: { kind: 'Async.Ready', value: 'Makayla' } } }
+        }
+      }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Result* { both { load: fn() => Result* { when Ready { name } } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Result.Ok',
+  value: {
+    both: {
+      load: {
+        requests: [],
+        value: {
+          kind: 'Result.Ok',
+          value: {
+            Ready: { name: { kind: 'Async.Ready', value: 'Makayla' } }
+          }
+        }
+      }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Result* { both { load: fn() => Result* when Ready { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Result.Ok',
+  value: {
+    both: {
+      load: {
+        requests: [],
+        value: {
+          kind: 'Result.Ok',
+          value: { name: { kind: 'Async.Ready', value: 'Makayla' } }
+        }
+      }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

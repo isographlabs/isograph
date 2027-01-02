@@ -1,0 +1,20 @@
+export const pets = iso(`field Root.pets to Array<Pet>`)(f);
+export const kennel = iso(`field Root.kennel to Kennel`)(f);
+export const home = iso(`field Root.home to Home`)(f);
+export const visit = iso(`field Root.visit to Visit`)(f);
+export const InAList = iso(`field Root.InAList => Async(*await) { pets { *await name } }`)(f);
+export const InAPayload = iso(`field Root.InAPayload => Async(*await) { visit { when Guests { *await name } } }`)(f);
+export const InAMember = iso(`field Root.InAMember => Async(*await) { kennel { *await favorite { name } } }`)(f);
+export const BracesInAnItem = iso(`field Root.BracesInAnItem => Cell* { kennel { pets { name } } }`)(f);
+export const BracesInAPayload = iso(`field Root.BracesInAPayload => Cell* { home { when Inside { name } } }`)(f);
+export const UnwrapInAnItem = iso(`field Root.UnwrapInAnItem => { pets { later: Async* { name } } }`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":50}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":74}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":5,"character":56}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":5,"character":95}}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":54}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":80}}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":7,"character":64}}}
+{"jsonrpc":"2.0","id":8,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":8,"character":68}}}
+{"jsonrpc":"2.0","id":9,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":9,"character":80}}}

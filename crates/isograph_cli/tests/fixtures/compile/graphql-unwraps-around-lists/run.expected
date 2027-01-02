@@ -1,0 +1,258 @@
+# fn() => Cell* Async* pets { mood }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: [ { mood: 'happy' }, { mood: 'happy' } ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* Async* arriving { mood }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: { kind: 'Async.Pending', value: Promise { <pending> } }
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* Async* nobody { mood }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: { kind: 'Async.Ready', value: [] }
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* Async* { guests { mood } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: { guests: [ { mood: 'happy' }, { mood: 'happy' } ] }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Async* Result* { friends { name } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: {
+    kind: 'Result.Ok',
+    value: { friends: [ { name: 'Makayla' }, { name: 'Mimi' } ] }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* { kennel { pets { Async* mood } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kennel: {
+    pets: [
+      { mood: { kind: 'Async.Ready', value: 'happy' } },
+      { mood: { kind: 'Async.Ready', value: 'happy' } }
+    ]
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Async(*await) { pets { *await name, later: name } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: {
+    pets: [
+      {
+        later: { kind: 'Async.Ready', value: 'Makayla' },
+        name: 'Makayla'
+      },
+      { later: { kind: 'Async.Ready', value: 'Mimi' }, name: 'Mimi' }
+    ]
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell(*live) { kennel { pets { later: Async* *live mood } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kennel: {
+    pets: [
+      { later: { kind: 'Async.Ready', value: 'happy' } },
+      { later: { kind: 'Async.Ready', value: 'happy' } }
+    ]
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Async* { kennel { pets { name, later: Async* { name } } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: {
+    kennel: {
+      pets: [
+        {
+          later: { kind: 'Async.Ready', value: { name: 'Makayla' } },
+          name: 'Makayla'
+        },
+        {
+          later: { kind: 'Async.Ready', value: { name: 'Mimi' } },
+          name: 'Mimi'
+        }
+      ]
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

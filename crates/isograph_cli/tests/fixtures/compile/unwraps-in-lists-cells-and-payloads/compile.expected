@@ -1,0 +1,166 @@
+src/page.ts:16:74: Field `Pet.size` is not defined.
+export const size = iso(`field<T> Array<T>.size to Number`)(() => null);
+
+export const fieldOfTheList = iso(`field Root.fieldOfTheList => { pets { size } }`)(() => null);
+                                                                         ^^^^
+export const fieldOfTheListOfAMember = iso(`field Root.fieldOfTheListOfAMember => { kennel { pets { size } } }`)(() => null);
+export const cellInAnItem = iso(`field Root.cellInAnItem => { kennel { cells { id } } }`)(() => null);
+
+src/page.ts:17:101: Field `Pet.size` is not defined.
+
+export const fieldOfTheList = iso(`field Root.fieldOfTheList => { pets { size } }`)(() => null);
+export const fieldOfTheListOfAMember = iso(`field Root.fieldOfTheListOfAMember => { kennel { pets { size } } }`)(() => null);
+                                                                                                    ^^^^
+export const cellInAnItem = iso(`field Root.cellInAnItem => { kennel { cells { id } } }`)(() => null);
+export const nameBeforeAnUndefinedField = iso(`field Root.nameBeforeAnUndefinedField => { pets { *x age } }`)(() => null);
+
+src/page.ts:18:80: Field `Cell<Pet>.id` is not defined.
+export const fieldOfTheList = iso(`field Root.fieldOfTheList => { pets { size } }`)(() => null);
+export const fieldOfTheListOfAMember = iso(`field Root.fieldOfTheListOfAMember => { kennel { pets { size } } }`)(() => null);
+export const cellInAnItem = iso(`field Root.cellInAnItem => { kennel { cells { id } } }`)(() => null);
+                                                                               ^^
+export const nameBeforeAnUndefinedField = iso(`field Root.nameBeforeAnUndefinedField => { pets { *x age } }`)(() => null);
+
+
+src/page.ts:19:101: Field `Pet.age` is not defined.
+export const fieldOfTheListOfAMember = iso(`field Root.fieldOfTheListOfAMember => { kennel { pets { size } } }`)(() => null);
+export const cellInAnItem = iso(`field Root.cellInAnItem => { kennel { cells { id } } }`)(() => null);
+export const nameBeforeAnUndefinedField = iso(`field Root.nameBeforeAnUndefinedField => { pets { *x age } }`)(() => null);
+                                                                                                    ^^^
+
+export const whenOnARemovedLayerOfAnItem = iso(`field Root.whenOnARemovedLayerOfAnItem => Result* { kennel { results { when Ok { id } } } }`)(() => null);
+
+src/page.ts:21:125: `results` has type `Array<Result<Pet>>`, and `Pet` is a struct, so it has no variant `Ok`.
+export const nameBeforeAnUndefinedField = iso(`field Root.nameBeforeAnUndefinedField => { pets { *x age } }`)(() => null);
+
+export const whenOnARemovedLayerOfAnItem = iso(`field Root.whenOnARemovedLayerOfAnItem => Result* { kennel { results { when Ok { id } } } }`)(() => null);
+                                                                                                                            ^^
+export const whenOnARemovedLayerOfAPayload = iso(`field Root.whenOnARemovedLayerOfAPayload => Result* { visit { when Guest { when Ok { id } } } }`)(() => null);
+
+
+src/page.ts:22:131: The payload of `Guest` has type `Result<Pet>`, and `Pet` is a struct, so it has no variant `Ok`.
+
+export const whenOnARemovedLayerOfAnItem = iso(`field Root.whenOnARemovedLayerOfAnItem => Result* { kennel { results { when Ok { id } } } }`)(() => null);
+export const whenOnARemovedLayerOfAPayload = iso(`field Root.whenOnARemovedLayerOfAPayload => Result* { visit { when Guest { when Ok { id } } } }`)(() => null);
+                                                                                                                                  ^^
+
+export const entryInAnItem = iso(`field Root.entryInAnItem => Result(*catch) { pets { *catch name } }`)(() => null);
+
+src/page.ts:24:87: `*catch` does not fit `Async<String>`.
+export const whenOnARemovedLayerOfAPayload = iso(`field Root.whenOnARemovedLayerOfAPayload => Result* { visit { when Guest { when Ok { id } } } }`)(() => null);
+
+export const entryInAnItem = iso(`field Root.entryInAnItem => Result(*catch) { pets { *catch name } }`)(() => null);
+                                                                                      ^^^^^^
+export const entryInAPayload = iso(`field Root.entryInAPayload => Cell* Async* { home { when Inside { *_ id } } }`)(() => null);
+export const entryInTheOtherArms = iso(`field Root.entryInTheOtherArms => Result(*catch) { match home { Outside => {}, _ => { *catch slow } } }`)(() => null);
+
+src/page.ts:25:103: `*_` does not fit `String`.
+
+export const entryInAnItem = iso(`field Root.entryInAnItem => Result(*catch) { pets { *catch name } }`)(() => null);
+export const entryInAPayload = iso(`field Root.entryInAPayload => Cell* Async* { home { when Inside { *_ id } } }`)(() => null);
+                                                                                                      ^^
+export const entryInTheOtherArms = iso(`field Root.entryInTheOtherArms => Result(*catch) { match home { Outside => {}, _ => { *catch slow } } }`)(() => null);
+export const entryForTheCellOfAnItem = iso(`field Root.entryForTheCellOfAnItem => { kennel { Cell* cells { Cell(*live) *live *_ slow } } }`)(() => null);
+
+src/page.ts:26:127: `*catch` does not fit `Async<Cell<Async<Pet>>>`.
+export const entryInAnItem = iso(`field Root.entryInAnItem => Result(*catch) { pets { *catch name } }`)(() => null);
+export const entryInAPayload = iso(`field Root.entryInAPayload => Cell* Async* { home { when Inside { *_ id } } }`)(() => null);
+export const entryInTheOtherArms = iso(`field Root.entryInTheOtherArms => Result(*catch) { match home { Outside => {}, _ => { *catch slow } } }`)(() => null);
+                                                                                                                              ^^^^^^
+export const entryForTheCellOfAnItem = iso(`field Root.entryForTheCellOfAnItem => { kennel { Cell* cells { Cell(*live) *live *_ slow } } }`)(() => null);
+
+
+src/page.ts:27:120: `*live` does not fit `Async<Pet>`.
+export const entryInAPayload = iso(`field Root.entryInAPayload => Cell* Async* { home { when Inside { *_ id } } }`)(() => null);
+export const entryInTheOtherArms = iso(`field Root.entryInTheOtherArms => Result(*catch) { match home { Outside => {}, _ => { *catch slow } } }`)(() => null);
+export const entryForTheCellOfAnItem = iso(`field Root.entryForTheCellOfAnItem => { kennel { Cell* cells { Cell(*live) *live *_ slow } } }`)(() => null);
+                                                                                                                       ^^^^^
+
+export const cellAfterTheTypeInAnItem = iso(`field Root.cellAfterTheTypeInAnItem => Async* Cell* { pets { mood } }`)(() => null);
+
+src/page.ts:29:107: `Async*` does not fit `Cell<Async<String>>`.
+export const entryForTheCellOfAnItem = iso(`field Root.entryForTheCellOfAnItem => { kennel { Cell* cells { Cell(*live) *live *_ slow } } }`)(() => null);
+
+export const cellAfterTheTypeInAnItem = iso(`field Root.cellAfterTheTypeInAnItem => Async* Cell* { pets { mood } }`)(() => null);
+                                                                                                          ^^^^
+export const cellOfAnItemAfterTheType = iso(`field Root.cellOfAnItemAfterTheType => Async* Cell* { kennel { cells { name } } }`)(() => null);
+export const cellAfterTheTypeInAPayload = iso(`field Root.cellAfterTheTypeInAPayload => Async* Cell* { home { when Inside { id } } }`)(() => null);
+
+src/page.ts:30:117: `Async*` does not fit `Array<Cell<Pet>>`.
+
+export const cellAfterTheTypeInAnItem = iso(`field Root.cellAfterTheTypeInAnItem => Async* Cell* { pets { mood } }`)(() => null);
+export const cellOfAnItemAfterTheType = iso(`field Root.cellOfAnItemAfterTheType => Async* Cell* { kennel { cells { name } } }`)(() => null);
+                                                                                                                    ^^^^
+export const cellAfterTheTypeInAPayload = iso(`field Root.cellAfterTheTypeInAPayload => Async* Cell* { home { when Inside { id } } }`)(() => null);
+export const cellOfAPayloadAfterTheType = iso(`field Root.cellOfAPayloadAfterTheType => Async* Cell* { match maybe { None => {}, Some => { slow } } }`)(() => null);
+
+src/page.ts:31:116: `Async*` does not fit `Cell<Async<Pet>>`.
+export const cellAfterTheTypeInAnItem = iso(`field Root.cellAfterTheTypeInAnItem => Async* Cell* { pets { mood } }`)(() => null);
+export const cellOfAnItemAfterTheType = iso(`field Root.cellOfAnItemAfterTheType => Async* Cell* { kennel { cells { name } } }`)(() => null);
+export const cellAfterTheTypeInAPayload = iso(`field Root.cellAfterTheTypeInAPayload => Async* Cell* { home { when Inside { id } } }`)(() => null);
+                                                                                                                   ^^^^^^
+export const cellOfAPayloadAfterTheType = iso(`field Root.cellOfAPayloadAfterTheType => Async* Cell* { match maybe { None => {}, Some => { slow } } }`)(() => null);
+export const cellOfTheOtherArmsAfterTheType = iso(`field Root.cellOfTheOtherArmsAfterTheType => Async* Cell* { match maybe { None => {}, _ => { slow } } }`)(() => null);
+
+src/page.ts:32:140: `Async*` does not fit `Cell<Pet>`.
+export const cellOfAnItemAfterTheType = iso(`field Root.cellOfAnItemAfterTheType => Async* Cell* { kennel { cells { name } } }`)(() => null);
+export const cellAfterTheTypeInAPayload = iso(`field Root.cellAfterTheTypeInAPayload => Async* Cell* { home { when Inside { id } } }`)(() => null);
+export const cellOfAPayloadAfterTheType = iso(`field Root.cellOfAPayloadAfterTheType => Async* Cell* { match maybe { None => {}, Some => { slow } } }`)(() => null);
+                                                                                                                                           ^^^^
+export const cellOfTheOtherArmsAfterTheType = iso(`field Root.cellOfTheOtherArmsAfterTheType => Async* Cell* { match maybe { None => {}, _ => { slow } } }`)(() => null);
+export const starInsideTheCellOfAPayload = iso(`field Root.starInsideTheCellOfAPayload => { match home { Outside => {}, Inside => { Async* slow } } }`)(() => null);
+
+src/page.ts:33:145: `Async*` does not fit `Cell<Pet>`.
+export const cellAfterTheTypeInAPayload = iso(`field Root.cellAfterTheTypeInAPayload => Async* Cell* { home { when Inside { id } } }`)(() => null);
+export const cellOfAPayloadAfterTheType = iso(`field Root.cellOfAPayloadAfterTheType => Async* Cell* { match maybe { None => {}, Some => { slow } } }`)(() => null);
+export const cellOfTheOtherArmsAfterTheType = iso(`field Root.cellOfTheOtherArmsAfterTheType => Async* Cell* { match maybe { None => {}, _ => { slow } } }`)(() => null);
+                                                                                                                                                ^^^^
+export const starInsideTheCellOfAPayload = iso(`field Root.starInsideTheCellOfAPayload => { match home { Outside => {}, Inside => { Async* slow } } }`)(() => null);
+export const starInsideTheCellOfTheOtherArms = iso(`field Root.starInsideTheCellOfTheOtherArms => { match home { Outside => {}, _ => { Async* slow } } }`)(() => null);
+
+src/page.ts:34:140: `Async*` does not fit `Async<Cell<Async<Pet>>>`.
+export const cellOfAPayloadAfterTheType = iso(`field Root.cellOfAPayloadAfterTheType => Async* Cell* { match maybe { None => {}, Some => { slow } } }`)(() => null);
+export const cellOfTheOtherArmsAfterTheType = iso(`field Root.cellOfTheOtherArmsAfterTheType => Async* Cell* { match maybe { None => {}, _ => { slow } } }`)(() => null);
+export const starInsideTheCellOfAPayload = iso(`field Root.starInsideTheCellOfAPayload => { match home { Outside => {}, Inside => { Async* slow } } }`)(() => null);
+                                                                                                                                           ^^^^
+export const starInsideTheCellOfTheOtherArms = iso(`field Root.starInsideTheCellOfTheOtherArms => { match home { Outside => {}, _ => { Async* slow } } }`)(() => null);
+
+
+src/page.ts:35:143: `Async*` does not fit `Async<Cell<Async<Pet>>>`.
+export const cellOfTheOtherArmsAfterTheType = iso(`field Root.cellOfTheOtherArmsAfterTheType => Async* Cell* { match maybe { None => {}, _ => { slow } } }`)(() => null);
+export const starInsideTheCellOfAPayload = iso(`field Root.starInsideTheCellOfAPayload => { match home { Outside => {}, Inside => { Async* slow } } }`)(() => null);
+export const starInsideTheCellOfTheOtherArms = iso(`field Root.starInsideTheCellOfTheOtherArms => { match home { Outside => {}, _ => { Async* slow } } }`)(() => null);
+                                                                                                                                              ^^^^
+
+export const starOutsideOfTheNestedFn = iso(`field Root.starOutsideOfTheNestedFn => Result* { twice { load: fn() => { when Some { id } } } }`)(() => null);
+
+src/page.ts:37:131: Field `Result<Pet>.id` is not defined.
+export const starInsideTheCellOfTheOtherArms = iso(`field Root.starInsideTheCellOfTheOtherArms => { match home { Outside => {}, _ => { Async* slow } } }`)(() => null);
+
+export const starOutsideOfTheNestedFn = iso(`field Root.starOutsideOfTheNestedFn => Result* { twice { load: fn() => { when Some { id } } } }`)(() => null);
+                                                                                                                                  ^^
+export const cellOutsideOfTheNestedFn = iso(`field Root.cellOutsideOfTheNestedFn => Cell* { maybe { load: fn() => { when Some { id } } } }`)(() => null);
+export const cellOfAnOwnPayloadOutsideOfTheNestedFn = iso(`field Root.cellOfAnOwnPayloadOutsideOfTheNestedFn => Cell* { home { load: fn() => { when Inside { id } } } }`)(() => null);
+
+src/page.ts:38:129: Field `Cell<Pet>.id` is not defined.
+
+export const starOutsideOfTheNestedFn = iso(`field Root.starOutsideOfTheNestedFn => Result* { twice { load: fn() => { when Some { id } } } }`)(() => null);
+export const cellOutsideOfTheNestedFn = iso(`field Root.cellOutsideOfTheNestedFn => Cell* { maybe { load: fn() => { when Some { id } } } }`)(() => null);
+                                                                                                                                ^^
+export const cellOfAnOwnPayloadOutsideOfTheNestedFn = iso(`field Root.cellOfAnOwnPayloadOutsideOfTheNestedFn => Cell* { home { load: fn() => { when Inside { id } } } }`)(() => null);
+export const nameOutsideOfTheNestedFn = iso(`field Root.nameOutsideOfTheNestedFn => Cell(*a) { *a *_ maybe { load: fn() => Cell(*b) { when Some { id } } } }`)(() => null);
+
+src/page.ts:39:158: Field `Cell<Async<Pet>>.id` is not defined.
+export const starOutsideOfTheNestedFn = iso(`field Root.starOutsideOfTheNestedFn => Result* { twice { load: fn() => { when Some { id } } } }`)(() => null);
+export const cellOutsideOfTheNestedFn = iso(`field Root.cellOutsideOfTheNestedFn => Cell* { maybe { load: fn() => { when Some { id } } } }`)(() => null);
+export const cellOfAnOwnPayloadOutsideOfTheNestedFn = iso(`field Root.cellOfAnOwnPayloadOutsideOfTheNestedFn => Cell* { home { load: fn() => { when Inside { id } } } }`)(() => null);
+                                                                                                                                                             ^^
+export const nameOutsideOfTheNestedFn = iso(`field Root.nameOutsideOfTheNestedFn => Cell(*a) { *a *_ maybe { load: fn() => Cell(*b) { when Some { id } } } }`)(() => null);
+
+src/page.ts:40:147: Field `Cell<Pet>.id` is not defined.
+export const cellOutsideOfTheNestedFn = iso(`field Root.cellOutsideOfTheNestedFn => Cell* { maybe { load: fn() => { when Some { id } } } }`)(() => null);
+export const cellOfAnOwnPayloadOutsideOfTheNestedFn = iso(`field Root.cellOfAnOwnPayloadOutsideOfTheNestedFn => Cell* { home { load: fn() => { when Inside { id } } } }`)(() => null);
+export const nameOutsideOfTheNestedFn = iso(`field Root.nameOutsideOfTheNestedFn => Cell(*a) { *a *_ maybe { load: fn() => Cell(*b) { when Some { id } } } }`)(() => null);
+                                                                                                                                                  ^^
+
+21 errors

@@ -1,0 +1,228 @@
+# fn() => Cell* { kennel { favorite { name }, pets { name } }, crate { content { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  crate: { content: { name: 'Makayla' } },
+  kennel: {
+    favorite: { name: 'Makayla' },
+    pets: [ { name: 'Makayla' }, { name: 'Mimi' } ]
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* { groups { name } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  groups: [ [ { name: 'Makayla' }, { name: 'Mimi' } ], [] ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* { maybe { when Some { name } }, home { when Inside { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  home: { Inside: { name: 'Makayla' } },
+  maybe: { Some: { name: 'Makayla' } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { home { later: Cell* { when Inside { name } } }, maybe { later: Cell* { when Some { name } } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  home: { later: { Inside: { name: 'Makayla' } } },
+  maybe: { later: { Some: { name: 'Makayla' } } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* { match either { Left => { name }, Right => {} } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: { either: { kind: 'Either.Left', value: { name: 'Makayla' } } }
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* { plural { when One { name }, when Many { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  plural: { Many: [ { name: 'Makayla' }, { name: 'Mimi' } ], One: null }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { pet { slow } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  pet: { slow: { kind: 'Async.Ready', value: { name: 'Makayla' } } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Async* { pet { slow } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: { pet: { slow: { name: 'Makayla' } } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { Async* pet { slow } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  pet: { kind: 'Async.Ready', value: { slow: { name: 'Makayla' } } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

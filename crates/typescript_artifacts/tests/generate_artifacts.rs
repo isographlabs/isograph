@@ -659,101 +659,6 @@ fn a_cell_at_the_outside_of_a_target_is_in_the_constructed_field() {
 }
 
 #[test]
-fn the_braces_after_a_type_with_lists_and_cells_are_on_the_value_inside_them() {
-    for (target, selection, type_, steps) in [
-        (
-            "Array<Pet>",
-            "value { name }",
-            "Root__value__read<ReadonlyArray<{ readonly name: string; }>>",
-            ["Items"].as_slice(),
-        ),
-        (
-            "Cell<Array<Pet>>",
-            "value { name }",
-            "readonly value: ReadonlyArray<{ readonly name: string; }>;",
-            ["CellValue", "Items"].as_slice(),
-        ),
-        (
-            "Array<Cell<Pet>>",
-            "value { name }",
-            "readonly value: ReadonlyArray<{ readonly name: string; }>;",
-            ["Items", "CellValue"].as_slice(),
-        ),
-        (
-            "Array<Array<Pet>>",
-            "value { name }",
-            "Root__value__read<ReadonlyArray<ReadonlyArray<{ readonly name: string; }>>>",
-            ["Items", "Items"].as_slice(),
-        ),
-        (
-            "Result<Array<Pet>>",
-            "value { when Ok { name } }",
-            "readonly Ok: | ReadonlyArray<{ readonly name: string; }> | null;",
-            ["Items"].as_slice(),
-        ),
-        (
-            "Box<Cell<Pet>>",
-            "value { content { name } }",
-            "readonly content: { readonly name: string; };",
-            ["CellValue"].as_slice(),
-        ),
-        (
-            "Option<Cell<Pet>>",
-            "value { when Some { name } }",
-            "readonly Some: { readonly name: string; } | null;",
-            ["CellValue"].as_slice(),
-        ),
-    ] {
-        let source = format!(
-            "
-            iso(`struct Pet {{ name: String }}`);
-            iso(`struct Box<T> {{ content: T }}`);
-            export const value = iso(`field Root.value to {target}`)(get);
-            export const page = iso(`field Root.page => Cell* {{ {selection} }}`)(read);
-            iso(`fn() => page`);
-            "
-        );
-        let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
-        let params = param_type(artifacts.as_slice(), "page");
-        assert!(
-            params.contains(without_whitespace(type_).as_str()),
-            "{target}\n{params}"
-        );
-        let plan = plan_of_loadable(artifacts.as_slice(), "fn() => page");
-        let in_plan = plan.split("field: constructOn").skip(1);
-        let in_plan = in_plan.filter_map(|step| step.split_once(','));
-        assert_eq!(
-            in_plan.map(|(step, _)| step).collect::<Vec<_>>(),
-            steps,
-            "{target}\n{plan}"
-        );
-    }
-}
-
-#[test]
-fn the_braces_after_a_member_with_a_cell_are_on_the_value_in_the_cell() {
-    let artifacts = generated(&[(
-        HOME_PAGE,
-        "
-            iso(`struct Pet { name: String }`);
-            iso(`struct Kennel { favorite: Cell<Pet> }`);
-            export const kennel = iso(`field Root.kennel to Kennel`)(() => null);
-            export const HomePage = iso(`
-                field Root.HomePage => Cell* { kennel { favorite { name } } }
-            `)(() => null);
-            export const page = iso(`fn() => HomePage`);
-        ",
-    )]);
-    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => HomePage");
-    assert!(plan.contains("field: constructOnCellValue"), "{plan}");
-    let param_type = param_type(artifacts.as_slice(), "HomePage");
-    assert!(
-        param_type.contains("readonlyfavorite:{readonlyname:string;};"),
-        "{param_type}"
-    );
-}
-
-#[test]
 fn the_overload_of_a_field_with_an_opaque_type_takes_any_type_at_its_place() {
     let artifacts = generated(&[(HOME_PAGE, OPAQUE_TYPES)]);
     let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
@@ -1212,36 +1117,6 @@ fn the_body_of_a_when_has_no_layer_that_an_unwrap_removes() {
             "readonlydata:ReadonlyCell<Result<{readonlychart:{readonlyReady:{readonlyweight:number;}|null;};}>>;"
         ),
         "{type_}"
-    );
-}
-
-#[test]
-fn an_unwrap_reaches_the_fields_inside_a_list() {
-    let artifacts = generated(&[(
-        HOME_PAGE,
-        "
-        iso(`struct Pet { weight: Async<Number> }`);
-        iso(`struct Home { pets: Array<Pet> }`);
-        export const home = iso(`field Root.home to Async<Home>`)(get);
-        export const page = iso(`field Root.page => Async* { home { pets { weight, later: Async* { weight } } } }`)(read);
-        iso(`fn() => page`);
-        ",
-    )]);
-    let type_ = param_type(artifacts.as_slice(), "page");
-    assert!(
-        type_.contains(
-            "readonlydata:Async<{readonlyhome:{readonlypets:ReadonlyArray<{\
-                readonlylater:Async<{readonlyweight:number;}>;\
-                readonlyweight:number;}>;};}>;"
-        ),
-        "{type_}"
-    );
-    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => page"));
-    assert!(
-        plan.contains(
-            "{alias:'pets'asSelectionName,layers:{kind:'List',payload:{kind:'Object',selections:["
-        ),
-        "{plan}"
     );
 }
 

@@ -41,20 +41,6 @@ fn a_member_is_selected_wherever_a_field_with_the_same_target_is() {
 }
 
 #[test]
-fn the_braces_after_a_list_are_on_each_item() {
-    let first = "field<T> Array<T>.first to T";
-    assert_eq!(errors_with(&["fn() => terms { rows { number } }"]), []);
-    assert_eq!(
-        errors_with(&["field Edge<Array<Term>>.Card => { node { number } }"]),
-        []
-    );
-    assert_eq!(
-        errors_with(&[first, "fn() => terms { rows { first { number } } }"]),
-        [error("first", "Field `Term.first` is not defined.")]
-    );
-}
-
-#[test]
 fn a_selection_that_a_field_could_not_have_is_the_same_error_on_a_member() {
     for (literal, expected) in [
         (

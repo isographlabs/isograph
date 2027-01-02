@@ -4,7 +4,6 @@ mod matches;
 mod members;
 mod names_in_another_case;
 mod unwraps;
-mod unwraps_at_variants;
 mod values;
 mod variable_uses;
 

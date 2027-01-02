@@ -1,0 +1,181 @@
+# fn() => { pets { name }, all: pets }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  all: [ { name: 'Makayla' }, { name: 'Mimi' } ],
+  pets: [ { name: 'Makayla' }, { name: 'Mimi' } ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { pets { later } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  pets: [ { later: { name: 'Makayla' } }, { later: { name: 'Mimi' } } ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { groups { name }, kennel { pets { name } }, crate { content { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  crate: { content: [ { name: 'Makayla' }, { name: 'Mimi' } ] },
+  groups: [ [ { name: 'Makayla' }, { name: 'Mimi' } ], [ { name: 'Henry' } ] ],
+  kennel: { pets: [ { name: 'Makayla' }, { name: 'Mimi' } ] }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { visit { when Guests { name } }, found { when Ok { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  found: { Ok: [ { name: 'Makayla' }, { name: 'Mimi' } ] },
+  visit: { Guests: [ { name: 'Makayla' }, { name: 'Mimi' } ] }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { match visit { Nobody => {}, _ => { later } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  visit: {
+    kind: 'Visit.Guests',
+    value: [ { later: { name: 'Makayla' } }, { later: { name: 'Mimi' } } ]
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { results { when Ok { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: { results: [ { Ok: { name: 'Makayla' } }, { Ok: null } ] }
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { match results { Err => {}, Ok => { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  results: [
+    { kind: 'Result.Ok', value: { name: 'Makayla' } },
+    { kind: 'Result.Err', value: {} }
+  ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

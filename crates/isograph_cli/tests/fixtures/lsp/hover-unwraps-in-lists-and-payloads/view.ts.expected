@@ -1,0 +1,64 @@
+export const pets = iso(`
+  field Root.pets to Array<Pet>
+`)(f);
+export const kennel = iso(`
+  field Root.kennel to Kennel
+`)(f);
+export const home = iso(`
+  field Root.home to Home
+`)(f);
+export const visit = iso(`
+  field Root.visit to Visit
+`)(f);
+export const InAList = iso(`
+  field Root.InAList => Async(*await) {
+    pets {
+      *await name
+    }
+  }
+`)(f);
+export const InAPayload = iso(`
+  field Root.InAPayload => Async(*await) {
+    visit {
+      when Guests {
+        *await name
+      }
+    }
+  }
+`)(f);
+export const InAMember = iso(`
+  field Root.InAMember => Async(*await) {
+    kennel {
+      *await favorite {
+        name
+      }
+    }
+  }
+`)(f);
+export const BracesInAnItem = iso(`
+  field Root.BracesInAnItem => Cell* {
+    kennel {
+      pets {
+        name
+      }
+    }
+  }
+`)(f);
+export const BracesInAPayload = iso(`
+  field Root.BracesInAPayload => Cell* {
+    home {
+      when Inside {
+        name
+      }
+    }
+  }
+`)(f);
+export const UnwrapInAnItem = iso(`
+  field Root.UnwrapInAnItem => {
+    pets {
+      later: Async* {
+        name
+      }
+    }
+  }
+`)(f);

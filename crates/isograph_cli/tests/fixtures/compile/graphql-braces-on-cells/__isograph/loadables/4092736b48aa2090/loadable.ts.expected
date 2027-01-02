@@ -1,0 +1,119 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type {
+  NestedPlan,
+  ReadonlyCell,
+  SelectionName,
+  ValueIndex,
+} from '@isograph/runtime';
+import {
+  enumFunctions,
+  execute,
+  readFields,
+  readWithoutLayers,
+  returnData,
+  wholeRecord,
+} from '@isograph/runtime';
+import {
+  pet as Root__pet__resolver,
+  slow as every_type__slow__resolver,
+} from '../../../src/page.ts';
+import type { Async, Pet } from '../../types';
+
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Root__pet__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan1,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'pet' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readWithoutLayers(
+      {
+        kind: 'Object',
+        selections: [
+          {
+            alias: 'value' as SelectionName,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'pet' as SelectionName,
+                  layers: {
+                    kind: 'Unwrapped',
+                    unwraps: [
+                      enumFunctions('Async.Ready', 'Async.Pending'),
+                    ],
+                    payload: {
+                      kind: 'Object',
+                      selections: [
+                        {
+                          alias: 'slow' as SelectionName,
+                          layers: {
+                            kind: 'Removed',
+                            unwrapped: 0,
+                            index: 0,
+                            payload: null,
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+      readFields([
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ]),
+    ),
+  ],
+});
+let recordPlan1: NestedPlan | null = null;
+const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: every_type__slow__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'slow' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default (globals: {}) =>
+  execute(getRecordPlan0(), [], globals, null) as ItemCleanupPair<{
+    readonly pet: Async<{
+      readonly slow: ReadonlyCell<Pet>;
+    }>;
+  }>;

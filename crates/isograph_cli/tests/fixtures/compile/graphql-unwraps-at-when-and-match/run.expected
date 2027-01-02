@@ -1,0 +1,302 @@
+# fn() => Cell* Async* { home { when Inside { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: { home: { Inside: { name: 'Makayla' } } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* Async* { match home { Outside => {}, Inside => { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: { home: { kind: 'Home.Inside', value: { name: 'Makayla' } } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Async* { match home { Outside => {}, Inside => {} } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: { home: { kind: 'Home.Inside', value: {} } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Option* { match fetched { Failed => {}, _ => { later } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Option.Some',
+  value: {
+    fetched: { kind: 'Fetched.Done', value: { later: { name: 'Makayla' } } }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Option* { match visits { Nobody => {}, _ => { later } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Option.Some',
+  value: {
+    visits: {
+      kind: 'Visits.Guests',
+      value: [
+        { later: { name: 'Makayla' } },
+        { later: { name: 'Makayla' } }
+      ]
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => { match both { Pending => {}, _ => { Cell* *_ later } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  both: {
+    kind: 'Async.Ready',
+    value: { later: { kind: 'Result.Ok', value: { name: 'Makayla' } } }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Result(*r) { results { when Ok { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Result.Ok',
+  value: { results: [ { Ok: { name: 'Makayla' } }, { Ok: null } ] }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Result(*r) { visit { when Guest { when Ok { name } } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Result.Ok',
+  value: {
+    visit: { Guest: { Ok: { name: 'Makayla' } } }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Result(*r) { *r *_ both { Cell* when Ready { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Result.Ok',
+  value: { both: { Ready: { name: 'Makayla' } } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Async* { deep { Cell* Async* when Some { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: {
+    deep: { Some: { kind: 'Async.Ready', value: { name: 'Makayla' } } }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Cell* Async(*a) { *a *_ deep { Cell* Async(*b) when Some { name } } }
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: {
+  kind: 'Async.Ready',
+  value: {
+    deep: { Some: { kind: 'Async.Ready', value: { name: 'Makayla' } } }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

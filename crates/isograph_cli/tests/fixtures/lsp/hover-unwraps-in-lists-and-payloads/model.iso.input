@@ -1,0 +1,15 @@
+struct Pet {
+  name: Async<String>
+}
+struct Kennel {
+  favorite: Async<Pet>
+  pets: Array<Cell<Pet>>
+}
+enum Home {
+  Outside
+  Inside(Cell<Pet>)
+}
+enum Visit {
+  Nobody
+  Guests(Array<Pet>)
+}

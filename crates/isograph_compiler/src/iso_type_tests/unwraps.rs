@@ -187,19 +187,6 @@ fn a_cell_inside_the_enum_of_a_field_around_the_selection_is_not_around_it() {
     }
 }
 
-#[test]
-fn a_cell_that_stays_is_not_around_the_fields_in_the_braces_on_it() {
-    let db = db_with(&[
-        (
-            "src/types.ts",
-            "iso(`entity Pet`) iso(`field Root.pet to Cell<Pet>`) \
-             iso(`field<T> T.slow to Async<Number>`)",
-        ),
-        (FIXTURE, "iso(`field Root.Page => Async* { pet { slow } }`)"),
-    ]);
-    assert_eq!(fixture_errors(db.reference()), []);
-}
-
 fn errors_of_page(selections: &str) -> Vec<(String, String)> {
     let literal = format!("iso(`field Root.Page(id: String) => {selections}`)");
     let db = db_with(&[
@@ -291,106 +278,9 @@ fn braces_are_on_a_cell_that_no_unwrap_removes() {
 }
 
 #[test]
-fn an_unwrap_removes_the_layers_of_a_payload_that_are_not_layers_of_the_field() {
-    let errors = |selections: &str| {
-        let literal = format!("iso(`field Root.Page => {selections}`)");
-        let db = db_with(&[
-            (
-                "src/types.ts",
-                "iso(`struct Pet { name: String }`) \
-                 iso(`enum Either<A, B> { Left(A), Right(B) }`) \
-                 iso(`enum Plural<T> { One(T), Many(Array<T>) }`) \
-                 iso(`enum Home { Inside(Cell<Async<Pet>>), Outside }`) \
-                 iso(`field Root.either to Either<Cell<Pet>, String>`) \
-                 iso(`field Root.plural to Plural<Cell<Pet>>`) \
-                 iso(`field Root.home to Home`)",
-            ),
-            (FIXTURE, literal.as_str()),
-        ]);
-        fixture_errors(db.reference())
-    };
-    for selections in [
-        "Cell* { match either { Left => { name }, Right => {} } }",
-        "Cell* { plural { when One { name } } }",
-        "Cell* { plural { when Many { name } } }",
-        "Cell* Async* { home { when Inside { name } } }",
-        "Async* { match home { Inside => {}, Outside => {} } }",
-    ] {
-        assert_eq!(errors(selections), [], "{selections}");
-    }
-    assert_eq!(
-        errors("Async* Cell* { home { when Inside { name } } }"),
-        [error("Inside", "`Async*` does not fit `Cell<Async<Pet>>`.")]
-    );
-}
-
-#[test]
-fn a_cell_in_the_payload_of_a_variant_is_around_the_braces_of_its_arm_and_of_the_wildcard() {
-    for arm in ["Some => { later }", "_ => { later }"] {
-        let literal =
-            format!("iso(`fn() => Async* Cell* {{ match pet {{ None => {{}}, {arm} }} }}`)");
-        let db = db_with(&[
-            (
-                "src/types.ts",
-                "iso(`entity Pet`) iso(`field Root.pet to Option<Cell<Pet>>`) \
-                 iso(`field<T> T.later to Async<String>`)",
-            ),
-            (FIXTURE, literal.as_str()),
-        ]);
-        assert_eq!(
-            fixture_errors(db.reference()),
-            [error("later", "`Async*` does not fit `Cell<Pet>`.")],
-            "{arm}"
-        );
-    }
-}
-
-#[test]
-fn a_variant_follows_the_unwraps_that_are_in_scope_where_it_stands() {
-    let not_removed = || vec![error("name", "Field `Cell<Pet>.name` is not defined.")];
-    for (selections, errors) in [
-        ("{ home { later: Cell* { when Inside { name } } } }", vec![]),
-        ("{ maybe { later: Cell* { when Some { name } } } }", vec![]),
-        (
-            "Cell* { home { load: fn() => { when Inside { name } } } }",
-            not_removed(),
-        ),
-        (
-            "Cell* { maybe { load: fn() => { when Some { name } } } }",
-            not_removed(),
-        ),
-        (
-            "Cell(*cell) { *cell *_ maybe { load: fn() => { when Some { name } } } }",
-            not_removed(),
-        ),
-    ] {
-        let literal = format!("iso(`field Root.Page => {selections}`)");
-        let db = db_with(&[
-            (
-                "src/types.ts",
-                "iso(`struct Pet { name: String }`) \
-                 iso(`enum Home { Inside(Cell<Pet>), Outside }`) \
-                 iso(`field Root.home to Home`) \
-                 iso(`field Root.maybe to Option<Cell<Pet>>`)",
-            ),
-            (FIXTURE, literal.as_str()),
-        ]);
-        assert_eq!(fixture_errors(db.reference()), errors, "{selections}");
-    }
-}
-
-#[test]
 fn an_unwrap_around_a_nested_fn_removes_no_layer_inside_it() {
     assert_eq!(
         errors_of_page("Cell* { load: fn() => match pet(id) { Pending => {}, Ready => {} } }"),
         [error("pet", MATCH_ON_A_CELL)]
-    );
-}
-
-#[test]
-fn an_unwrap_around_a_nested_fn_removes_no_layer_of_the_payload_of_a_when_inside_it() {
-    assert_eq!(
-        errors_of_page("Cell* Result* { pet(id) { load: fn() => when Ready { when Ok {} } } }"),
-        []
     );
 }

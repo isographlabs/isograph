@@ -1,0 +1,200 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
+import {
+  enumFunctions,
+  execute,
+  readFields,
+  readMatch,
+  readWithoutLayers,
+  returnData,
+  selectMember,
+  selectVariant,
+  wholeRecord,
+} from '@isograph/runtime';
+import { both as Root__both__resolver } from '../../../src/page.ts';
+import type { Root__both__read } from '../../entities/Root/fields/both/output_type';
+import type { Async, Result } from '../../types';
+
+type Type0__Async = ItemCleanupPair<
+  Result<{
+    readonly both: ReturnType<
+      typeof Root__both__read<{
+        readonly load: () => ItemCleanupPair<
+          Result<
+            {
+              readonly name: Async<string>;
+            } | null
+          >
+        >;
+      }>
+    >;
+  }>
+>;
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Root__both__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan1,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'both' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readWithoutLayers(
+      {
+        kind: 'Object',
+        selections: [
+          {
+            alias: 'value' as SelectionName,
+            layers: {
+              kind: 'Unwrapped',
+              unwraps: [
+                enumFunctions('Result.Ok'),
+              ],
+              payload: null,
+            },
+          },
+        ],
+      },
+      readFields([
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ]),
+    ),
+  ],
+});
+let recordPlan1: NestedPlan | null = null;
+const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
+  steps: [
+    {
+      kind: 'Loadable',
+      plan: getRecordPlan2,
+      capturedVariables: [],
+      capturedValues: [],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'load' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan3,
+    },
+  ],
+  selectionSets: [
+    readWithoutLayers(
+      {
+        kind: 'Object',
+        selections: [
+          {
+            alias: 'value' as SelectionName,
+            layers: {
+              kind: 'Unwrapped',
+              unwraps: [
+                enumFunctions('Result.Ok'),
+              ],
+              payload: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: null,
+              },
+            },
+          },
+        ],
+      },
+      readFields([
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ]),
+    ),
+  ],
+});
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan4,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('name'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'name' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default (globals: {}) =>
+  execute(getRecordPlan0(), [], globals, null) as Type0__Async;
