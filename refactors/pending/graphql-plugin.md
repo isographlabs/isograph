@@ -33,16 +33,16 @@ The plugin maps `ID!` and `String!` to `String`, `Int!` and `Float!` to `Number`
 
 A selection supplies every argument in schema order, including arguments with defaults. The `id` parameter of `Root.pet` has type `String`. The plugin writes a literal ID into the query. When a parameter supplies the ID at runtime, the plugin takes the variable type `ID!` from the schema because the iso type also represents GraphQL strings.
 
-A field that reads a scalar or a single object from the store returns a cell. A stored value gives `Async.Ready` with `Result.Ok`, including `Option.None` for a nullable null. An absent field gives `Async.Pending`. These are the declared targets for the card.
+Each field returns a cell of the store. A stored value gives `Async.Ready` with `Result.Ok`, including `Option.None` for a nullable null. An absent field gives `Async.Pending`. These are the declared targets for the card and for a list of objects.
 
 ```text
 Root.pet     Cell<Async<Result<Option<Pet>>>>
 Pet.name     Cell<Async<Result<String>>>
 Pet.age      Cell<Async<Result<Number>>>
 Pet.tagline  Cell<Async<Result<String>>>
-```
 
-The [list proposal](./async-enum/pr-graphql-list-fields-declare-their-list.md) applies the same rule to lists of objects. For `Pet.potentialBestFriends: [Pet!]!` the proposed target is `Cell<Async<Result<Array<Pet>>>>`. The [current reader can return one object instead of an array](./graphql-plugin-status.md#what-gives-a-wrong-or-surprising-value).
+Pet.potentialBestFriends  Cell<Async<Result<Array<Pet>>>>
+```
 
 The [proposed mappings](./graphql-plugin-plan.md) use a struct with all members for an input object and an enum without payloads for a GraphQL enum. Unions and interfaces have one variant per concrete object type, with that object as its payload. An interface also exposes its shared fields.
 
@@ -110,7 +110,7 @@ query ($v0: ID!) {
 
 For Makayla, `$v0` is `"pet-1"`. The [request step](../../crates/graphql_plugin/src/fetch.ts) writes her name to the [store](../../crates/graphql_plugin/src/store.ts) under `["Pet", "pet-1", "name", {}]`. The [generated reader for `Pet.name`](../../demos/pets/src/__isograph/plugins/graphql/entities/Pet/fields/name.ts) uses the same key on the home page and the pet page.
 
-[Show more](../../demos/pets/src/ShowMore.tsx) calls the nested `fn` for [PetDetails](../../demos/pets/src/PetDetails.tsx). Its [query](../../demos/pets/src/__isograph/plugins/graphql/requests/Pet_6803eec4b609c743.ts) asks for `favoritePhrase` and `nicknames` through `node(id: $id)`. This lookup requires the object to implement `Node` and the query type to provide [a compatible `node` field](../../docs-website/docs/plugins/graphql-reference.md#nested-fn).
+[Show more](../../demos/pets/src/ShowMore.tsx) calls the nested `fn` for [PetDetails](../../demos/pets/src/PetDetails.tsx). Its [query](../../demos/pets/src/__isograph/plugins/graphql/requests/Pet_2c9bd6f6aea4dca6.ts) asks for fields such as `favoritePhrase` and `potentialBestFriends` through `node(id: $id)`. This lookup requires the object to implement `Node` and the query type to provide [a compatible `node` field](../../docs-website/docs/plugins/graphql-reference.md#nested-fn).
 
 ## 3. Pull requests
 

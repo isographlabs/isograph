@@ -14,7 +14,7 @@ The plugin exposes an [input object](./graphql-plugin/pr-graphql-input-objects.m
 
 ## Browsing pets
 
-[HomePage](../../demos/pets/src/HomePage.tsx) reads the [cards](./async-enum/pr-graphql-list-fields-declare-their-list.md), total count and next cursor from `pets(filter, orderBy, first, after)`. `PetFilter` requires the [enum](./graphql-plugin/pr-graphql-enums.md) `Species` even when the caller passes `Option.None` for `species`. Ordering uses `PetOrder`.
+[HomePage](../../demos/pets/src/HomePage.tsx) reads the [cards](../past/async-enum/pr-graphql-list-fields-declare-their-list.md), total count and next cursor from `pets(filter, orderBy, first, after)`. `PetFilter` requires the [enum](./graphql-plugin/pr-graphql-enums.md) `Species` even when the caller passes `Option.None` for `species`. Ordering uses `PetOrder`.
 
 Filtering for dogs aged eight or older gives two results. With one pet per page in name order, the first page shows Makayla. The next request keeps the filter and order and passes the previous `endCursor` as `after`. Success adds Rezor. Failure leaves Makayla visible.
 
@@ -36,7 +36,7 @@ The [entrypoint retention proposal](./graphql-plugin/pr-graphql-entrypoint-reten
 
 ## Other schema features
 
-- [Nested and nullable lists](./graphql-plugin/pr-graphql-object-lists.md) preserve positions. A missing pet in `petsById` leaves a null at that ID’s index.
+- [Nested and nullable lists](../past/graphql-plugin/pr-graphql-object-lists.md) preserve positions. A missing pet in `petsById` leaves a null at that ID’s index.
 - The [search union](./graphql-plugin/pr-graphql-unions.md) distinguishes pets from clinics. The [`Activity` interface](./graphql-plugin/pr-graphql-interfaces.md) exposes `time` as the [custom scalar `DateTime`](./graphql-plugin/pr-graphql-scalars.md). Each activity shows the check-in location or visit reason.
 - A [linked client field](./graphql-plugin/pr-graphql-linked-requests.md) or [nested `fn` on a search result](./graphql-plugin/pr-graphql-abstract-requests.md) can fetch more fields by ID.
 - [Schema diagnostics and editor support](./graphql-plugin/graphql-schema-and-editor.md) report errors at the offending declaration and update hover from unsaved schema edits.

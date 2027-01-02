@@ -269,4 +269,4 @@ readWithoutLayers(
 
 ## A field whose function returns another structure than its type
 
-The compiler takes the layers from the declared type, and no value is inspected to find one. If the function of a field returns a list or a wrapper that the declared type does not have, as `promisedRecords` in [external-data-sources.md](../../../docs-website/docs/external-data-sources.md) does, an unwrap that removes a layer inside the braces of the field, or stands inside them, gives a wrong value without an error. A field of the GraphQL plugin with a list of objects is such a field until [pr-graphql-list-fields-declare-their-list.md](../../pending/async-enum/pr-graphql-list-fields-declare-their-list.md) is built.
+The compiler takes the layers from the declared type, and no value is inspected to find one. If the function of a field returns a list or a wrapper that the declared type does not have, as `promisedRecords` in [external-data-sources.md](../../../docs-website/docs/external-data-sources.md) does, an unwrap that removes a layer inside the braces of the field, or stands inside them, gives a wrong value without an error.

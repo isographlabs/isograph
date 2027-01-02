@@ -41,6 +41,6 @@ export const Root$nextVisit = readField(
 
 ## Pets and verification
 
-[Pets](../../../demos/pets/schema.graphql) declares `DateTime` for `CheckIn.time`. [PetDetails](../../../demos/pets/src/PetDetails.tsx) shows the times in `checkIns(Option.Some(3), 0) { time }` once [the list reader](../async-enum/pr-graphql-list-fields-declare-their-list.md) can read the items. Makayla's newest check-in is at `2026-03-14T21:00:00.000Z`. The first PR with both capabilities adds that selection. The scalar conversion itself needs no object list.
+[Pets](../../../demos/pets/schema.graphql) declares `DateTime` for `CheckIn.time`. [PetDetails](../../../demos/pets/src/PetDetails.tsx) shows the times in `Cell* Result* Async* checkIns(Option.Some(3), 0) { time }`. Makayla's newest check-in is at `2026-03-14T21:00:00.000Z`. This PR adds that selection. The scalar conversion itself needs no object list.
 
 A compile and run fixture uses the query above, checks the scalar variable type and the reader value, and covers a nullable list of scalar values. The [unsupported types](../../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-types) and [unsupported arguments](../../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-arguments) cases exercise the agreed missing-declaration policy for `Time`. A schema with an unused scalar distinguishes the two Q120 outcomes. The [GraphQL reference](../../../docs-website/docs/plugins/graphql-reference.md) states the declaration rule and which JSON values the app supplies.

@@ -1,6 +1,6 @@
 # GraphQL objects without an ID
 
-This PR lets a page select fields on an object without `id: ID!`. The store identifies the object by the path from its parent. This proposal needs [generated list depth](./pr-graphql-list-depth.md) for positions and [the list reader](../async-enum/pr-graphql-list-fields-declare-their-list.md) for selections on list items. The [decisions below](#decisions-before-implementation) affect the types an author receives.
+This PR lets a page select fields on an object without `id: ID!`. The store identifies the object by the path from its parent. This PR uses the [generated list depth](../../past/graphql-plugin/pr-graphql-list-depth.md) for positions and [the declared list](../../past/async-enum/pr-graphql-list-fields-declare-their-list.md) for selections on list items. The [decisions below](#decisions-before-implementation) affect the types an author receives.
 
 ## Pets
 
@@ -48,7 +48,7 @@ The value of `PetStats` without braces and the `self` of a field on it are the g
 
 ## How the request identifies each object
 
-[request.rs](../../../crates/graphql_plugin/src/request.rs) records how to obtain the ID of each linked object. The same choice determines the query text and the `identity` property of the [generated link](./pr-graphql-list-depth.md#what).
+[request.rs](../../../crates/graphql_plugin/src/request.rs) records how to obtain the ID of each linked object. The same choice determines the query text and the `identity` property of the [generated link](../../past/graphql-plugin/pr-graphql-list-depth.md#what).
 
 ```rust
 enum Identity { Id, Path, Query }
@@ -104,4 +104,4 @@ function mapLinks(
 
 - [graphql-unsupported-ids](../../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-ids) becomes a successful compile and run fixture. An empty selection on `WithoutId` requests `__typename`. Two ordinary `id` fields with the same value keep separate cells. [graphql-unsupported-types](../../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-types) loses the errors for `stats`, `statsOrNull`, `statsList` and `query`.
 - Two pages that reach the same pet through different aliases share the cell for its cuteness. Another pet gets its own cell. Clearing `stats` releases the old selections. A response after cleanup writes nothing.
-- A fixture for `walks(year: Int!): [Walk!]!` with no ID on `Walk` checks different years and positions. With [nested lists](./pr-graphql-object-lists.md), positions `[0, 1]` and `[1, 0]` must differ. A later response at the same position reuses that position's cells. If a different item replaces the first and the request omits a field, the old field can persist. A path alone cannot identify that replacement.
+- A fixture for `walks(year: Int!): [Walk!]!` with no ID on `Walk` checks different years and positions. With [nested lists](../../past/graphql-plugin/pr-graphql-object-lists.md), positions `[0, 1]` and `[1, 0]` must differ. A later response at the same position reuses that position's cells. If a different item replaces the first and the request omits a field, the old field can persist. A path alone cannot identify that replacement.

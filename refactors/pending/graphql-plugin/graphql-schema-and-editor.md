@@ -13,7 +13,7 @@ The [parser](../../../crates/graphql_schema_parser/src/parse_schema.rs) reports 
 
 Each error on a name belongs to the file containing it. The [plugin API](../../../crates/isograph_compiler/src/plugin.rs#L219-L265) returns locations separately from types and fields. In the [extension fixture](../../../crates/isograph_cli/tests/fixtures/compile/graphql-extended-types/extensions/pets.graphql), Go to Definition on `owner` should open that token in the extension. Inserting a line above it changes the location alone. The owner still needs to decide whether Go to Definition should also reach parameters and variants. The API has no location for either.
 
-The reported stack overflow on deeply nested list types needs a separate reproduction against the [current parser](../../../crates/graphql_schema_parser/src/type_annotation.rs) and schema reader. A fix belongs at each stage that still overflows. The [list depth PR](./pr-graphql-list-depth.md) concerns generated code for reading objects.
+The reported stack overflow on deeply nested list types needs a separate reproduction against the [current parser](../../../crates/graphql_schema_parser/src/type_annotation.rs) and schema reader. A fix belongs at each stage that still overflows. The [list depth](../../past/graphql-plugin/pr-graphql-list-depth.md) concerns generated code for reading objects.
 
 ## Conflicting identifiers
 

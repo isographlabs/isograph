@@ -32,8 +32,8 @@ age.set(4); // logs '4 years old'
 
 ## What follows
 
-- `createStoreCell` of the GraphQL store calls `createCell` for each field of each object ([store.ts](../../../crates/graphql_plugin/src/store.ts#L35-L37)), and `constructLatest` of the plugin calls it for the value that it constructed ([constructLatest.ts](../../../crates/graphql_plugin/src/constructLatest.ts#L18-L19)).
-- `readField` and `readLinks` of the plugin call `mapCell`, so each reader of a GraphQL field gets a cell of what it selected ([readField.ts](../../../crates/graphql_plugin/src/readField.ts#L19-L22), [readLinks.ts](../../../crates/graphql_plugin/src/readLinks.ts#L33-L40)).
+- `createStoreCell` of the GraphQL store calls `createCell` for each field of each object ([store.ts](../../../crates/graphql_plugin/src/store.ts#L35-L37)), and `constructLatest` of the plugin calls it for the value that it constructed ([constructLatest.ts](https://github.com/isographlabs/isograph/blob/465f2a64a6c026b87f1c487e667d6e60bd6b10c1/crates/graphql_plugin/src/constructLatest.ts#L18-L19)).
+- `readField` and `readLinks` of the plugin call `mapCell`, so each reader of a GraphQL field gets a cell of what it selected ([readField.ts](../../../crates/graphql_plugin/src/readField.ts#L19-L22), [readLinks.ts](https://github.com/isographlabs/isograph/blob/465f2a64a6c026b87f1c487e667d6e60bd6b10c1/crates/graphql_plugin/src/readLinks.ts#L33-L40)).
 - The presidents demo calls `createCell` for `President.zoom`, the log, the route, the cache of the next page, the result of each request and what it constructs from that result.
 - The guide pages "Local updates", "Fetching data", "Pagination" and "Refetching" import `createCell` from `@isograph/runtime`.
 

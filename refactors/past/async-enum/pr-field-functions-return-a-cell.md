@@ -71,7 +71,7 @@ readerSelectionSet: (constructed, read) =>
 ```
 
 - For `inner = applyDirectly(cell)`, the result is what `latestRecord(cell)` returns today.
-- `constructLatest` is the code of `constructLatest` of the GraphQL plugin ([constructLatest.ts](../../../crates/graphql_plugin/src/constructLatest.ts)), with one check more. When its cell is set to the value that it holds, so that `Object.is(current, next)` holds, it does nothing. It runs no plan and no cleanup, and it does not set its own cell. `set` of `createCell` calls its subscribers also for an identical value, so the check is needed.
+- `constructLatest` is the code of `constructLatest` of the GraphQL plugin ([constructLatest.ts](https://github.com/isographlabs/isograph/blob/465f2a64a6c026b87f1c487e667d6e60bd6b10c1/crates/graphql_plugin/src/constructLatest.ts)), with one check more. When its cell is set to the value that it holds, so that `Object.is(current, next)` holds, it does nothing. It runs no plan and no cleanup, and it does not set its own cell. `set` of `createCell` calls its subscribers also for an identical value, so the check is needed.
 - A new object is another value, also if it has the same `kind` and the same record in it. The selections below the field are then constructed again, as today.
 
 ### The generated TypeScript
