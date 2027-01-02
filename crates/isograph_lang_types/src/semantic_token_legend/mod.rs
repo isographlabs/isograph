@@ -172,21 +172,25 @@ pub const ST_CLOSE_PAREN: IsographSemanticToken = IsographSemanticToken {
     }),
     indent_change: IndentChange::Dedent,
 };
-// Brackets are only used as part of GraphQL literals, where they're treated
-// as types
-// // []
-// pub const ST_OPEN_BRACKET: IsographSemanticToken = IsographSemanticToken {
-//     lsp_semantic_token: LSP_ST_OPERATOR,
-//     line_behavior: LineBehavior::EndsLine(EndsLineBehavior {
-//         space_before: SpaceBefore(false),
-//     }),
-// };
-// pub const ST_CLOSE_BRACKET: IsographSemanticToken = IsographSemanticToken {
-//     lsp_semantic_token: LSP_ST_OPERATOR,
-//     line_behavior: LineBehavior::StartsNewLine(StartsNewLineBehavior {
-//         space_after: SpaceAfter(false),
-//     }),
-// };
+// []
+// Used for list literals in argument values. (List types are parsed as
+// ST_TYPE_ANNOTATION.)
+pub const ST_OPEN_BRACKET: IsographSemanticToken = IsographSemanticToken {
+    lsp_semantic_token: LSP_ST_OPERATOR,
+    line_behavior: LineBehavior::Inline(InlineBehavior {
+        space_before: SpaceBefore(true),
+        space_after: SpaceAfter(false),
+    }),
+    indent_change: IndentChange::Same,
+};
+pub const ST_CLOSE_BRACKET: IsographSemanticToken = IsographSemanticToken {
+    lsp_semantic_token: LSP_ST_OPERATOR,
+    line_behavior: LineBehavior::Inline(InlineBehavior {
+        space_before: SpaceBefore(false),
+        space_after: SpaceAfter(true),
+    }),
+    indent_change: IndentChange::Same,
+};
 
 pub const ST_COMMA: IsographSemanticToken = IsographSemanticToken {
     lsp_semantic_token: LSP_ST_OPERATOR,

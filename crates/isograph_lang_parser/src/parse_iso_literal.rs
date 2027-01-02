@@ -668,6 +668,26 @@ fn parse_non_constant_value(
                 .wrap_ok()
         })?;
 
+        to_control_flow::<_, Diagnostic>(|| {
+            let open = tokens.parse_token_of_kind(
+                IsographLangTokenKind::OpenBracket,
+                semantic_token_legend::ST_OPEN_BRACKET,
+            )?;
+
+            let entries = parse_delimited_list(
+                tokens,
+                parse_non_constant_value,
+                parse_comma_or_line_break,
+                IsographLangTokenKind::CloseBracket,
+                semantic_token_legend::ST_CLOSE_BRACKET,
+            )?;
+
+            NonConstantValue::List(entries.item)
+                .with_span(Span::join(open.location.span, entries.location.span))
+                .to_with_embedded_location(tokens.text_source)
+                .wrap_ok()
+        })?;
+
         to_control_flow(|| {
             let bool_or_null = tokens.parse_source_of_kind(
                 IsographLangTokenKind::Identifier,

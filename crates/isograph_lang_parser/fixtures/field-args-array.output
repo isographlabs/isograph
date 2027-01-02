@@ -1,16 +1,683 @@
-Err(
-    Diagnostic(
-        DiagnosticData {
-            message: "Expected a valid value, like $foo, 42, \"bar\", true or false",
-            location: Some(
-                Generated,
+Ok(
+    (
+        ClientFieldDeclaration(
+            WithGenericLocation {
+                item: ClientFieldDeclaration {
+                    const_export_name: ConstExportName(
+                        "ValidArgs",
+                    ),
+                    parent_type: WithGenericLocation {
+                        item: EntityNameWrapper(
+                            EntityName(
+                                "Type",
+                            ),
+                        ),
+                        location: EmbeddedLocation {
+                            text_source: TextSource {
+                                relative_path_to_source_file: RelativePathToSourceFile(
+                                    "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                ),
+                                span: Some(
+                                    Span {
+                                        start: 30,
+                                        end: 78,
+                                    },
+                                ),
+                            },
+                            span: Span {
+                                start: 10,
+                                end: 14,
+                            },
+                        },
+                    },
+                    client_field_name: WithGenericLocation {
+                        item: ClientScalarSelectableNameWrapper(
+                            SelectableName(
+                                "Name",
+                            ),
+                        ),
+                        location: EmbeddedLocation {
+                            text_source: TextSource {
+                                relative_path_to_source_file: RelativePathToSourceFile(
+                                    "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                ),
+                                span: Some(
+                                    Span {
+                                        start: 30,
+                                        end: 78,
+                                    },
+                                ),
+                            },
+                            span: Span {
+                                start: 15,
+                                end: 19,
+                            },
+                        },
+                    },
+                    description: None,
+                    selection_set: WithGenericLocation {
+                        item: SelectionSet {
+                            selections: [
+                                WithGenericLocation {
+                                    item: Scalar(
+                                        ScalarSelection {
+                                            name: WithGenericLocation {
+                                                item: SelectableName(
+                                                    "args",
+                                                ),
+                                                location: EmbeddedLocation {
+                                                    text_source: TextSource {
+                                                        relative_path_to_source_file: RelativePathToSourceFile(
+                                                            "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                                        ),
+                                                        span: Some(
+                                                            Span {
+                                                                start: 30,
+                                                                end: 78,
+                                                            },
+                                                        ),
+                                                    },
+                                                    span: Span {
+                                                        start: 27,
+                                                        end: 31,
+                                                    },
+                                                },
+                                            },
+                                            reader_alias: None,
+                                            arguments: [
+                                                WithGenericLocation {
+                                                    item: SelectionFieldArgument {
+                                                        name: WithGenericLocation {
+                                                            item: FieldArgumentName(
+                                                                "arg1",
+                                                            ),
+                                                            location: EmbeddedLocation {
+                                                                text_source: TextSource {
+                                                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                                                    ),
+                                                                    span: Some(
+                                                                        Span {
+                                                                            start: 30,
+                                                                            end: 78,
+                                                                        },
+                                                                    ),
+                                                                },
+                                                                span: Span {
+                                                                    start: 32,
+                                                                    end: 36,
+                                                                },
+                                                            },
+                                                        },
+                                                        value: WithGenericLocation {
+                                                            item: List(
+                                                                [],
+                                                            ),
+                                                            location: EmbeddedLocation {
+                                                                text_source: TextSource {
+                                                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                                                    ),
+                                                                    span: Some(
+                                                                        Span {
+                                                                            start: 30,
+                                                                            end: 78,
+                                                                        },
+                                                                    ),
+                                                                },
+                                                                span: Span {
+                                                                    start: 38,
+                                                                    end: 40,
+                                                                },
+                                                            },
+                                                        },
+                                                    },
+                                                    location: EmbeddedLocation {
+                                                        text_source: TextSource {
+                                                            relative_path_to_source_file: RelativePathToSourceFile(
+                                                                "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                                            ),
+                                                            span: Some(
+                                                                Span {
+                                                                    start: 30,
+                                                                    end: 78,
+                                                                },
+                                                            ),
+                                                        },
+                                                        span: Span {
+                                                            start: 32,
+                                                            end: 40,
+                                                        },
+                                                    },
+                                                },
+                                            ],
+                                            scalar_selection_directive_set: None(
+                                                EmptyDirectiveSet,
+                                            ),
+                                        },
+                                    ),
+                                    location: EmbeddedLocation {
+                                        text_source: TextSource {
+                                            relative_path_to_source_file: RelativePathToSourceFile(
+                                                "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                            ),
+                                            span: Some(
+                                                Span {
+                                                    start: 30,
+                                                    end: 78,
+                                                },
+                                            ),
+                                        },
+                                        span: Span {
+                                            start: 27,
+                                            end: 41,
+                                        },
+                                    },
+                                },
+                            ],
+                        },
+                        location: EmbeddedLocation {
+                            text_source: TextSource {
+                                relative_path_to_source_file: RelativePathToSourceFile(
+                                    "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                ),
+                                span: Some(
+                                    Span {
+                                        start: 30,
+                                        end: 78,
+                                    },
+                                ),
+                            },
+                            span: Span {
+                                start: 20,
+                                end: 46,
+                            },
+                        },
+                    },
+                    directive_set: WithGenericLocation {
+                        item: [],
+                        location: EmbeddedLocation {
+                            text_source: TextSource {
+                                relative_path_to_source_file: RelativePathToSourceFile(
+                                    "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                ),
+                                span: Some(
+                                    Span {
+                                        start: 30,
+                                        end: 78,
+                                    },
+                                ),
+                            },
+                            span: Span {
+                                start: 0,
+                                end: 0,
+                            },
+                        },
+                    },
+                    variable_definitions: [],
+                    definition_path: RelativePathToSourceFile(
+                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                    ),
+                    semantic_tokens: [
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    15,
+                                ),
+                                line_behavior: StartsNewLine(
+                                    StartsNewLineBehavior {
+                                        space_after: SpaceAfter(
+                                            true,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Same,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 4,
+                                    end: 9,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    2,
+                                ),
+                                line_behavior: Inline(
+                                    InlineBehavior {
+                                        space_before: SpaceBefore(
+                                            true,
+                                        ),
+                                        space_after: SpaceAfter(
+                                            true,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Same,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 10,
+                                    end: 14,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    21,
+                                ),
+                                line_behavior: Inline(
+                                    InlineBehavior {
+                                        space_before: SpaceBefore(
+                                            false,
+                                        ),
+                                        space_after: SpaceAfter(
+                                            false,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Same,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 14,
+                                    end: 15,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    13,
+                                ),
+                                line_behavior: Inline(
+                                    InlineBehavior {
+                                        space_before: SpaceBefore(
+                                            true,
+                                        ),
+                                        space_after: SpaceAfter(
+                                            true,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Same,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 15,
+                                    end: 19,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    21,
+                                ),
+                                line_behavior: EndsLine(
+                                    EndsLineBehavior {
+                                        space_before: SpaceBefore(
+                                            true,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Indent,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 20,
+                                    end: 21,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    9,
+                                ),
+                                line_behavior: StartsNewLine(
+                                    StartsNewLineBehavior {
+                                        space_after: SpaceAfter(
+                                            true,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Same,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 27,
+                                    end: 31,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    21,
+                                ),
+                                line_behavior: EndsLine(
+                                    EndsLineBehavior {
+                                        space_before: SpaceBefore(
+                                            false,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Indent,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 31,
+                                    end: 32,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    7,
+                                ),
+                                line_behavior: StartsNewLine(
+                                    StartsNewLineBehavior {
+                                        space_after: SpaceAfter(
+                                            true,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Same,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 32,
+                                    end: 36,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    21,
+                                ),
+                                line_behavior: Inline(
+                                    InlineBehavior {
+                                        space_before: SpaceBefore(
+                                            false,
+                                        ),
+                                        space_after: SpaceAfter(
+                                            true,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Same,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 36,
+                                    end: 37,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    21,
+                                ),
+                                line_behavior: Inline(
+                                    InlineBehavior {
+                                        space_before: SpaceBefore(
+                                            true,
+                                        ),
+                                        space_after: SpaceAfter(
+                                            false,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Same,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 38,
+                                    end: 39,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    21,
+                                ),
+                                line_behavior: Inline(
+                                    InlineBehavior {
+                                        space_before: SpaceBefore(
+                                            false,
+                                        ),
+                                        space_after: SpaceAfter(
+                                            true,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Same,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 39,
+                                    end: 40,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    21,
+                                ),
+                                line_behavior: StartsNewLine(
+                                    StartsNewLineBehavior {
+                                        space_after: SpaceAfter(
+                                            true,
+                                        ),
+                                    },
+                                ),
+                                indent_change: Dedent,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 40,
+                                    end: 41,
+                                },
+                            },
+                        },
+                        WithGenericLocation {
+                            item: IsographSemanticToken {
+                                lsp_semantic_token: LspSemanticToken(
+                                    21,
+                                ),
+                                line_behavior: IsOwnLine,
+                                indent_change: Dedent,
+                            },
+                            location: EmbeddedLocation {
+                                text_source: TextSource {
+                                    relative_path_to_source_file: RelativePathToSourceFile(
+                                        "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                                    ),
+                                    span: Some(
+                                        Span {
+                                            start: 30,
+                                            end: 78,
+                                        },
+                                    ),
+                                },
+                                span: Span {
+                                    start: 45,
+                                    end: 46,
+                                },
+                            },
+                        },
+                    ],
+                },
+                location: EmbeddedLocation {
+                    text_source: TextSource {
+                        relative_path_to_source_file: RelativePathToSourceFile(
+                            "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
+                        ),
+                        span: Some(
+                            Span {
+                                start: 30,
+                                end: 78,
+                            },
+                        ),
+                    },
+                    span: Span {
+                        start: 10,
+                        end: 46,
+                    },
+                },
+            },
+        ),
+        TextSource {
+            relative_path_to_source_file: RelativePathToSourceFile(
+                "crates/isograph_lang_parser/fixtures/field-args-array.input.js",
             ),
-            code_actions: [],
+            span: Some(
+                Span {
+                    start: 30,
+                    end: 78,
+                },
+            ),
         },
     ),
 )
-
-Expected a valid value, like $foo, 42, "bar", true or false
-
-<generated>
----
