@@ -139,6 +139,35 @@ describe('optimisticLayer', () => {
         );
       });
 
+      test('reports only the optimistic record missing from the replacement', () => {
+        const removed: StoreLink = {
+          __typename: 'Pet' as TypeName,
+          __link: '1' as DataId,
+        };
+        const kept: StoreLink = { ...removed, __link: '2' as DataId };
+        const node = addOptimisticStoreLayerInner(
+          environment.store,
+          (layer) => {
+            getOrInsertRecord(layer.data, removed)[COUNTER] = 1;
+            getOrInsertRecord(layer.data, kept)[COUNTER] = 2;
+          },
+        );
+        environment.store = node;
+
+        revertOptimisticStoreLayerAndMaybeReplace(
+          environment,
+          node,
+          (layer) => {
+            getOrInsertRecord(layer.data, kept)[COUNTER] = 2;
+          },
+        );
+
+        expect(callSubscriptions).toHaveBeenCalledWith(
+          environment,
+          new Map([[removed.__typename, new Set([removed.__link])]]),
+        );
+      });
+
       test('calls subscriptions if nodes update different fields', () => {
         const node = addOptimisticStoreLayerInner(
           environment.store,

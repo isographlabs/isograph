@@ -523,13 +523,12 @@ function compareData(
   newData: StoreLayerData,
   encounteredIds: EncounteredIds,
 ): void {
-  const oldDataTypeNames = new Set(Object.keys(oldData) as TypeName[]);
-  const newDataTypeNames = new Set(Object.keys(newData) as TypeName[]);
-
-  for (const oldTypeName of oldDataTypeNames.difference(newDataTypeNames)) {
-    const set = insertEmptySetIfMissing(encounteredIds, oldTypeName);
-    for (const id in oldData[oldTypeName]) {
-      set.add(id as DataId);
+  for (const typeName of Object.keys(oldData) as TypeName[]) {
+    const newRecords = newData[typeName];
+    for (const id in oldData[typeName]) {
+      if (newRecords == null || !Object.hasOwn(newRecords, id)) {
+        insertEmptySetIfMissing(encounteredIds, typeName).add(id as DataId);
+      }
     }
   }
 
