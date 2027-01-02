@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.build.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "noUnusedLocals": false
+  },
+  "include": ["test/**/*.ts", "test-random/**/*.ts", "test-exhaustive/**/*.ts"],
+  "exclude": ["**/node_modules", "**/dist"]
+}
