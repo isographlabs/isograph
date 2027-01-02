@@ -1,7 +1,23 @@
-import { useUpdatableDisposableState } from '@isograph/react-disposable-state';
+import { ParentCache } from '@isograph/disposable-types';
+import {
+  useDisposableState,
+  useLazyDisposableState,
+  useUpdatableDisposableState,
+} from '@isograph/react-disposable-state';
 import { act, render } from '@testing-library/react';
 import React, { Activity, useEffect } from 'react';
 import { expect, test, vi } from 'vitest';
+
+function createCache() {
+  let created = 0;
+  const live = new Set<number>();
+  const cache = new ParentCache<number>(() => {
+    const item = ++created;
+    live.add(item);
+    return [item, () => live.delete(item)];
+  });
+  return { cache, live };
+}
 
 test('useUpdatableDisposableState releases its item when Activity hides the component', async () => {
   const release = vi.fn();
@@ -20,4 +36,49 @@ test('useUpdatableDisposableState releases its item when Activity hides the comp
   expect(release).not.toHaveBeenCalled();
   await act(async () => rerender(tree('hidden')));
   expect(release).toHaveBeenCalledOnce();
+});
+
+test.each([
+  { useItem: useLazyDisposableState<number> },
+  { useItem: useDisposableState<number> },
+])(
+  '$useItem.name returns a new item after Activity hides and shows the component',
+  async ({ useItem }) => {
+    const { cache, live } = createCache();
+    function Item() {
+      const { state } = useItem(cache);
+      expect(live).toContain(state);
+      return <>{state}</>;
+    }
+    const tree = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <Item />
+      </Activity>
+    );
+
+    const { container, rerender } = render(tree('visible'));
+    expect(container.textContent).toBe('1');
+    await act(async () => rerender(tree('hidden')));
+    expect(live).not.toContain(1);
+    await act(async () => rerender(tree('visible')));
+    expect(container.textContent).toBe('2');
+    expect(live).toContain(2);
+  },
+);
+
+test('useLazyDisposableState returns a new item when Activity shows the component without a render', async () => {
+  const { cache } = createCache();
+  function Item() {
+    return <>{useLazyDisposableState(cache).state}</>;
+  }
+  // React does not render a component again for the same element.
+  const item = <Item />;
+  const tree = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>{item}</Activity>
+  );
+
+  const { container, rerender } = render(tree('visible'));
+  await act(async () => rerender(tree('hidden')));
+  await act(async () => rerender(tree('visible')));
+  expect(container.textContent).toBe('2');
 });
