@@ -11,6 +11,7 @@ import {
   type TypeName,
 } from '../core/IsographEnvironment';
 import {
+  addOptimisticNetworkResponseStoreLayer,
   addNetworkResponseStoreLayer as addNetworkResponseStoreLayerInner,
   addOptimisticUpdaterStoreLayer as addOptimisticStoreLayerInner,
   addStartUpdateStoreLayer as addStartUpdateStoreLayerInner,
@@ -102,6 +103,19 @@ describe('optimisticLayer', () => {
   });
 
   describe('addOptimisticStoreLayer', () => {
+    test('two overlapping optimistic network responses can both roll back', () => {
+      const first = addOptimisticNetworkResponseStoreLayer(environment.store);
+      getOrInsertRecord(first.data, ROOT)[COUNTER] = 1;
+      const second = addOptimisticNetworkResponseStoreLayer(first);
+      getOrInsertRecord(second.data, ROOT)[COUNTER] = 2;
+      environment.store = second;
+
+      revertOptimisticStoreLayerAndMaybeReplace(environment, first, null);
+      revertOptimisticStoreLayerAndMaybeReplace(environment, second, null);
+
+      expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(0);
+    });
+
     test('add tree nodes', () => {
       addOptimisticStoreLayer(environment, (counter) => counter + 1);
       addOptimisticStoreLayer(environment, (counter) => counter + 1);

@@ -319,7 +319,8 @@ function mergeLayersWithDataIntoBaseLayer(
 ) {
   while (
     storeLayerToMerge != null &&
-    storeLayerToMerge.kind !== 'OptimisticUpdaterStoreLayer'
+    storeLayerToMerge.kind !== 'OptimisticUpdaterStoreLayer' &&
+    storeLayerToMerge.kind !== 'OptimisticNetworkResponseStoreLayer'
   ) {
     mergeDataLayer(baseStoreLayer.data, storeLayerToMerge.data);
     storeLayerToMerge = storeLayerToMerge.childStoreLayer;
