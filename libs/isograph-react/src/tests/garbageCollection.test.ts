@@ -4,6 +4,7 @@ import {
   garbageCollectEnvironment,
   retainQuery,
   type RetainedQuery,
+  unretainQuery,
 } from '../core/garbageCollection';
 import { ROOT_ID, type TypeName } from '../core/IsographEnvironment';
 import { wrapResolvedValue } from '../core/PromiseWrapper';
@@ -63,6 +64,24 @@ const meNameRetainedQuery: RetainedQuery = {
 };
 
 describe('garbage collection', () => {
+  test('releasing a query twice preserves the other buffered query', () => {
+    const environment = {
+      ...createIsographEnvironment(getDefaultStore(), async () => ({})),
+      gcBufferSize: 2,
+    };
+    retainQuery(environment, meNameRetainedQuery);
+    unretainQuery(environment, meNameRetainedQuery);
+    retainQuery(environment, nodeFieldRetainedQuery);
+    unretainQuery(environment, nodeFieldRetainedQuery);
+
+    const evicted = unretainQuery(environment, nodeFieldRetainedQuery);
+    expect(environment.gcBuffer).toEqual([
+      meNameRetainedQuery,
+      nodeFieldRetainedQuery,
+    ]);
+    expect(evicted).toBe(false);
+  });
+
   test('Unreferenced records should be garbage collected', () => {
     const store = getDefaultStore();
     const environment = createIsographEnvironment(

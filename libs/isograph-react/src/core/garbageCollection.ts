@@ -39,7 +39,9 @@ export function unretainQuery(
   environment: IsographEnvironment,
   retainedQuery: RetainedQuery,
 ): DidUnretainSomeQuery {
-  environment.retainedQueries.delete(retainedQuery);
+  if (!environment.retainedQueries.delete(retainedQuery)) {
+    return false;
+  }
   environment.gcBuffer.push(retainedQuery);
 
   if (environment.gcBuffer.length > environment.gcBufferSize) {
