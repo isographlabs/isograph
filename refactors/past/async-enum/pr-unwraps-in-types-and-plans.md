@@ -34,7 +34,7 @@ export const PetDetails = iso(`
   data: ReadonlyCell<Result<{ chart: { Ready: { weight: number } | null } }>>
   ```
 
-- An unwrap outside a list removes nothing inside the list. An `Async*` inside a list below a `Cell*` outside of it removes nothing from a `Cell<Async<…>>`, and no error is reported. [pr-unwraps-go-through-lists.md](../../pending/async-enum/pr-unwraps-go-through-lists.md) changes this.
+- An unwrap outside a list removes nothing inside the list. An `Async*` inside a list below a `Cell*` outside of it removes nothing from a `Cell<Async<…>>`, and no error is reported. [pr-unwraps-go-through-lists.md](./pr-unwraps-go-through-lists.md) changed this.
 
 ## The removed layers in a plan
 

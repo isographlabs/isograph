@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is built, as [PR 2539](https://github.com/isographlabs/isograph/pull/2539). The readers in the demos are the reference for their final form. It starts from [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md), which follows [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), [pr-member-braces-select-from-the-value-in-a-cell.md](../../pending/async-enum/pr-member-braces-select-from-the-value-in-a-cell.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md). The literals and components are those of `demos/pets` and `demos/presidents` on `origin/i2`, which has PR 2524, with what these PRs change in them.
+This PR is built, as [PR 2539](https://github.com/isographlabs/isograph/pull/2539). The readers in the demos are the reference for their final form. It starts from [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md), which follows [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md). The literals and components are those of `demos/pets` and `demos/presidents` on `origin/i2`, which has PR 2524, with what these PRs change in them.
 
 After [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md), an unwrap removes its layers, and the components of both demos still read a cell at each field, so neither demo type checks. This PR changes 13 literals, 15 components and two tests and adds one component field. Each reader then removes every layer that an unwrap can remove, and its component gets plain values. `PetPage` of `demos/pets` is one of them.
 
@@ -718,7 +718,7 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 - [pr-unwraps-in-types-and-plans.md](./pr-unwraps-in-types-and-plans.md), after which an unwrap removes its layers.
 - [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), after which the braces after `pet(id)` under `Cell* Async* Result* Option*` are on `Pet`.
-- [pr-member-braces-select-from-the-value-in-a-cell.md](../../pending/async-enum/pr-member-braces-select-from-the-value-in-a-cell.md), for the type `Cell<SillyMood>` of `SillyPet.mood`.
+- [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md), for the type `Cell<SillyMood>` of `SillyPet.mood`.
 
 ## Approval
 

@@ -59,7 +59,7 @@ microchip: Option<string>
 - The language of the fence is `HostLanguage::MARKDOWN_LANGUAGE`, as in the hover of a top-level `fn`.
 - The text of a type is what the compiler generates for `data`. Each key is `readonly`, the keys are ordered by name, and a generated type appears with its name, such as `Pet__name__output_type`. A field with braces whose enum layer stays has a union of `{ kind, value }` records, as in the generated type.
 - The two lines `// without …` and `// with …` hold the text of the unwrap or of the entry as the author wrote it. For an entry, the name of the selection in `data` and `: ` stand before each type.
-- An entry for a layer inside a list shows two equal types, because an unwrap does not remove a layer inside a list until [pr-unwraps-go-through-lists.md](../../pending/async-enum/pr-unwraps-go-through-lists.md) is built.
+- An entry for a layer inside a list shows two types too, because an unwrap removes a layer inside a list ([pr-unwraps-go-through-lists.md](./pr-unwraps-go-through-lists.md)).
 
 ### The signatures
 

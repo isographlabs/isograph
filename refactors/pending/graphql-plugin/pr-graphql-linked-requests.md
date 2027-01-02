@@ -51,7 +51,7 @@ const idOf = (self: Async<Result<Option<Pet>>>): string | null =>
     : null;
 ```
 
-The compiler generates the path from the plan, including the variants of enums that an app declares. The step sends no object request on a branch without an object. For `Cell<Async<Result<Pet>>>` the runtime constructs the plan again on each new cell value and disposes the old step. [The list plan](../async-enum/pr-braces-are-on-each-item-of-a-list.md) gives the runtime the same job per item. When a variant contains a list or cell, the plugin follows the nested plan for the items or cell value. With the proposed `PlanStep::Layer`, that plan is `LayerStep.nested`. The runtime visits array items in order and replaces the previous requests when the cell changes. Cleanup disposes the requests of the current items.
+The compiler generates the path from the plan, including the variants of enums that an app declares. The step sends no object request on a branch without an object. For `Cell<Async<Result<Pet>>>` the runtime constructs the plan again on each new cell value and disposes the old step. [A list](../../past/async-enum/pr-braces-are-on-each-item-of-a-list.md) gives the runtime the same job per item. When a variant contains a list or cell, the plugin follows the nested plan for the items or cell value. That plan is `LayerStep.nested` of its `PlanStep::Layer`. The runtime visits array items in order and replaces the previous requests when the cell changes. Cleanup disposes the requests of the current items.
 
 ## Open decision and scope
 

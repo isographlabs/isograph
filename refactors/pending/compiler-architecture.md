@@ -105,7 +105,7 @@ pub fn record_key_type(record: &EntityType, key: ValueKeyName) -> Result<IsoType
 - The memos of the types check that the entities in a type exist and have that many type arguments. Until then, a type from a literal and a type from a plugin are the same unchecked `IsoType`.
 - The payload functions take the record, so the payload of `Some` on `Option<Pet>` is `Pet`. The memos by name, which contain `T`, are private.
 - The checked type of a member is a memo of its own, for two reasons. A mistake in one member does not hide the others. And `struct A { b: B }` with `struct B { a: A }` would be a cycle in Pico if the definition contained the checked types.
-- The key of a struct is a field. `field_target` below is the record that a selection on the key reads, and `record_key_type` is the type of its value. The two differ for `terms: Array<Term>`, where a selection reads `Term`. No type has a variant for "a key or a variant".
+- The key of a struct is a field. `field_target` below and `record_key_type` both return its declared type. For `terms: Array<Term>`, that is `Array<Term>`, and the braces after `terms` are on each `Term`. No type has a variant for "a key or a variant".
 
 ## Definitions: fields
 
@@ -133,8 +133,7 @@ The other questions take the key:
 ```rust
 // from crates/isograph_compiler/src/selectable_definition.rs
 /// The record that a selection set on the field reads. `None` when the field
-/// has no `to`. `Some(Err(_))` when the type after `to` has an error. For a key
-/// of the type `Array<X>` this is `X`.
+/// has no `to`. `Some(Err(_))` when the type after `to` has an error.
 #[memo]
 pub fn field_target(field: SelectableKey) -> Option<DiagnosticResult<IsoType>>;
 
@@ -148,8 +147,8 @@ pub fn field_type_parameters(field: SelectableKey) -> DiagnosticResult<Box<Slice
 pub fn field_argument_definitions(field: SelectableKey) -> DiagnosticResult<Vec<ArgumentDefinition>>;
 #[memo]
 pub fn field_directive_set(field: SelectableKey) -> DiagnosticResult<SelectableDeclarationDirectiveSet>;
-/// What a step of `field` calls: the function of the project, `selectMember`
-/// or `selectListMember`.
+/// What a step of `field` calls: the function of the project or
+/// `selectMember`.
 #[memo]
 pub fn field_function(field: SelectableKey) -> DiagnosticResult<SelectableFunction>;
 

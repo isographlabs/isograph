@@ -15,7 +15,7 @@ On January 2, 2027, GitHub reports conflicts with `i2` for [#2468](https://githu
 - [#2481](https://github.com/isographlabs/isograph/pull/2481), enums: write it again, smaller. The proposed response check needs generated list depth.
 - [#2482](https://github.com/isographlabs/isograph/pull/2482), custom scalars: write it again, smaller.
 - [#2484](https://github.com/isographlabs/isograph/pull/2484), input objects: write it again after enums.
-- [#2485](https://github.com/isographlabs/isograph/pull/2485), unions: write it again after object types without an ID and the list PRs.
+- [#2485](https://github.com/isographlabs/isograph/pull/2485), unions: write it again after object types without an ID and [the PR in which the plugin declares a list](./async-enum/pr-graphql-list-fields-declare-their-list.md).
 - [#2486](https://github.com/isographlabs/isograph/pull/2486), interfaces: write it again after unions.
 - [#2487](https://github.com/isographlabs/isograph/pull/2487), a request that starts at a union or an interface: write it again, last.
 
@@ -168,7 +168,7 @@ pet("pet-3") { stats { cuteness } }
 
 The [object identity PR](./graphql-plugin/pr-graphql-object-identity.md) uses the same record operations for both kinds of ID.
 
-It waits for the generated list depth, because the ID contains the position in each list. For a list such as `PetConnection.edges`, it also waits for the three list PRs.
+It waits for the generated list depth, because the ID contains the position in each list. For a list such as `PetConnection.edges`, it also waits for the PR in which the plugin declares the list.
 
 ### A query for an object that a field of the project leads to, #2471
 
@@ -298,7 +298,7 @@ search("ki", Option.None) {
 
 Finding: write it again. I am sure about the changes. The handling of an unknown type is my reading of [fetch.ts](../../crates/graphql_plugin/src/fetch.ts), not a test.
 
-It waits for object types without an ID, because a member of a union can be one. It waits for the three list PRs, because both unions of the demo schema are in lists.
+It waits for object types without an ID, because a member of a union can be one. It waits for the PR in which the plugin declares the list, because both unions of the demo schema are in lists.
 
 ### Interfaces, #2486
 
@@ -347,11 +347,7 @@ It waits for the new forms of [#2471](https://github.com/isographlabs/isograph/p
 
 ## An order of work
 
-The three list changes remain pending on `i2`. Each builds on the previous one.
-
-1. [Braces select fields on each item](./async-enum/pr-braces-are-on-each-item-of-a-list.md), including the items in the payload of `Result.Ok`.
-2. [Unwraps reach fields inside lists](./async-enum/pr-unwraps-go-through-lists.md), so each pet's `name` can become a string.
-3. [The GraphQL plugin declares the list](./async-enum/pr-graphql-list-fields-declare-their-list.md) as `Cell<Async<Result<Array<Pet>>>>` for `[Pet!]!`. The reader can then get an array of objects. Nullable items and nested lists of objects still need changes to how the plugin stores a response.
+Braces and unwraps go through lists on `i2` ([PR 2572](https://github.com/isographlabs/isograph/pull/2572)). One list change is pending: [the GraphQL plugin declares the list](./async-enum/pr-graphql-list-fields-declare-their-list.md) as `Cell<Async<Result<Array<Pet>>>>` for `[Pet!]!`. The reader can then get an array of objects. Nullable items and nested lists of objects still need changes to how the plugin stores a response.
 
 Several changes can proceed independently of the list work.
 
@@ -362,9 +358,9 @@ Several changes can proceed independently of the list work.
 
 The rest depends on which types a query uses.
 
-- Objects without an ID need the generated list depth for IDs that include a position. Reading pet names through `Query.pets` in the demo also needs the three list changes for `PetConnection.edges`, an input object for `PetFilter` and enums for `Species` and `PetOrder`.
-- Other forms of lists of objects, such as `[Pet]!` and `[VetVisit!]`, need the three list changes and the generated list depth.
-- Unions need objects without an ID and the three list changes for the demo. Interfaces build on unions. The demo also needs a custom scalar for `Activity.time`.
+- Objects without an ID need the generated list depth for IDs that include a position. Reading pet names through `Query.pets` in the demo also needs this list change for `PetConnection.edges`, an input object for `PetFilter` and enums for `Species` and `PetOrder`.
+- Other forms of lists of objects, such as `[Pet]!` and `[VetVisit!]`, need this list change and the generated list depth.
+- Unions need objects without an ID and this list change for the demo. Interfaces build on unions. The demo also needs a custom scalar for `Activity.time`.
 - A request that starts at a union or an interface needs interfaces and the query for a linked client field. Q123 depends on the answer to Q122.
 
 [#2474](https://github.com/isographlabs/isograph/pull/2474) has no place in this order, because no step needs it.

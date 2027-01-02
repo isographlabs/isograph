@@ -1,6 +1,6 @@
 # Nullable and nested lists of GraphQL objects
 
-The plugin accepts any arrangement of lists and nullable values around an object it supports. This PR needs [generated list depth](./pr-graphql-list-depth.md) and [the three list changes ending with the declaration of `[T!]!`](../async-enum/pr-graphql-list-fields-declare-their-list.md). It can land before or after [objects without IDs](./pr-graphql-object-identity.md).
+The plugin accepts any arrangement of lists and nullable values around an object it supports. This PR needs [generated list depth](./pr-graphql-list-depth.md) and [the declaration of `[T!]!`](../async-enum/pr-graphql-list-fields-declare-their-list.md). It can land before or after [objects without IDs](./pr-graphql-object-identity.md).
 
 ## What a reader gets
 

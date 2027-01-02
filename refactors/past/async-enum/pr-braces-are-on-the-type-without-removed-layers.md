@@ -299,7 +299,7 @@ No question of this PR needs the owner before the build.
 - A field in braces on a layer that stays is on the type that the value has. With `field<T> Async<T>.unwrap to T`, the braces after `chart` in `=> Cell* Result* { chart { unwrap { weight } } }` are on `Async<Result<Chart>>`, and the braces after `unwrap` are on `Chart`, because `Result*` removes the `Result` that `unwrap` returns. A field that is declared on `Async<Chart>` is an error there.
 - A `Cell` inside an enum layer, as in `Option<Cell<Kennel>>`, is not taken off, because no step of a plan constructs on the value of such a cell. The braces after the arm `Some` are on `Cell<Kennel>`, with and without `Cell*`.
 - A layer inside an `Array` is not removed.
-- The `Cell` of a member of a struct is removed for braces from [pr-member-braces-select-from-the-value-in-a-cell.md](../../pending/async-enum/pr-member-braces-select-from-the-value-in-a-cell.md) on, which puts `constructOnCellValue` around `selectMember`.
+- The `Cell` of a member of a struct is removed for braces from [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md) on, whose plan has a step with `constructOnCellValue` after the one with `selectMember`.
 - The quick fix that wraps a selection in another field compares with the declared type of that field, because `fields_with_targets` is a memo for one record and has no unwraps. It is offered for a field without a layer only.
 - No reader of a demo gets braces below an enum unwrap. The compile case `graphql-braces-after-removed-layers` runs them against a server.
 - `loadMoreTerms` selects its `match` without an alias, so the key of the object is `presidentsConnection`.

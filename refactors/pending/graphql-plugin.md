@@ -100,7 +100,7 @@ The [request generator](../../crates/graphql_plugin/src/request.rs) reads the ex
 
 ### Requests
 
-[PetsApp](../../demos/pets/src/PetsApp.tsx) passes `graphqlStore` and `graphqlFetch` to the top-level `fn` for [PetPage](../../demos/pets/src/PetPage.tsx). The [generated query](../../demos/pets/src/__isograph/plugins/graphql/requests/Query_b8740c3be78424a3.ts) includes the fields selected by the card.
+[PetsApp](../../demos/pets/src/PetsApp.tsx) passes `graphqlStore` and `graphqlFetch` to the top-level `fn` for [PetPage](../../demos/pets/src/PetPage.tsx). The [generated query](../../demos/pets/src/__isograph/plugins/graphql/requests/Query_aecb344ab304b838.ts) includes the fields selected by the card.
 
 ```graphql
 query ($v0: ID!) {
@@ -110,7 +110,7 @@ query ($v0: ID!) {
 
 For Makayla, `$v0` is `"pet-1"`. The [request step](../../crates/graphql_plugin/src/fetch.ts) writes her name to the [store](../../crates/graphql_plugin/src/store.ts) under `["Pet", "pet-1", "name", {}]`. The [generated reader for `Pet.name`](../../demos/pets/src/__isograph/plugins/graphql/entities/Pet/fields/name.ts) uses the same key on the home page and the pet page.
 
-[Show more](../../demos/pets/src/ShowMore.tsx) calls the nested `fn` for [PetDetails](../../demos/pets/src/PetDetails.tsx). Its [query](../../demos/pets/src/__isograph/plugins/graphql/requests/Pet_6cab4ba4fbdda96c.ts) asks for `favoritePhrase` and `nicknames` through `node(id: $id)`. This lookup requires the object to implement `Node` and the query type to provide [a compatible `node` field](../../docs-website/docs/plugins/graphql-reference.md#nested-fn).
+[Show more](../../demos/pets/src/ShowMore.tsx) calls the nested `fn` for [PetDetails](../../demos/pets/src/PetDetails.tsx). Its [query](../../demos/pets/src/__isograph/plugins/graphql/requests/Pet_6803eec4b609c743.ts) asks for `favoritePhrase` and `nicknames` through `node(id: $id)`. This lookup requires the object to implement `Node` and the query type to provide [a compatible `node` field](../../docs-website/docs/plugins/graphql-reference.md#nested-fn).
 
 ## 3. Pull requests
 
