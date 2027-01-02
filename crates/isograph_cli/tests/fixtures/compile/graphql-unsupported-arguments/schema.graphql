@@ -1,8 +1,8 @@
 scalar Time
 
-enum Species {
-  CAT
-  DOG
+enum Order {
+  NAME
+  created_asc
 }
 
 input PetFilter {
@@ -13,9 +13,9 @@ type Query {
   time(value: Time!): Int
   timeOrNull(value: Time): Int
   times(value: [Time!]!): Int
-  species(value: Species!): Int
-  speciesOrNull(value: Species): Int
-  speciesList(value: [Species!]!): Int
+  order(value: Order!): Int
+  orderOrNull(value: Order): Int
+  orders(value: [Order!]!): Int
   filter(value: PetFilter!): Int
   filterOrNull(value: PetFilter): Int
   filters(value: [PetFilter!]!): Int

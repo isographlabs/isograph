@@ -1,0 +1,125 @@
+# fn(dog: Species, none: Option<Species>, list: Array<Option<Species>>) => Page(dog, none, list)
+
+Arguments: [
+  { kind: 'Species.DOG', value: null },
+  { kind: 'Option.None', value: null },
+  [
+    {
+      kind: 'Option.Some',
+      value: { kind: 'Species.DOG', value: null }
+    },
+    { kind: 'Option.None', value: null }
+  ]
+]
+
+## The first call
+
+Request 1:
+query ($v0: Species, $v1: Species!, $v2: [Species]!) {
+  species__v1: species(value: $v1)
+  species____value___e_DOG: species(value: DOG)
+  speciesList__v2: speciesList(value: $v2)
+  speciesList____value___a__5b_24v1_2c_20_24v0_5d: speciesList(value: [$v1, $v0])
+  speciesList____value___a__5bDOG_2c_20null_5d: speciesList(value: [DOG, null])
+  speciesOrCat
+  speciesOrCat__v0: speciesOrCat(value: $v0)
+  speciesOrNull
+  speciesOrNull__v0: speciesOrNull(value: $v0)
+  speciesOrNull__v1: speciesOrNull(value: $v1)
+  speciesOrNull____value___e_CAT: speciesOrNull(value: CAT)
+}
+Variables: { v1: 'DOG', v2: [ 'DOG', null ] }
+Response: {
+  data: {
+    species__v1: '"DOG"',
+    species____value___e_DOG: '"DOG"',
+    speciesList__v2: '["DOG",null]',
+    speciesList____value___a__5b_24v1_2c_20_24v0_5d: '["DOG",null]',
+    speciesList____value___a__5bDOG_2c_20null_5d: '["DOG",null]',
+    speciesOrCat: '"CAT"',
+    speciesOrCat__v0: '"CAT"',
+    speciesOrNull: 'omitted',
+    speciesOrNull__v0: 'omitted',
+    speciesOrNull__v1: '"DOG"',
+    speciesOrNull____value___e_CAT: '"CAT"'
+  }
+}
+
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'species:value="DOG"': '"DOG"',
+      'speciesList:value=["DOG",null]': '["DOG",null]',
+      speciesOrCat: '"CAT"',
+      speciesOrNull: 'omitted',
+      'speciesOrNull:value="DOG"': '"DOG"',
+      'speciesOrNull:value="CAT"': '"CAT"'
+    }
+  }
+}
+
+Page: {
+  defaultOfALiteral: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"CAT"' } },
+  defaultOfAParameter: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"CAT"' } },
+  literal: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"DOG"' } },
+  literalInAnOption: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"CAT"' } },
+  literalList: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '["DOG",null]' }
+  },
+  noLiteral: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
+  noParameter: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
+  parameter: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"DOG"' } },
+  parameterInAnOption: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '"DOG"' } },
+  parameterList: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '["DOG",null]' }
+  },
+  parametersInAList: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '["DOG",null]' }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'species:value="DOG"': '"DOG"',
+      'speciesList:value=["DOG",null]': '["DOG",null]',
+      speciesOrCat: '"CAT"',
+      speciesOrNull: 'omitted',
+      'speciesOrNull:value="DOG"': '"DOG"',
+      'speciesOrNull:value="CAT"': '"CAT"'
+    }
+  }
+}
+
+Page: as after the first call

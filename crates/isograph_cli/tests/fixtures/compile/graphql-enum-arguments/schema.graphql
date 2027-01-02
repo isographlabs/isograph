@@ -1,0 +1,18 @@
+"""
+What a pet is
+"""
+enum Species {
+  "It purrs."
+  CAT
+}
+
+extend enum Species {
+  DOG
+}
+
+type Query {
+  species(value: Species!): String!
+  speciesOrNull(value: Species): String!
+  speciesOrCat(value: Species = CAT): String!
+  speciesList(value: [Species]!): String!
+}

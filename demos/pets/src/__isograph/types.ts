@@ -91,6 +91,13 @@ export type Pet = {
 };
 export type PetConnection = PetConnection__entity;
 export type PetEdge = PetEdge__entity;
+export type PetOrder = {
+  readonly kind: 'PetOrder.AGE';
+  readonly value: null;
+} | {
+  readonly kind: 'PetOrder.NAME';
+  readonly value: null;
+};
 export type PetStats = PetStats__entity;
 export type Query = Query__entity;
 export type Result<$2$T> =
@@ -111,6 +118,13 @@ export type SourcePosition = {
   readonly line: number;
 } & {
   readonly [nominal]: readonly ['SourcePosition'];
+};
+export type Species = {
+  readonly kind: 'Species.CAT';
+  readonly value: null;
+} | {
+  readonly kind: 'Species.DOG';
+  readonly value: null;
 };
 export type VetVisit = {
   readonly id: string;

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, Location, SelectableName,
-    TextSource, VariableName,
+    TextSource, VariableName, VariantName,
 };
 use intern::{Lookup, string_key::Intern};
 use iso_types::ROOT;
@@ -253,6 +253,7 @@ enum RequestArgument {
     Variable(VariableIndex),
     String(String),
     Literal(String),
+    Enum(VariantName),
     List(Vec<RequestArgument>),
 }
 
@@ -261,6 +262,7 @@ fn argument_text(argument: &RequestArgument) -> String {
         RequestArgument::Variable(index) => format!("${index}"),
         RequestArgument::String(value) => serde_json::Value::from(value.as_str()).to_string(),
         RequestArgument::Literal(text) => text.clone(),
+        RequestArgument::Enum(value) => value.to_string(),
         RequestArgument::List(items) => format!(
             "[{}]",
             items
@@ -277,6 +279,7 @@ fn argument_alias(argument: &RequestArgument) -> String {
         RequestArgument::Variable(index) => format!("v_{index}"),
         RequestArgument::String(value) => format!("s_{}", escaped_alias(value)),
         RequestArgument::Literal(value) => format!("l_{}", escaped_alias(value)),
+        RequestArgument::Enum(value) => format!("e_{}", escaped_alias(value.lookup())),
         RequestArgument::List(_) => format!("a_{}", escaped_alias(&argument_text(argument))),
     }
 }
@@ -292,6 +295,7 @@ fn argument_metadata(argument: &RequestArgument) -> String {
         RequestArgument::String(_) | RequestArgument::Literal(_) => {
             ("Literal", "value", argument_text(argument))
         }
+        RequestArgument::Enum(value) => ("Enum", "value", format!("'{value}'")),
         RequestArgument::List(items) => (
             "List",
             "items",
@@ -611,6 +615,7 @@ fn request_argument(
             let payload = variant.payload.as_ref()?;
             return request_argument(variables, payload, &GraphQLType::NonNull(inner.clone()));
         }
+        (ArgumentValue::Variant(variant), _) => RequestArgument::Enum(variant.variant),
         (ArgumentValue::List(values), GraphQLType::NonNull(NonNullType::List(item))) => {
             RequestArgument::List(
                 values

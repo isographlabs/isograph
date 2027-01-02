@@ -20,13 +20,15 @@ use prelude::Postfix;
 use serde::Deserialize;
 use typescript_artifacts::TypeScriptArtifact;
 
+mod graphql_input;
 mod graphql_schema;
 mod request;
 
+use crate::graphql_input::{input_entity, input_file};
 use crate::graphql_schema::{
-    GraphQLType, Identity, NonNullType, ObjectField, has_id, list_depth, object_description,
+    GraphQLType, Identity, NonNullType, ObjectField, has_id, is_supported_enum, list_depth,
     object_field, object_field_description, object_field_location, object_fields, object_identity,
-    object_location, object_names, parsed_schema, query_type,
+    parsed_schema, query_type, type_description, type_location, type_names,
 };
 use crate::request::{Request, requests};
 
@@ -77,9 +79,10 @@ const FETCH_FILES: [(&str, &str); 6] = [
 /// is the ID that the store makes from the path to the object. A field reads from
 /// the global `graphqlStore`. The plugin defines only fields whose type is a
 /// built-in scalar or an object type, or lists of them. The types of their
-/// arguments are built-in scalars or lists of them. A selection of another field
-/// of the schema is an error with the type that the plugin does not support. The
-/// types, the fields and their parameters have the descriptions of the schema.
+/// arguments are built-in scalars, enums or lists of them. An enum of the schema
+/// is an enum in iso. A selection of another field of the schema is an error with
+/// the type that the plugin does not support. The types, the fields and their
+/// parameters have the descriptions of the schema.
 ///
 /// The first step of each plan of a `fn` that constructs a field of the query
 /// type sends a request with the global `graphqlFetch` and writes the response
@@ -138,6 +141,14 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             .wrap_some()
             .wrap_ok();
         }
+        if let Some(value) = input_entity(db, client, config, name) {
+            return WithFiles {
+                value,
+                files: Vec::new(),
+            }
+            .wrap_some()
+            .wrap_ok();
+        }
         let Some(identity) = object_identity(db, client, config, name).dereference() else {
             return None.wrap_ok();
         };
@@ -164,7 +175,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         };
         WithFiles {
             value: Entity {
-                description: object_description(db, client, config, name).dereference(),
+                description: type_description(db, client, config, name).dereference(),
                 type_parameters: Vec::new(),
                 body,
             },
@@ -179,8 +190,11 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         client: ClientId,
         config: &GraphQLConfig,
     ) -> DiagnosticResult<Vec<EntityName>> {
-        object_names(db, client, config)
-            .filter(|name| object_identity(db, client, config, name.dereference()).is_some())
+        type_names(db, client, config)
+            .filter(|name| {
+                object_identity(db, client, config, *name).is_some()
+                    || *is_supported_enum(db, client, config, *name)
+            })
             .chain([STORE, FETCH].map(|name| name.intern().to()))
             .collect::<Vec<_>>()
             .wrap_ok()
@@ -229,7 +243,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             text: convert,
             mut functions,
         } = output_conversion(db, client, config, type_);
-        functions.insert("readField");
+        functions.insert(ConversionFunction::BuiltIn("readField"));
         let args = field
             .arguments
             .iter()
@@ -271,6 +285,12 @@ export const {export} = readField(graphqlField, {convert});
             format!("entities/{entity}/fields/{name}").as_str(),
             TypeScriptArtifact(text.to()),
         );
+        let input_files = functions.iter().filter_map(|function| match function {
+            ConversionFunction::BuiltIn(_) => None,
+            ConversionFunction::Input(name) => {
+                input_file(db, client, config, name.dereference()).wrap_some()
+            }
+        });
         let field = Field {
             description: descriptions.and_then(|descriptions| descriptions.field),
             parent: entity_type(entity, Vec::new()),
@@ -282,7 +302,7 @@ export const {export} = readField(graphqlField, {convert});
         };
         WithFiles {
             value: field,
-            files: file.wrap_vec(),
+            files: std::iter::once(file).chain(input_files).collect(),
         }
         .wrap_some()
         .wrap_ok()
@@ -312,7 +332,7 @@ export const {export} = readField(graphqlField, {convert});
         config: &GraphQLConfig,
         entity: EntityName,
     ) -> Option<DefinitionLocation> {
-        object_location(db, client, config, entity)
+        type_location(db, client, config, entity)
     }
 
     fn field_location<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -444,10 +464,12 @@ fn signature<'a, TProfile: CompilationProfile>(
             let (name, type_) = (argument.name, argument.type_.reference());
             FieldParameter {
                 name,
-                type_: iso_type(type_, &scalar_type).ok_or(UnsupportedType {
-                    argument: name.wrap_some(),
-                    type_,
-                })?,
+                type_: iso_type(type_, &|name| input_type(db, client, config, name)).ok_or(
+                    UnsupportedType {
+                        argument: name.wrap_some(),
+                        type_,
+                    },
+                )?,
                 source: ParameterSource::Caller,
                 description: None,
             }
@@ -513,6 +535,20 @@ fn scalar_type(name: EntityName) -> Option<IsoType> {
     scalar(name).map(|scalar| entity_type(scalar.intern().to(), Vec::new()))
 }
 
+fn input_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Option<IsoType> {
+    scalar_type(name).or_else(|| {
+        is_supported_enum(db, client, config, name)
+            .dereference()
+            .to_option()
+            .map(|()| entity_type(name, Vec::new()))
+    })
+}
+
 fn scalar(name: EntityName) -> Option<&'static str> {
     match name.lookup() {
         "String" | "ID" => STRING.wrap_some(),
@@ -526,12 +562,18 @@ fn scalar(name: EntityName) -> Option<&'static str> {
 /// it.
 struct Code {
     text: String,
-    functions: BTreeSet<&'static str>,
+    functions: BTreeSet<ConversionFunction>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum ConversionFunction {
+    BuiltIn(&'static str),
+    Input(EntityName),
 }
 
 impl Code {
     fn passed_to(mut self, function: &'static str) -> Self {
-        self.functions.insert(function);
+        self.functions.insert(ConversionFunction::BuiltIn(function));
         Self {
             text: format!("{function}({})", self.text),
             functions: self.functions,
@@ -540,10 +582,17 @@ impl Code {
 }
 
 /// `folder` is the path from the generated file to the folder of the plugin.
-fn imports(functions: &BTreeSet<&'static str>, folder: &str) -> String {
+fn imports(functions: &BTreeSet<ConversionFunction>, folder: &str) -> String {
     functions
         .iter()
-        .map(|function| format!("import {{ {function} }} from '{folder}/{function}';\n"))
+        .map(|function| match function {
+            ConversionFunction::BuiltIn(name) => {
+                format!("import {{ {name} }} from '{folder}/{name}';\n")
+            }
+            ConversionFunction::Input(name) => {
+                format!("import {{ {name}$input }} from '{folder}/entities/{name}/input';\n")
+            }
+        })
         .collect::<Vec<_>>()
         .concat()
 }
@@ -566,7 +615,7 @@ fn output_conversion<TProfile: CompilationProfile>(
             },
             None if *has_id(db, client, config, name) => Code {
                 text: format!("outputRecord<import('../../../../../types').{name}>"),
-                functions: BTreeSet::from(["outputRecord"]),
+                functions: BTreeSet::from([ConversionFunction::BuiltIn("outputRecord")]),
             },
             None => Code {
                 text: format!("(value) => value as import('../../../../../types').{name}"),
@@ -578,10 +627,21 @@ fn output_conversion<TProfile: CompilationProfile>(
 
 /// Makes the value for the server from the value of an argument of `type_`.
 fn input_conversion(type_: &GraphQLType) -> Code {
-    conversion(type_, "inputList", "inputOption", &|_| Code {
-        text: "(value) => value".to_owned(),
-        functions: BTreeSet::new(),
-    })
+    conversion(
+        type_,
+        "inputList",
+        "inputOption",
+        &|name| match scalar(name) {
+            Some(_) => Code {
+                text: "(value) => value".to_owned(),
+                functions: BTreeSet::new(),
+            },
+            None => Code {
+                text: format!("{name}$input"),
+                functions: BTreeSet::from([ConversionFunction::Input(name)]),
+            },
+        },
+    )
 }
 
 fn conversion(

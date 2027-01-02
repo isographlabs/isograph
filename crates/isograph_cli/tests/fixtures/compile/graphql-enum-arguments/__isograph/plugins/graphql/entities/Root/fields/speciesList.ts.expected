@@ -1,0 +1,11 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { GraphQLField } from '../../../cellOf';
+import type { FieldName } from '../../../graphQLFieldKey';
+import { inputList } from '../../../inputList';
+import { inputOption } from '../../../inputOption';
+import { readField } from '../../../readField';
+import { Species$input } from '../../../entities/Species/input';
+
+export const graphqlField = { type: 'Query' as TypeName, field: 'speciesList' as FieldName, args: [{ name: 'value' as ArgumentName, convert: inputList(inputOption(Species$input)) }], link: null, listDepth: 0 as ListDepth } satisfies GraphQLField;
+export const Root$speciesList = readField(graphqlField, (value) => value as string);

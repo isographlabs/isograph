@@ -5,15 +5,18 @@ use common_lang_types::{
     SelectableName, VariableName,
 };
 use graphql_schema_parser::{
-    Description, FieldDefinition, ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation,
-    NullableTypeAnnotation, ObjectTypeDefinition, OperationType, ParsedSchema, TypeAnnotation,
-    TypeDefinition, TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension,
-    TypeSystemExtension, parse_schema,
+    Description, EntityNameWrapper, EnumTypeDefinition, EnumValueDefinition, FieldDefinition,
+    ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation, NullableTypeAnnotation,
+    ObjectTypeDefinition, OperationType, ParsedSchema, TypeAnnotation, TypeDefinition,
+    TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension,
+    parse_schema,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::ROOT;
-use isograph_compiler::{ClientId, CompilationProfile, IsographDb, file_contents, plugin_file};
+use isograph_compiler::{
+    ClientId, CompilationProfile, IsographDb, file_contents, plugin_file, variant_name_error,
+};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
@@ -155,29 +158,53 @@ fn definitions<'a, TProfile: CompilationProfile>(
     definitions_in_files(db, client, config).map(|(_, definition)| definition)
 }
 
-fn object_definition<'a, TProfile: CompilationProfile>(
+struct TypeHeader<'a> {
+    path: RelativePathToSourceFile,
+    name: &'a WithSpan<EntityNameWrapper>,
+    description: Option<&'a WithSpan<Description>>,
+}
+
+fn type_headers<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     config: &'a GraphQLConfig,
-    name: EntityName,
-) -> Option<(RelativePathToSourceFile, &'a ObjectTypeDefinition)> {
-    definitions_in_files(db, client, config).find_map(|(path, definition)| match definition {
+) -> impl Iterator<Item = TypeHeader<'a>> + use<'a, TProfile> {
+    definitions_in_files(db, client, config).filter_map(|(path, definition)| match definition {
         TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
-            TypeDefinition::Object(object),
-        )) if object.name.item.0 == name => (path, object).wrap_some(),
+            TypeDefinition::Object(ObjectTypeDefinition {
+                name, description, ..
+            })
+            | TypeDefinition::Enum(EnumTypeDefinition {
+                name, description, ..
+            }),
+        )) => TypeHeader {
+            path,
+            name,
+            description: description.as_ref(),
+        }
+        .wrap_some(),
         _ => None,
     })
 }
 
-pub(crate) fn object_location<TProfile: CompilationProfile>(
+fn type_header<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+    name: EntityName,
+) -> Option<TypeHeader<'a>> {
+    type_headers(db, client, config).find(|header| header.name.item.0 == name)
+}
+
+pub(crate) fn type_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     name: EntityName,
 ) -> Option<DefinitionLocation> {
-    object_definition(db, client, config, name).map(|(path, object)| DefinitionLocation {
-        path,
-        span: FileSpan(object.name.location),
+    type_header(db, client, config, name).map(|header| DefinitionLocation {
+        path: header.path,
+        span: FileSpan(header.name.location),
     })
 }
 
@@ -194,17 +221,47 @@ pub(crate) fn object_field_location<TProfile: CompilationProfile>(
     })
 }
 
-pub(crate) fn object_names<'a, TProfile: CompilationProfile>(
+pub(crate) fn type_names<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     config: &'a GraphQLConfig,
 ) -> impl Iterator<Item = EntityName> + use<'a, TProfile> {
-    definitions(db, client, config).filter_map(|definition| match definition {
-        TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
-            TypeDefinition::Object(object),
-        )) => object.name.item.0.wrap_some(),
-        _ => None,
-    })
+    type_headers(db, client, config).map(|header| header.name.item.0)
+}
+
+pub(crate) fn enum_values<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+    name: EntityName,
+) -> impl Iterator<Item = &'a EnumValueDefinition> {
+    definitions(db, client, config)
+        .filter_map(|definition| match definition {
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                TypeDefinition::Enum(definition),
+            )) => (definition.name.item.0, definition.values.reference()).wrap_some(),
+            TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                TypeExtension::Enum(extension),
+            )) => (extension.name.item.0, extension.values.reference()).wrap_some(),
+            _ => None,
+        })
+        .filter(move |(definition, _)| *definition == name)
+        .flat_map(|(_, values)| values)
+        .map(|value| value.item.reference())
+}
+
+#[memo]
+pub(crate) fn is_supported_enum<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> bool {
+    let is_variant_name = |value: &EnumValueDefinition| {
+        variant_name_error(value.value.item.0.unchecked_conversion()).is_none()
+    };
+    let mut values = enum_values(db, client, config, name);
+    values.next().is_some_and(is_variant_name) && values.all(is_variant_name)
 }
 
 fn field_definitions<'a, TProfile: CompilationProfile>(
@@ -291,17 +348,18 @@ pub(crate) fn object_field_description<TProfile: CompilationProfile>(
 }
 
 #[memo]
-pub(crate) fn object_description<TProfile: CompilationProfile>(
+pub(crate) fn type_description<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     name: EntityName,
 ) -> Option<DescriptionValue> {
-    let (_, object) = object_definition(db, client, config, name)?;
-    description_value(object.description.as_ref())
+    description_value(type_header(db, client, config, name)?.description)
 }
 
-fn description_value(description: Option<&WithSpan<Description>>) -> Option<DescriptionValue> {
+pub(crate) fn description_value(
+    description: Option<&WithSpan<Description>>,
+) -> Option<DescriptionValue> {
     description.map(|description| description.item.0)
 }
 
@@ -352,7 +410,15 @@ pub(crate) fn object_identity<TProfile: CompilationProfile>(
     if has_id(db, client, config, name).dereference() {
         return Identity::Id.wrap_some();
     }
-    object_definition(db, client, config, name)?;
+    let is_object = definitions(db, client, config).any(|definition| {
+        matches!(
+            definition,
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                TypeDefinition::Object(object),
+            )) if object.name.item.0 == name
+        )
+    });
+    is_object.to_option()?;
     if name != *query_type(db, client, config) {
         return Identity::Path.wrap_some();
     }

@@ -375,6 +375,6 @@ Field `Pet.taglin` is not defined.
 
 The plugin only makes queries. It has no mutations and no subscriptions. Each call loads its own data. If each of the 100 pets in a list loads its own details, the app sends 100 requests. A response with a non-null `errors` member counts as failed, even if most of its data is there.
 
-You can't select every field yet. Enums, custom scalars, interfaces and unions are missing, and so are arguments that are enums or input objects. The compiler reports an error if you try.
+You can't select every field yet. Fields whose type is an enum, a custom scalar, an interface or a union are missing, and so are fields with an argument that is a custom scalar or an input object. The compiler reports an error if you try.
 
 In a few cases, the compiler reports nothing and the page never stops loading. [The reference](./graphql-reference.md#what-does-not-work-yet) lists them, so look there first if that happens to you.

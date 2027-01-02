@@ -1,0 +1,89 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import type { GraphQLVariableIndex } from '../validateGraphqlResponse';
+import { sendRequest } from '../fetch';
+import { inputList } from '../inputList';
+import { inputOption } from '../inputOption';
+import { Species$input } from '../entities/Species/input';
+
+export const request = sendRequest("query ($v0: Species, $v1: Species!, $v2: [Species]!) { species__v1: species(value: $v1) species____value___e_DOG: species(value: DOG) speciesList__v2: speciesList(value: $v2) speciesList____value___a__5b_24v1_2c_20_24v0_5d: speciesList(value: [$v1, $v0]) speciesList____value___a__5bDOG_2c_20null_5d: speciesList(value: [DOG, null]) speciesOrCat speciesOrCat__v0: speciesOrCat(value: $v0) speciesOrNull speciesOrNull__v0: speciesOrNull(value: $v0) speciesOrNull__v1: speciesOrNull(value: $v1) speciesOrNull____value___e_CAT: speciesOrNull(value: CAT) }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'species__v1' as ResponseKey,
+    field: 'species' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 1 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'species____value___e_DOG' as ResponseKey,
+    field: 'species' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Enum', value: 'DOG' } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'speciesList__v2' as ResponseKey,
+    field: 'speciesList' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 2 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'speciesList____value___a__5b_24v1_2c_20_24v0_5d' as ResponseKey,
+    field: 'speciesList' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Variable', value: 1 as GraphQLVariableIndex }, { kind: 'GraphQLArgumentValue.Variable', value: 0 as GraphQLVariableIndex }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'speciesList____value___a__5bDOG_2c_20null_5d' as ResponseKey,
+    field: 'speciesList' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Enum', value: 'DOG' }, { kind: 'GraphQLArgumentValue.Literal', value: null }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'speciesOrCat' as ResponseKey,
+    field: 'speciesOrCat' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'speciesOrCat__v0' as ResponseKey,
+    field: 'speciesOrCat' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 0 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'speciesOrNull' as ResponseKey,
+    field: 'speciesOrNull' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'speciesOrNull__v0' as ResponseKey,
+    field: 'speciesOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 0 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'speciesOrNull__v1' as ResponseKey,
+    field: 'speciesOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 1 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'speciesOrNull____value___e_CAT' as ResponseKey,
+    field: 'speciesOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Enum', value: 'CAT' } }],
+    nullable: [false],
+    link: null
+  }
+], [inputOption(Species$input), Species$input, inputList(inputOption(Species$input))]);

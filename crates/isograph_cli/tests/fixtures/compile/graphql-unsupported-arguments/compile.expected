@@ -12,50 +12,50 @@ src/page.ts:6:5: `Root.timeOrNull` has an argument `value` of the type `Time`, w
     timeOrNull
     ^^^^^^^^^^
     times
-    species
+    order
 
 src/page.ts:7:5: `Root.times` has an argument `value` of the type `[Time!]!`, which the GraphQL plugin does not support yet.
     time
     timeOrNull
     times
     ^^^^^
-    species
-    speciesOrNull
+    order
+    orderOrNull
 
-src/page.ts:8:5: `Root.species` has an argument `value` of the type `Species!`, which the GraphQL plugin does not support yet.
+src/page.ts:8:5: `Root.order` has an argument `value` of the type `Order!`, which the GraphQL plugin does not support yet.
     timeOrNull
     times
-    species
-    ^^^^^^^
-    speciesOrNull
-    speciesList
+    order
+    ^^^^^
+    orderOrNull
+    orders
 
-src/page.ts:9:5: `Root.speciesOrNull` has an argument `value` of the type `Species`, which the GraphQL plugin does not support yet.
+src/page.ts:9:5: `Root.orderOrNull` has an argument `value` of the type `Order`, which the GraphQL plugin does not support yet.
     times
-    species
-    speciesOrNull
-    ^^^^^^^^^^^^^
-    speciesList
+    order
+    orderOrNull
+    ^^^^^^^^^^^
+    orders
     filter
 
-src/page.ts:10:5: `Root.speciesList` has an argument `value` of the type `[Species!]!`, which the GraphQL plugin does not support yet.
-    species
-    speciesOrNull
-    speciesList
-    ^^^^^^^^^^^
+src/page.ts:10:5: `Root.orders` has an argument `value` of the type `[Order!]!`, which the GraphQL plugin does not support yet.
+    order
+    orderOrNull
+    orders
+    ^^^^^^
     filter
     filterOrNull
 
 src/page.ts:11:5: `Root.filter` has an argument `value` of the type `PetFilter!`, which the GraphQL plugin does not support yet.
-    speciesOrNull
-    speciesList
+    orderOrNull
+    orders
     filter
     ^^^^^^
     filterOrNull
     filters
 
 src/page.ts:12:5: `Root.filterOrNull` has an argument `value` of the type `PetFilter`, which the GraphQL plugin does not support yet.
-    speciesList
+    orders
     filter
     filterOrNull
     ^^^^^^^^^^^^

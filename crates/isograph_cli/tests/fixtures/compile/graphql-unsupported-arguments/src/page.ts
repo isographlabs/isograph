@@ -5,9 +5,9 @@ export const Page = iso(`
     time
     timeOrNull
     times
-    species
-    speciesOrNull
-    speciesList
+    order
+    orderOrNull
+    orders
     filter
     filterOrNull
     filters

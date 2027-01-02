@@ -1,0 +1,633 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type {
+  ArgumentName,
+  NestedPlan,
+  ReadonlyCell,
+  SelectionName,
+  ValueIndex,
+  VariableIndex,
+} from '@isograph/runtime';
+import {
+  constructOnValueDisposable,
+  execute,
+  readFields,
+  wholeRecord,
+} from '@isograph/runtime';
+import { Page as Root__Page__resolver } from '../../../src/page.ts';
+import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
+import { Root$species as Root__species__resolver } from '../../plugins/graphql/entities/Root/fields/species';
+import { Root$speciesList as Root__speciesList__resolver } from '../../plugins/graphql/entities/Root/fields/speciesList';
+import { Root$speciesOrCat as Root__speciesOrCat__resolver } from '../../plugins/graphql/entities/Root/fields/speciesOrCat';
+import { Root$speciesOrNull as Root__speciesOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/speciesOrNull';
+import { request } from '../../plugins/graphql/requests/Query_5397f0cc3ec17c8a';
+import type { GraphQLFetch, GraphQLStore, Option, Species } from '../../types';
+
+type Type0__ItemCleanupPair = ItemCleanupPair<ReadonlyCell<unknown>>;
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
+  steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: request,
+      selfKey: null,
+      args: [
+        {
+          name: 'variables' as ArgumentName,
+          value: {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Variable',
+                index: 1 as VariableIndex,
+              },
+              {
+                kind: 'Variable',
+                index: 0 as VariableIndex,
+              },
+              {
+                kind: 'Variable',
+                index: 2 as VariableIndex,
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlFetch' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__speciesOrCat__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Object',
+            value: [
+              {
+                name: 'kind' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: null,
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__speciesOrCat__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Variable',
+            index: 1 as VariableIndex,
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__species__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Object',
+            value: [
+              {
+                name: 'kind' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: 'Species.DOG',
+                },
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: null,
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__speciesOrNull__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Object',
+            value: [
+              {
+                name: 'kind' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
+                  kind: 'Object',
+                  value: [
+                    {
+                      name: 'kind' as ArgumentName,
+                      value: {
+                        kind: 'Literal',
+                        value: 'Species.CAT',
+                      },
+                    },
+                    {
+                      name: 'value' as ArgumentName,
+                      value: {
+                        kind: 'Literal',
+                        value: null,
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__speciesList__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Object',
+                value: [
+                  {
+                    name: 'kind' as ArgumentName,
+                    value: {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  },
+                  {
+                    name: 'value' as ArgumentName,
+                    value: {
+                      kind: 'Object',
+                      value: [
+                        {
+                          name: 'kind' as ArgumentName,
+                          value: {
+                            kind: 'Literal',
+                            value: 'Species.DOG',
+                          },
+                        },
+                        {
+                          name: 'value' as ArgumentName,
+                          value: {
+                            kind: 'Literal',
+                            value: null,
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  {
+                    name: 'kind' as ArgumentName,
+                    value: {
+                      kind: 'Literal',
+                      value: 'Option.None',
+                    },
+                  },
+                  {
+                    name: 'value' as ArgumentName,
+                    value: {
+                      kind: 'Literal',
+                      value: null,
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__speciesOrNull__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Object',
+            value: [
+              {
+                name: 'kind' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: null,
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__speciesOrNull__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Variable',
+            index: 1 as VariableIndex,
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__species__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__speciesOrNull__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Object',
+            value: [
+              {
+                name: 'kind' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
+                  kind: 'Variable',
+                  index: 0 as VariableIndex,
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__speciesList__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'Variable',
+            index: 2 as VariableIndex,
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__speciesList__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
+      selfKey: null,
+      args: [
+        {
+          name: 'value' as ArgumentName,
+          value: {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Object',
+                value: [
+                  {
+                    name: 'kind' as ArgumentName,
+                    value: {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  },
+                  {
+                    name: 'value' as ArgumentName,
+                    value: {
+                      kind: 'Variable',
+                      index: 0 as VariableIndex,
+                    },
+                  },
+                ],
+              },
+              {
+                kind: 'Variable',
+                index: 1 as VariableIndex,
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__Page__resolver,
+      selfKey: null,
+      args: [
+        {
+          name: 'dog' as ArgumentName,
+          value: {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        },
+        {
+          name: 'none' as ArgumentName,
+          value: {
+            kind: 'Variable',
+            index: 1 as VariableIndex,
+          },
+        },
+        {
+          name: 'list' as ArgumentName,
+          value: {
+            kind: 'Variable',
+            index: 2 as VariableIndex,
+          },
+        },
+      ],
+      data: [
+        {
+          alias: 'defaultOfALiteral' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'defaultOfAParameter' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'literal' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+        {
+          alias: 'literalInAnOption' as SelectionName,
+          valueIndex: 4 as ValueIndex,
+        },
+        {
+          alias: 'literalList' as SelectionName,
+          valueIndex: 5 as ValueIndex,
+        },
+        {
+          alias: 'noLiteral' as SelectionName,
+          valueIndex: 6 as ValueIndex,
+        },
+        {
+          alias: 'noParameter' as SelectionName,
+          valueIndex: 7 as ValueIndex,
+        },
+        {
+          alias: 'parameter' as SelectionName,
+          valueIndex: 8 as ValueIndex,
+        },
+        {
+          alias: 'parameterInAnOption' as SelectionName,
+          valueIndex: 9 as ValueIndex,
+        },
+        {
+          alias: 'parameterList' as SelectionName,
+          valueIndex: 10 as ValueIndex,
+        },
+        {
+          alias: 'parametersInAList' as SelectionName,
+          valueIndex: 11 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'value' as SelectionName,
+        valueIndex: 12 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default (
+  globals: {
+    readonly graphqlFetch: GraphQLFetch;
+    readonly graphqlStore: GraphQLStore;
+  },
+  ...parameters: readonly [
+    dog: Species,
+    none: Option<Species>,
+    list: ReadonlyArray<Option<Species>>,
+  ]
+) =>
+  execute(getRecordPlan0(), parameters, globals, null) as ItemCleanupPair<
+    Root__Page__output_type
+  >;
