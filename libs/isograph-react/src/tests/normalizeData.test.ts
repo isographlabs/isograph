@@ -10,10 +10,14 @@ import {
 import { normalizeData } from '../core/cache';
 import { getOrCreateCacheForArtifact } from '../core/getOrCreateCacheForArtifact';
 import type { StoreLayer } from '../core/optimisticProxy';
+import { readPromise } from '../core/PromiseWrapper';
 import {
+  getNetworkRequestOptionsWithDefaults,
   readButDoNotEvaluate,
   type WithEncounteredRecords,
 } from '../core/read';
+import { subscribe } from '../core/subscribe';
+import { writeData } from '../core/writeData';
 import { createIsographEnvironment } from '../react/createIsographEnvironment';
 import type { Query__subquery__param } from './__isograph/Query/subquery/param_type';
 
@@ -37,6 +41,33 @@ export const normalizeUndefinedField = iso(`
 const normalizeUndefinedFieldEntrypoint = iso(
   `entrypoint Query.normalizeUndefinedField`,
 );
+
+test('a subscription follows a new record with the same selected name', () => {
+  const writeMe = (id: string, name: string) =>
+    writeData(
+      environment,
+      normalizeUndefinedFieldEntrypoint,
+      { me: { id, name } },
+      {},
+    );
+  const [fragment] = writeMe('1', 'Alex');
+  const names: string[] = [];
+  subscribe(
+    environment,
+    readButDoNotEvaluate(
+      environment,
+      fragment,
+      getNetworkRequestOptionsWithDefaults(),
+    ),
+    fragment,
+    ({ item }) => names.push(item.me.name),
+    readPromise(fragment.readerWithRefetchQueries).readerArtifact.readerAst,
+  );
+
+  writeMe('2', 'Alex');
+  writeMe('2', 'Sam');
+  expect(names).toEqual(['Sam']);
+});
 
 function getBaseStoreLayer(node: StoreLayer) {
   if (node.kind === 'BaseStoreLayer') {

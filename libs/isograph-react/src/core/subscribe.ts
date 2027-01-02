@@ -135,21 +135,23 @@ function callSubscriptionIfDataChanged<
     },
   );
 
+  const previousItem = subscription.encounteredDataAndRecords.item;
   const mergedItem = mergeObjectsUsingReaderAst(
     subscription.readerAst,
-    subscription.encounteredDataAndRecords.item,
+    previousItem,
     newEncounteredDataAndRecords.item,
   );
 
   logMessage(environment, () => ({
     kind: 'DeepEqualityCheck',
     fragmentReference: subscription.fragmentReference,
-    old: subscription.encounteredDataAndRecords.item,
+    old: previousItem,
     new: newEncounteredDataAndRecords.item,
-    deeplyEqual: mergedItem === subscription.encounteredDataAndRecords.item,
+    deeplyEqual: mergedItem === previousItem,
   }));
 
-  if (mergedItem !== subscription.encounteredDataAndRecords.item) {
+  subscription.encounteredDataAndRecords = newEncounteredDataAndRecords;
+  if (mergedItem !== previousItem) {
     logAnyError(
       environment,
       { situation: 'calling FragmentSubscription callback' },
@@ -157,7 +159,6 @@ function callSubscriptionIfDataChanged<
         subscription.callback(newEncounteredDataAndRecords);
       },
     );
-    subscription.encounteredDataAndRecords = newEncounteredDataAndRecords;
   }
 }
 
