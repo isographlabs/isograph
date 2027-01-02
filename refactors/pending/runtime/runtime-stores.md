@@ -88,7 +88,7 @@ The runtime asks the store exactly when `identity` is not `null`. The planner de
 - A step that only reads another value of its page has `identity: null`: a member of a struct, a variant, the object of a selection set, and a field that takes its record out of the value of the step beside it. Its result belongs to this page. The step that it reads can have an identity. For example, a request whose text depends on the page is a step of its own, with the text and the variables as `args`.
 - The step of a `fn` has no `identity`. Each page has its own function, and the fields in its plan ask the store.
 
-What the store holds is what the function returns, without the pair of a `@disposable` field. For a field with `to`, this is the `ConstructedField`, before `mergedSelectionSet`. Each page calls `mergedSelectionSet` on it with its own nested plan, and the result belongs to the page.
+What the store holds is what the function returns, without the pair of a `@disposable` field. For a field whose type after `to` starts with `Cell`, this is the cell, and the plan of each page makes a `ConstructedField` from it. For another field with `to`, this is the `ConstructedField`, before `mergedSelectionSet`. Each page calls `mergedSelectionSet` on the `ConstructedField` with its own nested plan, and the result belongs to the page.
 
 ## What `mergedSelectionSet` must respect
 

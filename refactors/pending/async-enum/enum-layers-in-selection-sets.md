@@ -39,7 +39,7 @@ struct Kennel {
 ```
 
 - A `Cell` stands around the part of a value that arrives later or changes. The user can choose another favorite pet, so the type of `Root.favoritePet` has a `Cell` at its outside. A kennel has a scale or it has none, and only the weight on the scale changes, so the `Cell` of `Kennel.weight` is inside its `Option`.
-- The function of a field returns a value of its declared type, and TypeScript checks it. The function of a field with `to Cell<Pet>` returns a cell of a pet ([pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md)).
+- The function of a field returns a value of its declared type, and TypeScript checks it. The function of a field with `to Cell<Pet>` returns a cell of a pet ([pr-cell-fields-return-a-plain-cell.md](../../past/async-enum/pr-cell-fields-return-a-plain-cell.md)).
 - The reader of a field gets a `ReadonlyCell` exactly where the type has a `Cell`. The executor never inspects a value to find out whether it is a cell, and it subscribes to no cell. The function of a field runs once for each construction of the field, and a later value reaches the readers through a cell.
 - Every field of the GraphQL plugin is one cell of the store around `Async<Result<…>>`. `Pet.name: String!` has the type `Cell<Async<Result<String>>>`, and the nullable `Pet.tagline: String` has the type `Cell<Async<Result<Option<String>>>>`.
 - A field that calls a REST API declares what holds for it. A field `Root.settings to Cell<Async<Settings>>` cannot fail in the model of its author, so it has no `Result`.

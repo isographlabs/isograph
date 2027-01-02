@@ -31,7 +31,7 @@ The original review compared the descriptions and diffs of all ten PRs with the 
 
 The stack starts at commit f49983115a of January 1. Since then, these changes landed on `i2` and touch the same code:
 
-- The value of a field is an `Async<Result<…>>` in a `Cell`, and the field declares this type ([#2508](https://github.com/isographlabs/isograph/pull/2508), [#2521](https://github.com/isographlabs/isograph/pull/2521)). Its function returns the cell, and TypeScript checks it ([#2524](https://github.com/isographlabs/isograph/pull/2524)). The stack has a `PromiseWrapper`, which no field of the plugin returns any more.
+- The value of a field is an `Async<Result<…>>` in a `Cell`, and the field declares this type ([#2508](https://github.com/isographlabs/isograph/pull/2508), [#2521](https://github.com/isographlabs/isograph/pull/2521)). The field is `@disposable`, and its function returns the cell and a cleanup that ends the subscriptions of the cell to the store ([#2574](https://github.com/isographlabs/isograph/pull/2574)). The stack has a `PromiseWrapper`, which no field of the plugin returns any more.
 - Braces after a field are on its type without the layers removed by the enclosing unwraps ([#2525](https://github.com/isographlabs/isograph/pull/2525)). So each `match` on a field of the plugin needs a `Cell*` unwrap.
 - Each field has a generated file of its own, and loads only the functions that it uses ([#2500](https://github.com/isographlabs/isograph/pull/2500), [#2506](https://github.com/isographlabs/isograph/pull/2506)). The stack has one file for each type.
 - The compiler generates the conversion of each argument ([#2501](https://github.com/isographlabs/isograph/pull/2501), [#2512](https://github.com/isographlabs/isograph/pull/2512)).
