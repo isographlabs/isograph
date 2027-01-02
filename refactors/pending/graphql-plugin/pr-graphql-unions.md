@@ -1,6 +1,6 @@
 # A GraphQL union is an iso enum with an object in each variant
 
-This PR lets a page select fields of the members of a union in one query. It uses [object identity](./pr-graphql-object-identity.md) for each member and [lists of objects](../../past/graphql-plugin/pr-graphql-object-lists.md) for each list around the union.
+This PR lets a page select fields of the members of a union in one query. It uses [object identity](../../past/graphql-plugin/pr-graphql-object-identity.md) for each member and [lists of objects](../../past/graphql-plugin/pr-graphql-object-lists.md) for each list around the union.
 
 ## What a page reads
 

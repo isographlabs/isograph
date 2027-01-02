@@ -10,7 +10,7 @@ Submitting the form sends one [`setTagline` mutation](./graphql-plugin/graphql-m
 - A proven rejection rolls back only that submission.
 - A lost reply leaves the save unconfirmed. The app checks the server before resubmitting.
 
-The plugin exposes an [input object](./graphql-plugin/pr-graphql-input-objects.md#schema-and-generated-files) as an iso struct when it supports every member, including those inside lists and nested inputs. `SetTaglineInput` needs only `ID!` and `String!`. The [payload has no ID](./graphql-plugin/pr-graphql-object-identity.md), but the returned pet has one, so both views update from the same record.
+The plugin exposes an [input object](./graphql-plugin/pr-graphql-input-objects.md#schema-and-generated-files) as an iso struct when it supports every member, including those inside lists and nested inputs. `SetTaglineInput` needs only `ID!` and `String!`. The [payload has no ID](../past/graphql-plugin/pr-graphql-object-identity.md), but the returned pet has one, so both views update from the same record.
 
 ## Browsing pets
 

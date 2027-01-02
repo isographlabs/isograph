@@ -1,21 +1,21 @@
 # Where the GraphQL plugin and its open PRs stand
 
-The GraphQL plugin generates queries for built-in scalars and objects with an ID. The [adapter](./graphql-plugin-plan.md#graphql-adapter) stores responses in `@isograph/store`.
+The GraphQL plugin generates queries for built-in scalars and objects. The [adapter](./graphql-plugin-plan.md#graphql-adapter) stores responses in `@isograph/store`.
 
 The [remaining work](./graphql-plugin-plan.md) maps these findings to proposed PRs and separates the dependencies between them from the order of the existing branches.
 
-The plugin still lacks GraphQL enums, custom scalars, input objects, unions, interfaces and objects without an ID. The [mutation proposal](./graphql-plugin/graphql-mutation-planning.md) describes a Pets form that submits a tagline and updates the card and profile together.
+The plugin still lacks GraphQL enums, custom scalars, input objects, unions and interfaces. The [mutation proposal](./graphql-plugin/graphql-mutation-planning.md) describes a Pets form that submits a tagline and updates the card and profile together.
 
 On January 2, 2027, GitHub reports conflicts with `i2` for [#2468](https://github.com/isographlabs/isograph/pull/2468) and [#2474](https://github.com/isographlabs/isograph/pull/2474). The other eight PRs target branches in the same stack as #2468. The recommendations below remain open for the owner.
 
 - [#2468](https://github.com/isographlabs/isograph/pull/2468) supplies useful record and link types for the [independent store](./graphql-plugin-plan.md#shared-store). Its reader stops observing a field after the first value.
-- [#2469](https://github.com/isographlabs/isograph/pull/2469) uses the store and the generated list depth for objects without an ID.
+- [#2469](https://github.com/isographlabs/isograph/pull/2469) lets an app select [objects without an ID](../past/graphql-plugin/pr-graphql-object-identity.md). This is built, as [PR 2575](https://github.com/isographlabs/isograph/pull/2575).
 - [#2471](https://github.com/isographlabs/isograph/pull/2471), a query for an object that a field of the project leads to: write it again.
 - [#2474](https://github.com/isographlabs/isograph/pull/2474), a plugin receives all entrypoints: the plugin does not need it today. It can land after a rebase, or wait (Q119).
 - [#2481](https://github.com/isographlabs/isograph/pull/2481), enums: write it again, smaller. The proposed response check uses the generated list depth.
 - [#2482](https://github.com/isographlabs/isograph/pull/2482), custom scalars: write it again, smaller.
 - [#2484](https://github.com/isographlabs/isograph/pull/2484), input objects: write it again after enums.
-- [#2485](https://github.com/isographlabs/isograph/pull/2485), unions: write it again after object types without an ID.
+- [#2485](https://github.com/isographlabs/isograph/pull/2485), unions: write it again.
 - [#2486](https://github.com/isographlabs/isograph/pull/2486), interfaces: write it again after unions.
 - [#2487](https://github.com/isographlabs/isograph/pull/2487), a request that starts at a union or an interface: write it again, last.
 
@@ -50,7 +50,8 @@ Six PRs of the old stack are closed already. Three of them landed in a new form:
 
 - It selects the fields of the query type on `Root`. The query type can have another name, and `extend type` and `extend schema` work: [graphql-query-type-with-another-name](../../crates/isograph_cli/tests/fixtures/compile/graphql-query-type-with-another-name/run.expected), [graphql-extended-types](../../crates/isograph_cli/tests/fixtures/compile/graphql-extended-types/run.expected).
 - It selects built-in scalars and every form of a list of them, such as `[[Int]]`: [graphql-scalars](../../crates/isograph_cli/tests/fixtures/compile/graphql-scalars/run.expected), [graphql-scalar-lists](../../crates/isograph_cli/tests/fixtures/compile/graphql-scalar-lists/run.expected).
-- It selects objects with `id: ID!`, and every form of a list of them. In [graphql-braces-after-removed-layers](../../crates/isograph_cli/tests/fixtures/compile/graphql-braces-after-removed-layers/run.expected), the reader gets `{ pet: { name: 'Makayla' } }` inside `Async.Ready`, `Result.Ok` and `Option.Some`. [graphql-lists-of-objects](../../crates/isograph_cli/tests/fixtures/compile/graphql-lists-of-objects/run.expected) has a list that is null, an item that is null, an empty list and a list of lists.
+- It selects objects, and every form of a list of them. In [graphql-braces-after-removed-layers](../../crates/isograph_cli/tests/fixtures/compile/graphql-braces-after-removed-layers/run.expected), the reader gets `{ pet: { name: 'Makayla' } }` inside `Async.Ready`, `Result.Ok` and `Option.Some`. [graphql-lists-of-objects](../../crates/isograph_cli/tests/fixtures/compile/graphql-lists-of-objects/run.expected) has a list that is null, an item that is null, an empty list and a list of lists.
+- It selects [objects without an ID](../past/graphql-plugin/pr-graphql-object-identity.md), such as a connection and its `pageInfo`: [graphql-connection](../../crates/isograph_cli/tests/fixtures/compile/graphql-connection/run.expected), [graphql-types-with-another-id](../../crates/isograph_cli/tests/fixtures/compile/graphql-types-with-another-id/run.expected).
 - It passes arguments of built-in scalars, also in an `Option` or a list: [graphql-argument-literals](../../crates/isograph_cli/tests/fixtures/compile/graphql-argument-literals/run.expected).
 - [`Option.None`](../../crates/graphql_plugin/src/inputOption.ts) omits an argument. Inside a list it preserves the element’s position as null.
 - One nested `fn` can load the viewer and a pet’s owners in [one request](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-with-two-requests/run.expected). The adapter follows [the declared list depth](../../crates/graphql_plugin/src/graphqlLinkValues.ts) when it writes links.
@@ -62,12 +63,12 @@ Six PRs of the old stack are closed already. Three of them landed in a new form:
 
 ### What is a compile error
 
-- Fields with an enum, a custom scalar, an interface, a union, or an object type without `id: ID!`: [graphql-unsupported-types](../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-types/compile.expected), [graphql-unsupported-ids](../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-ids/compile.expected).
+- Fields with an enum, a custom scalar, an interface or a union: [graphql-unsupported-types](../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-types/compile.expected).
 - Fields with an argument that is an enum, a custom scalar or an input object, also if it can be `null`: [graphql-unsupported-arguments](../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-arguments/compile.expected).
 - A type of the schema with the name of a built-in type, such as `Result`: [graphql-type-with-the-name-of-a-built-in](../../crates/isograph_cli/tests/fixtures/compile/graphql-type-with-the-name-of-a-built-in/compile.expected).
 - Two fields of a type whose names differ only in case: [graphql-names-that-differ-only-in-case](../../crates/isograph_cli/tests/fixtures/compile/graphql-names-that-differ-only-in-case/compile.expected).
 
-In the [schema of the demo](../../demos/pets/schema.graphql), 4 of the 8 fields of `Query` and 14 of the 19 fields of `Pet` can be selected. I counted them by hand with the rules in [lib.rs](../../crates/graphql_plugin/src/lib.rs). `Query.pets` is one of the others, so the [home page](../../demos/pets/src/HomePage.tsx) selects the six pets with `petsById`.
+In the [schema of the demo](../../demos/pets/schema.graphql), 5 of the 8 fields of `Query` and 17 of the 19 fields of `Pet` can be selected. I counted them by hand with the rules in [lib.rs](../../crates/graphql_plugin/src/lib.rs). `Query.pets` is one of the others, so the [home page](../../demos/pets/src/HomePage.tsx) selects the six pets with `petsById`.
 
 ### What waits forever without an error
 
@@ -144,26 +145,9 @@ The [store port](./graphql-plugin-plan.md#shared-store) follows [upstream](https
 
 ### Object types without an ID, #2469
 
-[#2469](https://github.com/isographlabs/isograph/pull/2469) lets an app select an object whose type has no `id: ID!`:
+[#2469](https://github.com/isographlabs/isograph/pull/2469) lets an app select an object whose type has no `id: ID!`, as in `pet("pet-3") { stats { cuteness } }`.
 
-```graphql
-type Pet implements Node { id: ID! stats: PetStats! }
-type PetStats { cuteness: Int! }
-```
-
-```text
-pet("pet-3") { stats { cuteness } }
-```
-
-104 of its 168 files conflicted, 83 of them expected files and 10 generated files of the demo. `read.ts` and `normalize.ts` do not exist on `i2`, because they come from [#2468](https://github.com/isographlabs/isograph/pull/2468). The idea does not depend on [#2468](https://github.com/isographlabs/isograph/pull/2468), only the code does.
-
-- Still right: the store generates an ID from the path, such as `Pet:pet-3.stats`, with the arguments and the positions in lists. The type is an opaque type in iso, and its value is this ID. A link without a selection asks for `__typename`, because GraphQL does not allow empty braces. A link to the query type has one fixed ID.
-- The [independent store](./graphql-plugin-plan.md#shared-store) accepts the generated ID just like an ID from the response. The adapter derives the ID.
-- To change: `Pet.stats` declares `Cell<Async<Result<PetStats>>>`, and `entity` returns `EntityBody::Opaque`.
-
-The [object identity PR](./graphql-plugin/pr-graphql-object-identity.md) uses the same record operations for both kinds of ID.
-
-It uses the [generated list depth](../past/graphql-plugin/pr-graphql-list-depth.md), because the ID contains the position in each list.
+Finding: this is built, as [PR 2575](https://github.com/isographlabs/isograph/pull/2575). [GraphQL objects without an ID](../past/graphql-plugin/pr-graphql-object-identity.md) describes it.
 
 ### A query for an object that a field of the project leads to, #2471
 
@@ -272,7 +256,7 @@ pets(
 
 Finding: write it again. I am sure about the order, and fairly sure that little of the design changes.
 
-It waits for enums, and for custom scalars if an input object contains one. `PetFilter` contains none. To select `Query.pets` in the demo, it also waits for object types without an ID, because the type of the field is `PetConnection!`.
+It waits for enums, and for custom scalars if an input object contains one. `PetFilter` contains none.
 
 ### Unions, #2485
 
@@ -293,7 +277,7 @@ search("ki", Option.None) {
 
 Finding: write it again. I am sure about the changes. The handling of an unknown type is my reading of [fetch.ts](../../crates/graphql_plugin/src/fetch.ts), not a test.
 
-It waits for object types without an ID, because a member of a union can be one.
+It waits for no other PR. A member of a union can be an object type without an ID, and `i2` has these.
 
 ### Interfaces, #2486
 
@@ -352,8 +336,8 @@ Several changes can proceed independently of each other.
 
 The rest depends on which types a query uses.
 
-- Reading pet names through `Query.pets` in the demo needs objects without an ID for `PetConnection`, an input object for `PetFilter` and enums for `Species` and `PetOrder`.
-- Unions need objects without an ID. Interfaces build on unions. The demo also needs a custom scalar for `Activity.time`.
+- Reading pet names through `Query.pets` in the demo needs an input object for `PetFilter` and enums for `Species` and `PetOrder`.
+- Interfaces build on unions. The demo also needs a custom scalar for `Activity.time`.
 - A request that starts at a union or an interface needs interfaces and the query for a linked client field. Q123 depends on the answer to Q122.
 
 [#2474](https://github.com/isographlabs/isograph/pull/2474) has no place in this order, because no step needs it.

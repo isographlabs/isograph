@@ -23,7 +23,7 @@ type Pet implements Node {
 
 ### Structs and fields
 
-The plugin provides the supported fields of the query type on `Root`. In Pets, a component on `Root` can select `pet` even though `Query` has no ID. The plugin currently defines an object type as a separate iso entity only when the object has `id: ID!`. Pets therefore has a [generated type for `Pet`](../../demos/pets/src/__isograph/types.ts) and none for `Query`.
+The plugin provides the supported fields of the query type on `Root`. In Pets, a component on `Root` can select `pet`. The plugin also defines each object type of the schema as an iso entity. An object type with `id: ID!`, such as `Pet`, is a struct. An object type without it, such as `PetStats` or `Query`, is [an opaque type](../past/graphql-plugin/pr-graphql-object-identity.md). The [generated types](../../demos/pets/src/__isograph/types.ts) contain all of them.
 
 The struct for `Pet` has only the member `id: String @id`. The response contains the other properties only when the query selects them, so the plugin defines each as a field. The function of a client field on `Pet` gets the ID as `self`. Two pets with the same ID would share their fields in the store.
 
@@ -100,7 +100,7 @@ The [request generator](../../crates/graphql_plugin/src/request.rs) reads the ex
 
 ### Requests
 
-[PetsApp](../../demos/pets/src/PetsApp.tsx) passes `graphqlStore` and `graphqlFetch` to the top-level `fn` for [PetPage](../../demos/pets/src/PetPage.tsx). The [generated query](../../demos/pets/src/__isograph/plugins/graphql/requests/Query_aecb344ab304b838.ts) includes the fields selected by the card.
+[PetsApp](../../demos/pets/src/PetsApp.tsx) passes `graphqlStore` and `graphqlFetch` to the top-level `fn` for [PetPage](../../demos/pets/src/PetPage.tsx). The [generated query](../../demos/pets/src/__isograph/plugins/graphql/requests/Query_1a821cf69f2f05bd.ts) includes the fields selected by the card.
 
 ```graphql
 query ($v0: ID!) {
@@ -110,7 +110,7 @@ query ($v0: ID!) {
 
 For Makayla, `$v0` is `"pet-1"`. The [request step](../../crates/graphql_plugin/src/fetch.ts) writes her name to the [store](../../crates/graphql_plugin/src/store.ts) under `["Pet", "pet-1", "name", {}]`. The [generated reader for `Pet.name`](../../demos/pets/src/__isograph/plugins/graphql/entities/Pet/fields/name.ts) uses the same key on the home page and the pet page.
 
-[Show more](../../demos/pets/src/ShowMore.tsx) calls the nested `fn` for [PetDetails](../../demos/pets/src/PetDetails.tsx). Its [query](../../demos/pets/src/__isograph/plugins/graphql/requests/Pet_2c9bd6f6aea4dca6.ts) asks for fields such as `favoritePhrase` and `potentialBestFriends` through `node(id: $id)`. This lookup requires the object to implement `Node` and the query type to provide [a compatible `node` field](../../docs-website/docs/plugins/graphql-reference.md#nested-fn).
+[Show more](../../demos/pets/src/ShowMore.tsx) calls the nested `fn` for [PetDetails](../../demos/pets/src/PetDetails.tsx). Its [query](../../demos/pets/src/__isograph/plugins/graphql/requests/Pet_10cb59ffa563ea75.ts) asks for fields such as `favoritePhrase` and `potentialBestFriends` through `node(id: $id)`. This lookup requires the object to implement `Node` and the query type to provide [a compatible `node` field](../../docs-website/docs/plugins/graphql-reference.md#nested-fn).
 
 ## 3. Pull requests
 
