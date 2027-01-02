@@ -22,6 +22,12 @@ Request 1:
     id
     name
   }
+  walkLists {
+    minutes
+  }
+  walks {
+    minutes
+  }
 }
 Variables: {}
 Response: {
@@ -33,7 +39,9 @@ Response: {
     ],
     petOrNullList: [ { id: '1', name: 'Makayla' }, null ],
     petOrNullListOrNull: [ null, { id: '2', name: 'Mimi' } ],
-    petsOrNull: null
+    petsOrNull: null,
+    walkLists: [ [ { minutes: 30 }, { minutes: 40 } ], [ { minutes: 50 } ] ],
+    walks: [ { minutes: 10 }, null, { minutes: 20 } ]
   }
 }
 
@@ -56,10 +64,31 @@ Store: {
       ],
       petOrNullList: [ { __typename: 'Pet', __link: '1' }, null ],
       petOrNullListOrNull: [ null, { __typename: 'Pet', __link: '2' } ],
-      petsOrNull: null
+      petsOrNull: null,
+      walkLists: [
+        [
+          { __typename: 'Walk', __link: 'Query:__ROOT.walkLists.0.0' },
+          { __typename: 'Walk', __link: 'Query:__ROOT.walkLists.0.1' }
+        ],
+        [
+          { __typename: 'Walk', __link: 'Query:__ROOT.walkLists.1.0' }
+        ]
+      ],
+      walks: [
+        { __typename: 'Walk', __link: 'Query:__ROOT.walks.0' },
+        null,
+        { __typename: 'Walk', __link: 'Query:__ROOT.walks.2' }
+      ]
     }
   },
-  Pet: { '1': { id: '1', name: 'Makayla' }, '2': { id: '2', name: 'Mimi' } }
+  Pet: { '1': { id: '1', name: 'Makayla' }, '2': { id: '2', name: 'Mimi' } },
+  Walk: {
+    'Query:__ROOT.walkLists.0.0': { minutes: 30 },
+    'Query:__ROOT.walkLists.0.1': { minutes: 40 },
+    'Query:__ROOT.walkLists.1.0': { minutes: 50 },
+    'Query:__ROOT.walks.0': { minutes: 10 },
+    'Query:__ROOT.walks.2': { minutes: 20 }
+  }
 }
 
 Page: {
@@ -76,7 +105,13 @@ Page: {
       petOrNullListOrNull: {
         Some: [ { Some: null }, { Some: { name: 'Mimi' } } ]
       },
-      petsOrNull: { Some: null }
+      petsOrNull: { Some: null },
+      walkLists: [ [ { minutes: 30 }, { minutes: 40 } ], [ { minutes: 50 } ] ],
+      walks: [
+        { Some: { minutes: 10 } },
+        { Some: null },
+        { Some: { minutes: 20 } }
+      ]
     }
   }
 }
@@ -110,10 +145,31 @@ Store: {
       ],
       petOrNullList: [ { __typename: 'Pet', __link: '1' }, null ],
       petOrNullListOrNull: [ null, { __typename: 'Pet', __link: '2' } ],
-      petsOrNull: null
+      petsOrNull: null,
+      walkLists: [
+        [
+          { __typename: 'Walk', __link: 'Query:__ROOT.walkLists.0.0' },
+          { __typename: 'Walk', __link: 'Query:__ROOT.walkLists.0.1' }
+        ],
+        [
+          { __typename: 'Walk', __link: 'Query:__ROOT.walkLists.1.0' }
+        ]
+      ],
+      walks: [
+        { __typename: 'Walk', __link: 'Query:__ROOT.walks.0' },
+        null,
+        { __typename: 'Walk', __link: 'Query:__ROOT.walks.2' }
+      ]
     }
   },
-  Pet: { '1': { id: '1', name: 'Makayla' }, '2': { id: '2', name: 'Mimi' } }
+  Pet: { '1': { id: '1', name: 'Makayla' }, '2': { id: '2', name: 'Mimi' } },
+  Walk: {
+    'Query:__ROOT.walkLists.0.0': { minutes: 30 },
+    'Query:__ROOT.walkLists.0.1': { minutes: 40 },
+    'Query:__ROOT.walkLists.1.0': { minutes: 50 },
+    'Query:__ROOT.walks.0': { minutes: 10 },
+    'Query:__ROOT.walks.2': { minutes: 20 }
+  }
 }
 
 Page: as after the first call

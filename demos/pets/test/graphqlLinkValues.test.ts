@@ -24,7 +24,11 @@ test('writing linked fields preserves every list and visits objects in response 
     [graphQLRecord(petType, mimi.id), null, graphQLRecord(petType, makayla.id)],
     [graphQLRecord(petType, mimi.id)],
   ]);
-  expect(writeObject.mock.calls).toEqual([[mimi], [makayla], [mimi]]);
+  expect(writeObject.mock.calls).toEqual([
+    [mimi, [2, 0]],
+    [makayla, [2, 2]],
+    [mimi, [3, 0]],
+  ]);
 });
 
 test('missing and null link fields retain their values at any depth', () => {
@@ -40,5 +44,8 @@ test('an object without an ID leaves the link field missing while its siblings a
   const writeObject = vi.fn(petLink);
   const response = [[{}, { id: 'pet-2' }]];
   expect(mapLinks(response, nestedList, writeObject)).toBeUndefined();
-  expect(writeObject.mock.calls).toEqual([[{}], [{ id: 'pet-2' }]]);
+  expect(writeObject.mock.calls).toEqual([
+    [{}, [0, 0]],
+    [{ id: 'pet-2' }, [0, 1]],
+  ]);
 });

@@ -8,6 +8,8 @@ export const rootValue = {
   noPet: null,
   pets: [henry, makayla],
   noPets: [],
+  stats: { weight: 4.5 },
+  noStats: null,
 };
 
 export const args = { 'fn() => Page': [] };

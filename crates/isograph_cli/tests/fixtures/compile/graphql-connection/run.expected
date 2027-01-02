@@ -1,0 +1,212 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  pet____id___s_1: pet(id: "1") {
+    id
+    friends____first___l_2: friends(first: 2) {
+      nodes {
+        id
+        name
+      }
+      pageInfo {
+        endCursor
+        hasNextPage
+      }
+    }
+    friends____first___l_2____after___s_2: friends(first: 2, after: "2") {
+      nodes {
+        id
+        name
+      }
+      pageInfo {
+        hasNextPage
+      }
+    }
+  }
+  pet____id___s_2: pet(id: "2") {
+    id
+    friends____first___l_2: friends(first: 2) {
+      pageInfo {
+        hasNextPage
+      }
+    }
+  }
+}
+Variables: {}
+Response: {
+  data: {
+    pet____id___s_1: {
+      id: '1',
+      friends____first___l_2: {
+        nodes: [ { id: '2', name: 'Mimi' }, null ],
+        pageInfo: { endCursor: '2', hasNextPage: true }
+      },
+      friends____first___l_2____after___s_2: {
+        nodes: [ { id: '3', name: 'Henry' } ],
+        pageInfo: { hasNextPage: false }
+      }
+    },
+    pet____id___s_2: {
+      id: '2',
+      friends____first___l_2: { pageInfo: { hasNextPage: false } }
+    }
+  }
+}
+
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'pet:id="1"': { __typename: 'Pet', __link: '1' },
+      'pet:id="2"': { __typename: 'Pet', __link: '2' }
+    }
+  },
+  Pet: {
+    '1': {
+      id: '1',
+      'friends:first=2': { __typename: 'PetConnection', __link: 'Pet:1.friends:first=2' },
+      'friends:first=2:after="2"': {
+        __typename: 'PetConnection',
+        __link: 'Pet:1.friends:first=2:after="2"'
+      }
+    },
+    '2': {
+      id: '2',
+      name: 'Mimi',
+      'friends:first=2': { __typename: 'PetConnection', __link: 'Pet:2.friends:first=2' }
+    },
+    '3': { id: '3', name: 'Henry' }
+  },
+  PetConnection: {
+    'Pet:1.friends:first=2': {
+      nodes: [ { __typename: 'Pet', __link: '2' }, null ],
+      pageInfo: {
+        __typename: 'PageInfo',
+        __link: 'PetConnection:Pet:1.friends:first=2.pageInfo'
+      }
+    },
+    'Pet:1.friends:first=2:after="2"': {
+      nodes: [ { __typename: 'Pet', __link: '3' } ],
+      pageInfo: {
+        __typename: 'PageInfo',
+        __link: 'PetConnection:Pet:1.friends:first=2:after="2".pageInfo'
+      }
+    },
+    'Pet:2.friends:first=2': {
+      pageInfo: {
+        __typename: 'PageInfo',
+        __link: 'PetConnection:Pet:2.friends:first=2.pageInfo'
+      }
+    }
+  },
+  PageInfo: {
+    'PetConnection:Pet:1.friends:first=2.pageInfo': { endCursor: '2', hasNextPage: true },
+    'PetConnection:Pet:1.friends:first=2:after="2".pageInfo': { hasNextPage: false },
+    'PetConnection:Pet:2.friends:first=2.pageInfo': { hasNextPage: false }
+  }
+}
+
+Page: {
+  kind: 'Result.Ok',
+  value: {
+    kind: 'Async.Ready',
+    value: {
+      makayla: {
+        first: {
+          nodes: { Some: [ { Some: { name: 'Mimi' } }, { Some: null } ] },
+          pageInfo: {
+            endCursor: { kind: 'Option.Some', value: '2' },
+            hasNextPage: true
+          }
+        },
+        next: {
+          nodes: {
+            Some: [ { Some: { name: 'Henry' } } ]
+          },
+          pageInfo: { hasNextPage: false }
+        }
+      },
+      mimi: { friends: { pageInfo: { hasNextPage: false } } }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'pet:id="1"': { __typename: 'Pet', __link: '1' },
+      'pet:id="2"': { __typename: 'Pet', __link: '2' }
+    }
+  },
+  Pet: {
+    '1': {
+      id: '1',
+      'friends:first=2': { __typename: 'PetConnection', __link: 'Pet:1.friends:first=2' },
+      'friends:first=2:after="2"': {
+        __typename: 'PetConnection',
+        __link: 'Pet:1.friends:first=2:after="2"'
+      }
+    },
+    '2': {
+      id: '2',
+      name: 'Mimi',
+      'friends:first=2': { __typename: 'PetConnection', __link: 'Pet:2.friends:first=2' }
+    },
+    '3': { id: '3', name: 'Henry' }
+  },
+  PetConnection: {
+    'Pet:1.friends:first=2': {
+      nodes: [ { __typename: 'Pet', __link: '2' }, null ],
+      pageInfo: {
+        __typename: 'PageInfo',
+        __link: 'PetConnection:Pet:1.friends:first=2.pageInfo'
+      }
+    },
+    'Pet:1.friends:first=2:after="2"': {
+      nodes: [ { __typename: 'Pet', __link: '3' } ],
+      pageInfo: {
+        __typename: 'PageInfo',
+        __link: 'PetConnection:Pet:1.friends:first=2:after="2".pageInfo'
+      }
+    },
+    'Pet:2.friends:first=2': {
+      pageInfo: {
+        __typename: 'PageInfo',
+        __link: 'PetConnection:Pet:2.friends:first=2.pageInfo'
+      }
+    }
+  },
+  PageInfo: {
+    'PetConnection:Pet:1.friends:first=2.pageInfo': { endCursor: '2', hasNextPage: true },
+    'PetConnection:Pet:1.friends:first=2:after="2".pageInfo': { hasNextPage: false },
+    'PetConnection:Pet:2.friends:first=2.pageInfo': { hasNextPage: false }
+  }
+}
+
+Page: as after the first call

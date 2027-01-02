@@ -32,7 +32,7 @@ import { Pet$checkIns as Pet__checkIns__resolver } from '../../plugins/graphql/e
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Pet$nickname as Pet__nickname__resolver } from '../../plugins/graphql/entities/Pet/fields/nickname';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request } from '../../plugins/graphql/requests/Query_1bd81b9b0e269873';
+import { request } from '../../plugins/graphql/requests/Query_0cdc52529014fecf';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;

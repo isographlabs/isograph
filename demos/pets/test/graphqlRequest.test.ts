@@ -69,6 +69,7 @@ test('a null node is cached while its missing fields remain pending', async () =
         nullable: [true],
         link: {
           type: petName.type,
+          identity: 'Id',
           listDepth: pet.listDepth,
           selections: [
             {

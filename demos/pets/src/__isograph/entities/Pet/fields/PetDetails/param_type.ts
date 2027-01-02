@@ -30,6 +30,16 @@ export type Pet__PetDetails__param = {
               readonly id: string;
             };
           };
+          /** Charisma? 100%. The value is null if nobody has measured this pet. */
+          readonly stats: {
+            readonly kind: 'Option.None';
+            readonly value: Record<PropertyKey, never>;
+          } | {
+            readonly kind: 'Option.Some';
+            readonly value: {
+              readonly cuteness: number;
+            };
+          };
         }>
       >
     >;

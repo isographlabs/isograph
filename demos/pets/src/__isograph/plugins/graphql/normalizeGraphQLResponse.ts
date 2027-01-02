@@ -1,6 +1,7 @@
 import {
   getOrInsertRecord,
   getStoreRecordProxy,
+  type DataId,
   type EncounteredIds,
   type ListDepth,
   type StoreLink,
@@ -12,20 +13,20 @@ import {
   type ResponseKey,
   type ResponseObject,
 } from './graphqlLinkValues';
-import { markGraphQLRecord, type GraphQLStore } from './store';
+import { graphQLRecord, markGraphQLRecord, type GraphQLStore } from './store';
+import type { Identity } from './validateGraphqlResponse';
 import { writeGraphQLField } from './writeGraphQLField';
 
 export type ResolvedGraphQLSelections = ReadonlyArray<ResolvedGraphQLSelection>;
+type ResolvedLink = LinkedKey & {
+  readonly type: TypeName;
+  readonly identity: Identity;
+  readonly selections: ResolvedGraphQLSelections;
+};
 type ResolvedGraphQLSelection = {
   readonly responseKey: ResponseKey;
   readonly listDepth: ListDepth;
-} & (
-  | ScalarKey
-  | (LinkedKey & {
-      readonly type: TypeName;
-      readonly selections: ResolvedGraphQLSelections;
-    })
-);
+} & (ScalarKey | ResolvedLink);
 
 export function normalizeGraphQLResponse(
   mutableStore: GraphQLStore,
@@ -57,11 +58,9 @@ export function normalizeGraphQLResponse(
         mutableChanged,
       );
     } else {
-      const value = mapLinks(raw, listDepth, (object) => {
-        if (!Object.hasOwn(object, 'id')) return undefined;
-        const id = object.id;
-        if (id === undefined) return undefined;
-        const child = { __typename: selection.type, __link: id };
+      const value = mapLinks(raw, listDepth, (object, indexes) => {
+        const child = linkOfObject(root, selection, object, indexes);
+        if (child === undefined) return undefined;
         normalizeGraphQLResponse(
           mutableStore,
           child,
@@ -85,5 +84,25 @@ export function normalizeGraphQLResponse(
         );
       }
     }
+  }
+}
+
+function linkOfObject(
+  parent: StoreLink,
+  { type, identity, key }: ResolvedLink,
+  object: ResponseObject,
+  indexes: ReadonlyArray<number>,
+): StoreLink | undefined {
+  switch (identity) {
+    case 'Id':
+      return Object.hasOwn(object, 'id') && object.id !== undefined
+        ? graphQLRecord(type, object.id)
+        : undefined;
+    case 'Path': {
+      const field = `${parent.__typename}:${parent.__link}.${key}`;
+      return graphQLRecord(type, [field, ...indexes].join('.') as DataId);
+    }
+    case 'Query':
+      return graphQLRecord(type, null);
   }
 }

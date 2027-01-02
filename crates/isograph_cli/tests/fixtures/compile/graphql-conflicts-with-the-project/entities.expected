@@ -10,6 +10,7 @@ Option __isograph/sources/built_ins.iso:34:6
 PET src/page.ts:25:10
 Pet schema.graphql:5:6
 Pet src/page.ts:19:10
+Query schema.graphql:1:6
 Result __isograph/sources/built_ins.iso:41:6
 Root __isograph/sources/built_ins.iso:48:8
 SourcePosition __isograph/sources/built_ins.iso:52:8

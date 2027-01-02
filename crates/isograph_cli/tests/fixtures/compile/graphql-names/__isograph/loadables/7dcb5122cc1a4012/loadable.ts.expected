@@ -35,7 +35,7 @@ import { Root$self as Root__self__resolver } from '../../plugins/graphql/entitie
 import { Root$value as Root__value__resolver } from '../../plugins/graphql/entities/Root/fields/value';
 import { Root$variables as Root__variables__resolver } from '../../plugins/graphql/entities/Root/fields/variables';
 import { Root$when as Root__when__resolver } from '../../plugins/graphql/entities/Root/fields/when';
-import { request } from '../../plugins/graphql/requests/Query_c272cdea48bc2a8b';
+import { request } from '../../plugins/graphql/requests/Query_5a1cb79c3ad4c834';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;

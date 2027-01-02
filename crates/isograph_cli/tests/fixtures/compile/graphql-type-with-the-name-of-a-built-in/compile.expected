@@ -1,4 +1,12 @@
+isograph.config.json:1:55: The plugin `graphql` gives the field `Query.count` the target `Cell<Async<Result<Number>>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.
+{ "source_files": ["src/**"], "plugins": { "graphql": { "schema": "schema.graphql" } } }
+                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 isograph.config.json:1:55: The plugin `graphql` gives the field `Root.count` the target `Cell<Async<Result<Number>>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.
+{ "source_files": ["src/**"], "plugins": { "graphql": { "schema": "schema.graphql" } } }
+                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+isograph.config.json:1:55: The plugin `graphql` gives the field `Unit.notARecord` the target `Cell<Async<Result<Option<Number>>>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.
 { "source_files": ["src/**"], "plugins": { "graphql": { "schema": "schema.graphql" } } }
                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -18,4 +26,12 @@ entity Root @readonly @provided @description(
   "The start of an application. A `fn` literal selects a field of `Root`."
 )
 
-3 errors
+__isograph/sources/built_ins.iso:61:8: Entity `Unit` is defined more than once. The earlier definition is in the plugin `graphql`.
+entity String @readonly @provided @description("A piece of text.")
+
+entity Unit @readonly @provided @description(
+       ^^^^
+  "A type with only one value. A variant that declares no type, such as `None`, holds this value."
+)
+
+6 errors

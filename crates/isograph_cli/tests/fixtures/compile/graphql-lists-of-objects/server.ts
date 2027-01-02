@@ -6,6 +6,8 @@ export const rootValue = {
   petOrNullList: [makayla, null],
   petOrNullListOrNull: [null, mimi],
   petLists: [[makayla, mimi], [], [makayla]],
+  walks: [{ minutes: 10 }, null, { minutes: 20 }],
+  walkLists: [[{ minutes: 30 }, { minutes: 40 }], [{ minutes: 50 }]],
 };
 
 export const args = { 'fn() => Page': [] };

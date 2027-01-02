@@ -1,0 +1,123 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { pet____id___s_1: pet(id: \"1\") { id age friend { id age friend { id name } } name } pet____id___s_9: pet(id: \"9\") { id name } }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'pet____id___s_1' as ResponseKey,
+    field: 'pet' as FieldName,
+    args: [{ name: 'id' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "1" } }],
+    nullable: [true],
+    link: {
+      type: 'Pet' as TypeName,
+      identity: 'Id',
+      listDepth: 0 as ListDepth,
+      selections: [
+        {
+          responseKey: 'id' as ResponseKey,
+          field: 'id' as FieldName,
+          args: [],
+          nullable: [false],
+          link: null
+        },
+        {
+          responseKey: 'age' as ResponseKey,
+          field: 'age' as FieldName,
+          args: [],
+          nullable: [true],
+          link: null
+        },
+        {
+          responseKey: 'friend' as ResponseKey,
+          field: 'friend' as FieldName,
+          args: [],
+          nullable: [true],
+          link: {
+            type: 'Pet' as TypeName,
+            identity: 'Id',
+            listDepth: 0 as ListDepth,
+            selections: [
+              {
+                responseKey: 'id' as ResponseKey,
+                field: 'id' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              },
+              {
+                responseKey: 'age' as ResponseKey,
+                field: 'age' as FieldName,
+                args: [],
+                nullable: [true],
+                link: null
+              },
+              {
+                responseKey: 'friend' as ResponseKey,
+                field: 'friend' as FieldName,
+                args: [],
+                nullable: [true],
+                link: {
+                  type: 'Pet' as TypeName,
+                  identity: 'Id',
+                  listDepth: 0 as ListDepth,
+                  selections: [
+                    {
+                      responseKey: 'id' as ResponseKey,
+                      field: 'id' as FieldName,
+                      args: [],
+                      nullable: [false],
+                      link: null
+                    },
+                    {
+                      responseKey: 'name' as ResponseKey,
+                      field: 'name' as FieldName,
+                      args: [],
+                      nullable: [false],
+                      link: null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          responseKey: 'name' as ResponseKey,
+          field: 'name' as FieldName,
+          args: [],
+          nullable: [false],
+          link: null
+        }
+      ]
+    }
+  },
+  {
+    responseKey: 'pet____id___s_9' as ResponseKey,
+    field: 'pet' as FieldName,
+    args: [{ name: 'id' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "9" } }],
+    nullable: [true],
+    link: {
+      type: 'Pet' as TypeName,
+      identity: 'Id',
+      listDepth: 0 as ListDepth,
+      selections: [
+        {
+          responseKey: 'id' as ResponseKey,
+          field: 'id' as FieldName,
+          args: [],
+          nullable: [false],
+          link: null
+        },
+        {
+          responseKey: 'name' as ResponseKey,
+          field: 'name' as FieldName,
+          args: [],
+          nullable: [false],
+          link: null
+        }
+      ]
+    }
+  }
+], []);

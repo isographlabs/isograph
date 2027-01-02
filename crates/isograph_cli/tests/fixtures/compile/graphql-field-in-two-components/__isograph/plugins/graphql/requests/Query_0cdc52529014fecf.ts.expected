@@ -1,0 +1,110 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { pet { id checkIns____limit___l_1____skip___l_0: checkIns(limit: 1, skip: 0) { id day location } checkIns____skip___l_1: checkIns(skip: 1) { id location } name nickname____short___l_false: nickname(short: false) nickname____short___l_true: nickname(short: true) } }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'pet' as ResponseKey,
+    field: 'pet' as FieldName,
+    args: [],
+    nullable: [false],
+    link: {
+      type: 'Pet' as TypeName,
+      identity: 'Id',
+      listDepth: 0 as ListDepth,
+      selections: [
+        {
+          responseKey: 'id' as ResponseKey,
+          field: 'id' as FieldName,
+          args: [],
+          nullable: [false],
+          link: null
+        },
+        {
+          responseKey: 'checkIns____limit___l_1____skip___l_0' as ResponseKey,
+          field: 'checkIns' as FieldName,
+          args: [{ name: 'limit' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 1 } }, { name: 'skip' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 0 } }],
+          nullable: [false, false],
+          link: {
+            type: 'CheckIn' as TypeName,
+            identity: 'Id',
+            listDepth: 1 as ListDepth,
+            selections: [
+              {
+                responseKey: 'id' as ResponseKey,
+                field: 'id' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              },
+              {
+                responseKey: 'day' as ResponseKey,
+                field: 'day' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              },
+              {
+                responseKey: 'location' as ResponseKey,
+                field: 'location' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              }
+            ]
+          }
+        },
+        {
+          responseKey: 'checkIns____skip___l_1' as ResponseKey,
+          field: 'checkIns' as FieldName,
+          args: [{ name: 'skip' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 1 } }],
+          nullable: [false, false],
+          link: {
+            type: 'CheckIn' as TypeName,
+            identity: 'Id',
+            listDepth: 1 as ListDepth,
+            selections: [
+              {
+                responseKey: 'id' as ResponseKey,
+                field: 'id' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              },
+              {
+                responseKey: 'location' as ResponseKey,
+                field: 'location' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              }
+            ]
+          }
+        },
+        {
+          responseKey: 'name' as ResponseKey,
+          field: 'name' as FieldName,
+          args: [],
+          nullable: [false],
+          link: null
+        },
+        {
+          responseKey: 'nickname____short___l_false' as ResponseKey,
+          field: 'nickname' as FieldName,
+          args: [{ name: 'short' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: false } }],
+          nullable: [false],
+          link: null
+        },
+        {
+          responseKey: 'nickname____short___l_true' as ResponseKey,
+          field: 'nickname' as FieldName,
+          args: [{ name: 'short' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: true } }],
+          nullable: [false],
+          link: null
+        }
+      ]
+    }
+  }
+], []);

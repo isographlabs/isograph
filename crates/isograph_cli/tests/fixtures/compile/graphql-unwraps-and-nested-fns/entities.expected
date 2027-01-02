@@ -8,6 +8,7 @@ Never __isograph/sources/built_ins.iso:26:6
 Number __isograph/sources/built_ins.iso:30:8
 Option __isograph/sources/built_ins.iso:34:6
 Pet src/page.ts:5:13
+Query schema.graphql:1:6
 Result __isograph/sources/built_ins.iso:41:6
 Root __isograph/sources/built_ins.iso:48:8
 SourcePosition __isograph/sources/built_ins.iso:52:8

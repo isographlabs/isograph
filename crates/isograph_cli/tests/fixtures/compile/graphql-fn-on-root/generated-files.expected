@@ -21,7 +21,7 @@ __isograph/plugins/graphql/outputOption.ts
 __isograph/plugins/graphql/outputRecord.ts
 __isograph/plugins/graphql/readField.ts
 __isograph/plugins/graphql/requests/Query_4b4cd38c27bd2ee7.ts
-__isograph/plugins/graphql/requests/Query_ee2351e41621305e.ts
+__isograph/plugins/graphql/requests/Query_b2be2fb408fb0da1.ts
 __isograph/plugins/graphql/resolveGraphQLSelections.ts
 __isograph/plugins/graphql/retainGraphQLRequest.ts
 __isograph/plugins/graphql/store.ts

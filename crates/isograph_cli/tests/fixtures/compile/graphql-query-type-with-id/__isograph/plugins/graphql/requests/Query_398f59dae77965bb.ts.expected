@@ -1,0 +1,75 @@
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { id query { id query { id version } version } version }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'id' as ResponseKey,
+    field: 'id' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'query' as ResponseKey,
+    field: 'query' as FieldName,
+    args: [],
+    nullable: [false],
+    link: {
+      type: 'Query' as TypeName,
+      identity: 'Id',
+      listDepth: 0 as ListDepth,
+      selections: [
+        {
+          responseKey: 'id' as ResponseKey,
+          field: 'id' as FieldName,
+          args: [],
+          nullable: [false],
+          link: null
+        },
+        {
+          responseKey: 'query' as ResponseKey,
+          field: 'query' as FieldName,
+          args: [],
+          nullable: [false],
+          link: {
+            type: 'Query' as TypeName,
+            identity: 'Id',
+            listDepth: 0 as ListDepth,
+            selections: [
+              {
+                responseKey: 'id' as ResponseKey,
+                field: 'id' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              },
+              {
+                responseKey: 'version' as ResponseKey,
+                field: 'version' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              }
+            ]
+          }
+        },
+        {
+          responseKey: 'version' as ResponseKey,
+          field: 'version' as FieldName,
+          args: [],
+          nullable: [false],
+          link: null
+        }
+      ]
+    }
+  },
+  {
+    responseKey: 'version' as ResponseKey,
+    field: 'version' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  }
+], []);

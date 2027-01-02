@@ -29,6 +29,7 @@ export function resolveGraphQLSelections(
       responseKey,
       key: field.key,
       type: field.link.type,
+      identity: field.link.identity,
       listDepth: field.link.listDepth,
       selections: resolveGraphQLSelections(
         field.link.selections,

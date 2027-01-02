@@ -24,11 +24,7 @@ type Query {
   animal: Animal!
   animalOrNull: Animal
   animals: [Animal!]!
-  stats: Stats!
-  statsOrNull: Stats
-  statsList: [Stats!]!
   unknown: Unknown!
-  query: Query!
 }
 
 type Pet {
@@ -37,8 +33,4 @@ type Pet {
 
 type Dog {
   id: ID!
-}
-
-type Stats {
-  weight: Float!
 }

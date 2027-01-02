@@ -12,6 +12,9 @@ Request 1:
   noPets {
     id
   }
+  noStats {
+    __typename
+  }
   pet {
     id
   }
@@ -22,15 +25,20 @@ Request 1:
   somePet {
     id
   }
+  stats {
+    __typename
+  }
 }
 Variables: {}
 Response: {
   data: {
     noPet: null,
     noPets: [],
+    noStats: null,
     pet: { id: '1' },
     pets: [ { id: '3', name: 'Henry' }, { id: '1', name: 'Makayla' } ],
-    somePet: { id: '2' }
+    somePet: { id: '2' },
+    stats: { __typename: 'Stats' }
   }
 }
 
@@ -45,19 +53,22 @@ Store: {
     __ROOT: {
       noPet: null,
       noPets: [],
+      noStats: null,
       pet: { __typename: 'Pet', __link: '1' },
       pets: [
         { __typename: 'Pet', __link: '3' },
         { __typename: 'Pet', __link: '1' }
       ],
-      somePet: { __typename: 'Pet', __link: '2' }
+      somePet: { __typename: 'Pet', __link: '2' },
+      stats: { __typename: 'Stats', __link: 'Query:__ROOT.stats' }
     }
   },
   Pet: {
     '1': { id: '1', name: 'Makayla' },
     '2': { id: '2' },
     '3': { id: '3', name: 'Henry' }
-  }
+  },
+  Stats: { 'Query:__ROOT.stats': { __typename: 'Stats' } }
 }
 
 Page: {
@@ -66,6 +77,10 @@ Page: {
     value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: null } }
   },
   noPets: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [] } },
+  noStats: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: null } }
+  },
   pet: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: { id: '1' } }
@@ -80,6 +95,10 @@ Page: {
       kind: 'Result.Ok',
       value: { kind: 'Option.Some', value: { id: '2' } }
     }
+  },
+  stats: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'Query:__ROOT.stats' }
   },
   withBraces: {
     kind: 'Result.Ok',
@@ -111,19 +130,22 @@ Store: {
     __ROOT: {
       noPet: null,
       noPets: [],
+      noStats: null,
       pet: { __typename: 'Pet', __link: '1' },
       pets: [
         { __typename: 'Pet', __link: '3' },
         { __typename: 'Pet', __link: '1' }
       ],
-      somePet: { __typename: 'Pet', __link: '2' }
+      somePet: { __typename: 'Pet', __link: '2' },
+      stats: { __typename: 'Stats', __link: 'Query:__ROOT.stats' }
     }
   },
   Pet: {
     '1': { id: '1', name: 'Makayla' },
     '2': { id: '2' },
     '3': { id: '3', name: 'Henry' }
-  }
+  },
+  Stats: { 'Query:__ROOT.stats': { __typename: 'Stats' } }
 }
 
 Page: as after the first call

@@ -9,10 +9,19 @@ Request 1:
   pet {
     id
     name
+    query {
+      version
+    }
   }
+  version
 }
 Variables: {}
-Response: { data: { pet: { id: '1', name: 'Makayla' } } }
+Response: {
+  data: {
+    pet: { id: '1', name: 'Makayla', query: { version: 3 } },
+    version: 3
+  }
+}
 
 Request 2:
 query ($id: ID!) {
@@ -26,6 +35,13 @@ query ($id: ID!) {
 Variables: { id: '1' }
 Response: { data: { node: { id: '1', age: 11 } } }
 
+Request 3:
+{
+  count
+}
+Variables: {}
+Response: { data: { count: 6 } }
+
 Store: {
   '$Request': {
     '1': {
@@ -35,15 +51,28 @@ Store: {
     '2': {
       state: 'Success',
       root: { __typename: 'query_root', __link: '__ROOT' }
+    },
+    '3': {
+      state: 'Success',
+      root: { __typename: 'query_root', __link: '__ROOT' }
     }
   },
   query_root: {
     __ROOT: {
+      version: 3,
       pet: { __typename: 'Pet', __link: '1' },
-      'node:id="1"': { __typename: 'Pet', __link: '1' }
+      'node:id="1"': { __typename: 'Pet', __link: '1' },
+      count: 6
     }
   },
-  Pet: { '1': { id: '1', name: 'Makayla', age: 11 } }
+  Pet: {
+    '1': {
+      id: '1',
+      name: 'Makayla',
+      query: { __typename: 'query_root', __link: '__ROOT' },
+      age: 11
+    }
+  }
 }
 
 Page: {
@@ -65,10 +94,27 @@ Page: {
         name: {
           kind: 'Async.Ready',
           value: { kind: 'Result.Ok', value: 'Makayla' }
+        },
+        query: {
+          kind: 'Result.Ok',
+          value: {
+            kind: 'Async.Ready',
+            value: {
+              loadCount: {
+                requests: [ 3 ],
+                value: {
+                  kind: 'Async.Ready',
+                  value: { kind: 'Result.Ok', value: 6 }
+                }
+              },
+              version: 3
+            }
+          }
         }
       }
     }
-  }
+  },
+  version: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 3 } }
 }
 
 ## The second call
@@ -94,15 +140,32 @@ Store: {
     '4': {
       state: 'Success',
       root: { __typename: 'query_root', __link: '__ROOT' }
+    },
+    '5': {
+      state: 'Success',
+      root: { __typename: 'query_root', __link: '__ROOT' }
+    },
+    '6': {
+      state: 'Success',
+      root: { __typename: 'query_root', __link: '__ROOT' }
     }
   },
   query_root: {
     __ROOT: {
+      version: 3,
       pet: { __typename: 'Pet', __link: '1' },
-      'node:id="1"': { __typename: 'Pet', __link: '1' }
+      'node:id="1"': { __typename: 'Pet', __link: '1' },
+      count: 6
     }
   },
-  Pet: { '1': { id: '1', name: 'Makayla', age: 11 } }
+  Pet: {
+    '1': {
+      id: '1',
+      name: 'Makayla',
+      query: { __typename: 'query_root', __link: '__ROOT' },
+      age: 11
+    }
+  }
 }
 
 Page: as after the first call

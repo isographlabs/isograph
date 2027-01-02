@@ -15,16 +15,23 @@ export type ResponseObject = {
 export function mapLinks(
   value: unknown,
   listDepth: ListDepth,
-  writeObject: (object: ResponseObject) => StoreLink | undefined,
+  writeObject: (
+    object: ResponseObject,
+    indexes: ReadonlyArray<number>,
+  ) => StoreLink | undefined,
+  indexes: ReadonlyArray<number> = [],
 ): DataTypeValueLinked {
   if (value == null) {
     return value;
   }
   if (listDepth === 0) {
-    return writeObject(value as ResponseObject);
+    return writeObject(value as ResponseObject, indexes);
   }
-  const links = (value as ReadonlyArray<unknown>).map((item) =>
-    mapLinks(item, (listDepth - 1) as ListDepth, writeObject),
+  const links = (value as ReadonlyArray<unknown>).map((item, index) =>
+    mapLinks(item, (listDepth - 1) as ListDepth, writeObject, [
+      ...indexes,
+      index,
+    ]),
   );
   return links.includes(undefined) ? undefined : links;
 }

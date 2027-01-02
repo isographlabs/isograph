@@ -12,6 +12,7 @@ use graphql_schema_parser::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
+use iso_types::ROOT;
 use isograph_compiler::{ClientId, CompilationProfile, IsographDb, file_contents, plugin_file};
 use pico_macros::memo;
 use prelude::Postfix;
@@ -334,6 +335,30 @@ pub(crate) fn has_id<TProfile: CompilationProfile>(
         })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
+pub(crate) enum Identity {
+    Id,
+    Path,
+    Query,
+}
+
+#[memo]
+pub(crate) fn object_identity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Option<Identity> {
+    if has_id(db, client, config, name).dereference() {
+        return Identity::Id.wrap_some();
+    }
+    object_definition(db, client, config, name)?;
+    if name != *query_type(db, client, config) {
+        return Identity::Path.wrap_some();
+    }
+    (name != *ROOT).to_option().map(|()| Identity::Query)
+}
+
 #[memo]
 pub(crate) fn is_node<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -341,6 +366,9 @@ pub(crate) fn is_node<TProfile: CompilationProfile>(
     config: &GraphQLConfig,
     name: EntityName,
 ) -> bool {
+    if !has_id(db, client, config, name).dereference() {
+        return false;
+    }
     let node = "Node".intern().to::<EntityName>();
     let is_named = |type_: &TypeAnnotation, name| {
         let (GraphQLType::NonNull(type_) | GraphQLType::Nullable(type_)) = type_.to();

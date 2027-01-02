@@ -31,8 +31,11 @@ export type GraphQLArgumentValue =
       readonly fields: GraphQLArguments<ArgumentBinding>;
     };
 
+export type Identity = 'Id' | 'Path' | 'Query';
+
 export type Link = {
   readonly type: TypeName;
+  readonly identity: Identity;
   readonly listDepth: ListDepth;
   readonly selections: Selections;
 };

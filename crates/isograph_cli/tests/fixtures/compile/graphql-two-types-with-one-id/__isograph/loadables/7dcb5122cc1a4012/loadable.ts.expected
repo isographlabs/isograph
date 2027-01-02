@@ -25,7 +25,7 @@ import { Clinic$name as Clinic__name__resolver } from '../../plugins/graphql/ent
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$clinic as Root__clinic__resolver } from '../../plugins/graphql/entities/Root/fields/clinic';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request } from '../../plugins/graphql/requests/Query_67a1ee7acc7874dd';
+import { request } from '../../plugins/graphql/requests/Query_fed355cc483cf0e8';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;

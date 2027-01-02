@@ -1,4 +1,5 @@
-// A list can be null or empty, have items that are null, and contain lists.
+// A list can be null or empty, have items that are null, and contain lists. A
+// walk has no ID, so its place in the lists identifies it.
 export const Page = iso(`
   field Root.Page => Cell* Result* Async* {
     petsOrNull {
@@ -20,6 +21,14 @@ export const Page = iso(`
     }
     petLists {
       name
+    }
+    walks {
+      when Some {
+        minutes
+      }
+    }
+    walkLists {
+      minutes
     }
   }
 `)(({ data }) => data);

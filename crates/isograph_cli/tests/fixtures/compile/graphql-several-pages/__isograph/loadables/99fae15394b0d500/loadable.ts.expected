@@ -29,8 +29,8 @@ import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pe
 import { Pet$friend as Pet__friend__resolver } from '../../plugins/graphql/entities/Pet/fields/friend';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request as $request } from '../../plugins/graphql/requests/Pet_25013cf3dd147bae';
-import { request } from '../../plugins/graphql/requests/Query_8a4a5d0d7699890a';
+import { request as $request } from '../../plugins/graphql/requests/Pet_6360c9f2716e515c';
+import { request } from '../../plugins/graphql/requests/Query_e72f78e151a14937';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;

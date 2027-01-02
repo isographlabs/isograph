@@ -1,0 +1,1703 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type {
+  ArgumentName,
+  ConstructedField,
+  NestedPlan,
+  ReadonlyCell,
+  SelectionName,
+  ValueIndex,
+} from '@isograph/runtime';
+import {
+  cellFunctions,
+  constructOnCellValue,
+  constructOnItems,
+  enumFunctions,
+  execute,
+  readFields,
+  readMatch,
+  readValue,
+  removeLayers,
+  selectVariant,
+  wholeRecord,
+} from '@isograph/runtime';
+import { Page as Root__Page__resolver } from '../../../src/page.ts';
+import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
+import { PageInfo$endCursor as PageInfo__endCursor__resolver } from '../../plugins/graphql/entities/PageInfo/fields/endCursor';
+import { PageInfo$hasNextPage as PageInfo__hasNextPage__resolver } from '../../plugins/graphql/entities/PageInfo/fields/hasNextPage';
+import { Pet$friends as Pet__friends__resolver } from '../../plugins/graphql/entities/Pet/fields/friends';
+import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
+import { PetConnection$nodes as PetConnection__nodes__resolver } from '../../plugins/graphql/entities/PetConnection/fields/nodes';
+import { PetConnection$pageInfo as PetConnection__pageInfo__resolver } from '../../plugins/graphql/entities/PetConnection/fields/pageInfo';
+import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
+import { request } from '../../plugins/graphql/requests/Query_0040ea1be32dc940';
+import type { GraphQLFetch, GraphQLStore } from '../../types';
+
+type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
+  steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: request,
+      selfKey: null,
+      args: [
+        {
+          name: 'variables' as ArgumentName,
+          value: {
+            kind: 'List',
+            value: [],
+          },
+        },
+        {
+          name: 'graphqlFetch' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: Root__pet__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: null,
+      args: [
+        {
+          name: 'id' as ArgumentName,
+          value: {
+            kind: 'Literal',
+            value: '1',
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: getRecordPlan1,
+    },
+    {
+      kind: 'ConstructField',
+      field: Root__pet__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: null,
+      args: [
+        {
+          name: 'id' as ArgumentName,
+          value: {
+            kind: 'Literal',
+            value: '2',
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: getRecordPlan2,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: removeLayers({
+        kind: 'Unwrapped',
+        unwraps: [
+          cellFunctions,
+          enumFunctions('Result.Ok'),
+          enumFunctions('Async.Ready', 'Async.Pending'),
+        ],
+        payload: {
+          kind: 'Object',
+          selections: [
+            {
+              alias: 'makayla' as SelectionName,
+              layers: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: {
+                  kind: 'Removed',
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: {
+                      kind: 'Object',
+                      selections: [
+                        {
+                          alias: 'first' as SelectionName,
+                          layers: {
+                            kind: 'Removed',
+                            unwrapped: 0,
+                            index: 0,
+                            payload: {
+                              kind: 'Removed',
+                              unwrapped: 0,
+                              index: 2,
+                              payload: {
+                                kind: 'Removed',
+                                unwrapped: 0,
+                                index: 1,
+                                payload: {
+                                  kind: 'Object',
+                                  selections: [
+                                    {
+                                      alias: 'nodes' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        unwrapped: 0,
+                                        index: 0,
+                                        payload: {
+                                          kind: 'Removed',
+                                          unwrapped: 0,
+                                          index: 2,
+                                          payload: {
+                                            kind: 'Removed',
+                                            unwrapped: 0,
+                                            index: 1,
+                                            payload: {
+                                              kind: 'Object',
+                                              selections: [
+                                                {
+                                                  alias:
+                                                    'Some' as SelectionName,
+                                                  layers: {
+                                                    kind: 'List',
+                                                    payload: {
+                                                      kind: 'Object',
+                                                      selections: [
+                                                        {
+                                                          alias:
+                                                            'Some' as SelectionName,
+                                                          layers: {
+                                                            kind: 'Object',
+                                                            selections: [
+                                                              {
+                                                                alias:
+                                                                  'name' as SelectionName,
+                                                                layers: {
+                                                                  kind:
+                                                                    'Removed',
+                                                                  unwrapped: 0,
+                                                                  index: 0,
+                                                                  payload: {
+                                                                    kind:
+                                                                      'Removed',
+                                                                    unwrapped:
+                                                                      0,
+                                                                    index: 2,
+                                                                    payload: {
+                                                                      kind:
+                                                                        'Removed',
+                                                                      unwrapped:
+                                                                        0,
+                                                                      index: 1,
+                                                                      payload:
+                                                                        null,
+                                                                    },
+                                                                  },
+                                                                },
+                                                              },
+                                                            ],
+                                                          },
+                                                        },
+                                                      ],
+                                                    },
+                                                  },
+                                                },
+                                              ],
+                                            },
+                                          },
+                                        },
+                                      },
+                                    },
+                                    {
+                                      alias: 'pageInfo' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        unwrapped: 0,
+                                        index: 0,
+                                        payload: {
+                                          kind: 'Removed',
+                                          unwrapped: 0,
+                                          index: 2,
+                                          payload: {
+                                            kind: 'Removed',
+                                            unwrapped: 0,
+                                            index: 1,
+                                            payload: {
+                                              kind: 'Object',
+                                              selections: [
+                                                {
+                                                  alias:
+                                                    'endCursor' as SelectionName,
+                                                  layers: {
+                                                    kind: 'Removed',
+                                                    unwrapped: 0,
+                                                    index: 0,
+                                                    payload: {
+                                                      kind: 'Removed',
+                                                      unwrapped: 0,
+                                                      index: 2,
+                                                      payload: {
+                                                        kind: 'Removed',
+                                                        unwrapped: 0,
+                                                        index: 1,
+                                                        payload: null,
+                                                      },
+                                                    },
+                                                  },
+                                                },
+                                                {
+                                                  alias:
+                                                    'hasNextPage' as SelectionName,
+                                                  layers: {
+                                                    kind: 'Removed',
+                                                    unwrapped: 0,
+                                                    index: 0,
+                                                    payload: {
+                                                      kind: 'Removed',
+                                                      unwrapped: 0,
+                                                      index: 2,
+                                                      payload: {
+                                                        kind: 'Removed',
+                                                        unwrapped: 0,
+                                                        index: 1,
+                                                        payload: null,
+                                                      },
+                                                    },
+                                                  },
+                                                },
+                                              ],
+                                            },
+                                          },
+                                        },
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            },
+                          },
+                        },
+                        {
+                          alias: 'next' as SelectionName,
+                          layers: {
+                            kind: 'Removed',
+                            unwrapped: 0,
+                            index: 0,
+                            payload: {
+                              kind: 'Removed',
+                              unwrapped: 0,
+                              index: 2,
+                              payload: {
+                                kind: 'Removed',
+                                unwrapped: 0,
+                                index: 1,
+                                payload: {
+                                  kind: 'Object',
+                                  selections: [
+                                    {
+                                      alias: 'nodes' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        unwrapped: 0,
+                                        index: 0,
+                                        payload: {
+                                          kind: 'Removed',
+                                          unwrapped: 0,
+                                          index: 2,
+                                          payload: {
+                                            kind: 'Removed',
+                                            unwrapped: 0,
+                                            index: 1,
+                                            payload: {
+                                              kind: 'Object',
+                                              selections: [
+                                                {
+                                                  alias:
+                                                    'Some' as SelectionName,
+                                                  layers: {
+                                                    kind: 'List',
+                                                    payload: {
+                                                      kind: 'Object',
+                                                      selections: [
+                                                        {
+                                                          alias:
+                                                            'Some' as SelectionName,
+                                                          layers: {
+                                                            kind: 'Object',
+                                                            selections: [
+                                                              {
+                                                                alias:
+                                                                  'name' as SelectionName,
+                                                                layers: {
+                                                                  kind:
+                                                                    'Removed',
+                                                                  unwrapped: 0,
+                                                                  index: 0,
+                                                                  payload: {
+                                                                    kind:
+                                                                      'Removed',
+                                                                    unwrapped:
+                                                                      0,
+                                                                    index: 2,
+                                                                    payload: {
+                                                                      kind:
+                                                                        'Removed',
+                                                                      unwrapped:
+                                                                        0,
+                                                                      index: 1,
+                                                                      payload:
+                                                                        null,
+                                                                    },
+                                                                  },
+                                                                },
+                                                              },
+                                                            ],
+                                                          },
+                                                        },
+                                                      ],
+                                                    },
+                                                  },
+                                                },
+                                              ],
+                                            },
+                                          },
+                                        },
+                                      },
+                                    },
+                                    {
+                                      alias: 'pageInfo' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        unwrapped: 0,
+                                        index: 0,
+                                        payload: {
+                                          kind: 'Removed',
+                                          unwrapped: 0,
+                                          index: 2,
+                                          payload: {
+                                            kind: 'Removed',
+                                            unwrapped: 0,
+                                            index: 1,
+                                            payload: {
+                                              kind: 'Object',
+                                              selections: [
+                                                {
+                                                  alias:
+                                                    'hasNextPage' as SelectionName,
+                                                  layers: {
+                                                    kind: 'Removed',
+                                                    unwrapped: 0,
+                                                    index: 0,
+                                                    payload: {
+                                                      kind: 'Removed',
+                                                      unwrapped: 0,
+                                                      index: 2,
+                                                      payload: {
+                                                        kind: 'Removed',
+                                                        unwrapped: 0,
+                                                        index: 1,
+                                                        payload: null,
+                                                      },
+                                                    },
+                                                  },
+                                                },
+                                              ],
+                                            },
+                                          },
+                                        },
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+            {
+              alias: 'mimi' as SelectionName,
+              layers: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: {
+                  kind: 'Removed',
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: {
+                      kind: 'Object',
+                      selections: [
+                        {
+                          alias: 'friends' as SelectionName,
+                          layers: {
+                            kind: 'Removed',
+                            unwrapped: 0,
+                            index: 0,
+                            payload: {
+                              kind: 'Removed',
+                              unwrapped: 0,
+                              index: 2,
+                              payload: {
+                                kind: 'Removed',
+                                unwrapped: 0,
+                                index: 1,
+                                payload: {
+                                  kind: 'Object',
+                                  selections: [
+                                    {
+                                      alias: 'pageInfo' as SelectionName,
+                                      layers: {
+                                        kind: 'Removed',
+                                        unwrapped: 0,
+                                        index: 0,
+                                        payload: {
+                                          kind: 'Removed',
+                                          unwrapped: 0,
+                                          index: 2,
+                                          payload: {
+                                            kind: 'Removed',
+                                            unwrapped: 0,
+                                            index: 1,
+                                            payload: {
+                                              kind: 'Object',
+                                              selections: [
+                                                {
+                                                  alias:
+                                                    'hasNextPage' as SelectionName,
+                                                  layers: {
+                                                    kind: 'Removed',
+                                                    unwrapped: 0,
+                                                    index: 0,
+                                                    payload: {
+                                                      kind: 'Removed',
+                                                      unwrapped: 0,
+                                                      index: 2,
+                                                      payload: {
+                                                        kind: 'Removed',
+                                                        unwrapped: 0,
+                                                        index: 1,
+                                                        payload: null,
+                                                      },
+                                                    },
+                                                  },
+                                                },
+                                              ],
+                                            },
+                                          },
+                                        },
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      }, Root__Page__resolver),
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'makayla' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'mimi' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'value' as SelectionName,
+        valueIndex: 3 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan1: NestedPlan | null = null;
+const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan3,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan4,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan5,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan6,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan7,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan8,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan7: NestedPlan | null = null;
+const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Pet__friends__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: 'id',
+      args: [
+        {
+          name: 'first' as ArgumentName,
+          value: {
+            kind: 'Literal',
+            value: 2,
+          },
+        },
+        {
+          name: 'after' as ArgumentName,
+          value: {
+            kind: 'Object',
+            value: [
+              {
+                name: 'kind' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: null,
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: getRecordPlan9,
+    },
+    {
+      kind: 'ConstructField',
+      field: Pet__friends__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: 'id',
+      args: [
+        {
+          name: 'first' as ArgumentName,
+          value: {
+            kind: 'Literal',
+            value: 2,
+          },
+        },
+        {
+          name: 'after' as ArgumentName,
+          value: {
+            kind: 'Object',
+            value: [
+              {
+                name: 'kind' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: '2',
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: getRecordPlan10,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'first' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        alias: 'next' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan8: NestedPlan | null = null;
+const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Pet__friends__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: 'id',
+      args: [
+        {
+          name: 'first' as ArgumentName,
+          value: {
+            kind: 'Literal',
+            value: 2,
+          },
+        },
+        {
+          name: 'after' as ArgumentName,
+          value: {
+            kind: 'Object',
+            value: [
+              {
+                name: 'kind' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              },
+              {
+                name: 'value' as ArgumentName,
+                value: {
+                  kind: 'Literal',
+                  value: null,
+                },
+              },
+            ],
+          },
+        },
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: getRecordPlan11,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'friends' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan9: NestedPlan | null = null;
+const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan12,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan10: NestedPlan | null = null;
+const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan13,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan11: NestedPlan | null = null;
+const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan14,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan12: NestedPlan | null = null;
+const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan15,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan13: NestedPlan | null = null;
+const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan16,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan14: NestedPlan | null = null;
+const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan17,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan15: NestedPlan | null = null;
+const getRecordPlan15 = (): NestedPlan => (recordPlan15 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan18,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan16: NestedPlan | null = null;
+const getRecordPlan16 = (): NestedPlan => (recordPlan16 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan19,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan17: NestedPlan | null = null;
+const getRecordPlan17 = (): NestedPlan => (recordPlan17 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan20,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan18: NestedPlan | null = null;
+const getRecordPlan18 = (): NestedPlan => (recordPlan18 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: PetConnection__nodes__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: null,
+      args: [
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: getRecordPlan21,
+    },
+    {
+      kind: 'ConstructField',
+      field: PetConnection__pageInfo__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: null,
+      args: [
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: getRecordPlan22,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'nodes' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        alias: 'pageInfo' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan19: NestedPlan | null = null;
+const getRecordPlan19 = (): NestedPlan => (recordPlan19 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: PetConnection__nodes__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: null,
+      args: [
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: getRecordPlan21,
+    },
+    {
+      kind: 'ConstructField',
+      field: PetConnection__pageInfo__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: null,
+      args: [
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: getRecordPlan23,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'nodes' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        alias: 'pageInfo' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan20: NestedPlan | null = null;
+const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: PetConnection__pageInfo__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: null,
+      args: [
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: getRecordPlan23,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'pageInfo' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan21: NestedPlan | null = null;
+const getRecordPlan21 = (): NestedPlan => (recordPlan21 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan24,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan22: NestedPlan | null = null;
+const getRecordPlan22 = (): NestedPlan => (recordPlan22 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan25,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan23: NestedPlan | null = null;
+const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnCellValue,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan26,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan24: NestedPlan | null = null;
+const getRecordPlan24 = (): NestedPlan => (recordPlan24 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan27,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan25: NestedPlan | null = null;
+const getRecordPlan25 = (): NestedPlan => (recordPlan25 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan28,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan26: NestedPlan | null = null;
+const getRecordPlan26 = (): NestedPlan => (recordPlan26 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Pending'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Async.Ready'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan29,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Async.Pending',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Async.Ready',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan27: NestedPlan | null = null;
+const getRecordPlan27 = (): NestedPlan => (recordPlan27 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan30,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan28: NestedPlan | null = null;
+const getRecordPlan28 = (): NestedPlan => (recordPlan28 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan31,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan29: NestedPlan | null = null;
+const getRecordPlan29 = (): NestedPlan => (recordPlan29 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Err'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Result.Ok'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan32,
+    },
+  ],
+  selectionSets: [
+    readMatch([
+      {
+        kind: 'Result.Err',
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'Result.Ok',
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan30: NestedPlan | null = null;
+const getRecordPlan30 = (): NestedPlan => (recordPlan30 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.Some'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan33,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Some' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan31: NestedPlan | null = null;
+const getRecordPlan31 = (): NestedPlan => (recordPlan31 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: PageInfo__endCursor__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: null,
+      args: [
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: PageInfo__hasNextPage__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: null,
+      args: [
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'endCursor' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        alias: 'hasNextPage' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan32: NestedPlan | null = null;
+const getRecordPlan32 = (): NestedPlan => (recordPlan32 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: PageInfo__hasNextPage__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: null,
+      args: [
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'hasNextPage' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan33: NestedPlan | null = null;
+const getRecordPlan33 = (): NestedPlan => (recordPlan33 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: constructOnItems,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan34,
+    },
+  ],
+  selectionSets: [
+    readValue(0 as ValueIndex),
+  ],
+});
+let recordPlan34: NestedPlan | null = null;
+const getRecordPlan34 = (): NestedPlan => (recordPlan34 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.Some'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan35,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Some' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan35: NestedPlan | null = null;
+const getRecordPlan35 = (): NestedPlan => (recordPlan35 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Pet__name__resolver satisfies (
+        input: never,
+      ) => Type0__ConstructedField,
+      selfKey: 'id',
+      args: [
+        {
+          name: 'graphqlStore' as ArgumentName,
+          value: {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        },
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'name' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default (globals: {
+  readonly graphqlFetch: GraphQLFetch;
+  readonly graphqlStore: GraphQLStore;
+}) =>
+  execute(getRecordPlan0(), [], globals, null) as ItemCleanupPair<
+    Root__Page__output_type
+  >;

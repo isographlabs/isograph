@@ -1,0 +1,121 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  withNullableId {
+    id
+  }
+  withStringId {
+    id
+    name
+  }
+  withTheSameStringId {
+    id
+    name
+  }
+  withoutId {
+    __typename
+  }
+}
+Variables: {}
+Response: {
+  data: {
+    withNullableId: { id: null },
+    withStringId: { id: '1', name: 'Mimi' },
+    withTheSameStringId: { id: '1', name: 'Henry' },
+    withoutId: { __typename: 'WithoutId' }
+  }
+}
+
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      withNullableId: {
+        __typename: 'WithNullableId',
+        __link: 'Query:__ROOT.withNullableId'
+      },
+      withStringId: {
+        __typename: 'WithStringId',
+        __link: 'Query:__ROOT.withStringId'
+      },
+      withTheSameStringId: {
+        __typename: 'WithStringId',
+        __link: 'Query:__ROOT.withTheSameStringId'
+      },
+      withoutId: { __typename: 'WithoutId', __link: 'Query:__ROOT.withoutId' }
+    }
+  },
+  WithNullableId: { 'Query:__ROOT.withNullableId': { id: null } },
+  WithStringId: {
+    'Query:__ROOT.withStringId': { id: '1', name: 'Mimi' },
+    'Query:__ROOT.withTheSameStringId': { id: '1', name: 'Henry' }
+  },
+  WithoutId: { 'Query:__ROOT.withoutId': { __typename: 'WithoutId' } }
+}
+
+Page: {
+  kind: 'Result.Ok',
+  value: {
+    kind: 'Async.Ready',
+    value: {
+      withNullableId: { id: { kind: 'Option.None', value: null } },
+      withStringId: { id: '1', name: 'Mimi' },
+      withTheSameStringId: { id: '1', name: 'Henry' },
+      withoutId: { card: 'Query:__ROOT.withoutId' }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      withNullableId: {
+        __typename: 'WithNullableId',
+        __link: 'Query:__ROOT.withNullableId'
+      },
+      withStringId: {
+        __typename: 'WithStringId',
+        __link: 'Query:__ROOT.withStringId'
+      },
+      withTheSameStringId: {
+        __typename: 'WithStringId',
+        __link: 'Query:__ROOT.withTheSameStringId'
+      },
+      withoutId: { __typename: 'WithoutId', __link: 'Query:__ROOT.withoutId' }
+    }
+  },
+  WithNullableId: { 'Query:__ROOT.withNullableId': { id: null } },
+  WithStringId: {
+    'Query:__ROOT.withStringId': { id: '1', name: 'Mimi' },
+    'Query:__ROOT.withTheSameStringId': { id: '1', name: 'Henry' }
+  },
+  WithoutId: { 'Query:__ROOT.withoutId': { __typename: 'WithoutId' } }
+}
+
+Page: as after the first call

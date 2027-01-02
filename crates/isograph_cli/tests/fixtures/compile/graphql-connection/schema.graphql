@@ -1,0 +1,19 @@
+type Query {
+  pet(id: ID!): Pet!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+  friends(first: Int!, after: String): PetConnection!
+}
+
+type PetConnection {
+  nodes: [Pet]
+  pageInfo: PageInfo!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  endCursor: String
+}

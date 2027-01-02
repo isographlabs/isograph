@@ -10,6 +10,8 @@ import {
   type TypeName,
 } from '@isograph/store';
 
+export type { DataId };
+
 export type Convert<T> = (value: unknown) => T;
 export type ConvertInput = Convert<unknown>;
 export type InputConverters = ReadonlyArray<ConvertInput>;

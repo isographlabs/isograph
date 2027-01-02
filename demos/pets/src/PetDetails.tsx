@@ -10,6 +10,12 @@ export const PetDetails = iso(`
     details: Cell* Result* Async(*await) {
       *await nicknames
       *_ favoritePhrase
+      match *await stats {
+        None => {}
+        Some => {
+          *await cuteness
+        }
+      }
       *await potentialBestFriends {
         id
         PetCard
@@ -29,9 +35,8 @@ export const PetDetails = iso(`
     if (details.kind === 'Result.Err') {
       return <p>The request failed.</p>;
     }
-    const { nicknames, favoritePhrase, potentialBestFriends, root } = readAsync(
-      details.value,
-    );
+    const { nicknames, favoritePhrase, stats, potentialBestFriends, root } =
+      readAsync(details.value);
     const loadedCheckIns = readAsync(checkIns);
     const loadedOwners = readAsync(owners);
     if (
@@ -58,6 +63,14 @@ export const PetDetails = iso(`
               {favoritePhrase.kind === 'Async.Pending'
                 ? 'Loading…'
                 : (favoritePhrase.value.value ?? 'None')}
+            </p>
+          </div>
+          <div>
+            <h2>Cuteness</h2>
+            <p>
+              {stats.kind === 'Option.None'
+                ? 'Not measured'
+                : `${stats.value.cuteness} of 100`}
             </p>
           </div>
           <div>

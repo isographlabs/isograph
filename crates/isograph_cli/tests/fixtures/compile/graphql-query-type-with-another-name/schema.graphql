@@ -9,12 +9,15 @@ interface Node {
 type query_root {
   node(id: ID!): Node
   pet: Pet!
+  version: Int!
+  count: Int!
 }
 
 type Pet implements Node {
   id: ID!
   name: String!
   age: Int
+  query: query_root!
 }
 
 type Query {

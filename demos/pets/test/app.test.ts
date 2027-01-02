@@ -63,6 +63,7 @@ test.each([
   {
     id: 'pet-1',
     nickname: 'Princess',
+    cuteness: '50 of 100',
     checkIns: 6,
     ownership: 'You own this pet.',
     potentialBestFriends: ['Henry', 'Tiberius', 'Kiki', 'Rezor'],
@@ -70,13 +71,21 @@ test.each([
   {
     id: 'pet-3',
     nickname: 'Booboo',
+    cuteness: '35 of 100',
     checkIns: 1,
     ownership: 'You do not own this pet.',
     potentialBestFriends: ['Mimi', 'Tiberius', 'Kiki', 'Rezor'],
   },
 ])(
   'loadDetails requests the viewer and the details of $id in one call',
-  async ({ id, nickname, checkIns, ownership, potentialBestFriends }) => {
+  async ({
+    id,
+    nickname,
+    cuteness,
+    checkIns,
+    ownership,
+    potentialBestFriends,
+  }) => {
     const globals = createGlobals();
     // `PetsApp.tsx` has a literal with this exact text.
     const [page, disposePage] = iso(`fn(id: String) => PetPage(id)`)(
@@ -104,13 +113,14 @@ test.each([
     onTestFinished(dispose);
     expect(globals.graphqlFetch).toHaveBeenCalledOnce();
     expect(globals.graphqlFetch).toHaveBeenCalledWith(
-      'query ($id: ID!) { node(id: $id) { ... on Pet { id checkIns____skip___l_0: checkIns(skip: 0) { id } favoritePhrase nicknames owners { id } potentialBestFriends { id age name tagline } } } viewer { id } }',
+      'query ($id: ID!) { node(id: $id) { ... on Pet { id checkIns____skip___l_0: checkIns(skip: 0) { id } favoritePhrase nicknames owners { id } potentialBestFriends { id age name tagline } stats { cuteness } } } viewer { id } }',
       { id },
     );
     await requestSettled(globals.graphqlStore);
     const details = renderToStaticMarkup(createElement(PetDetails));
     expect(details).toContain(ownership);
     expect(details).toContain(nickname);
+    expect(details).toContain(`<h2>Cuteness</h2><p>${cuteness}</p>`);
     expect(details).toContain(`<h2>Check-ins</h2><p>${checkIns}</p>`);
     expect(details.match(/(?<=<strong>)\w+/g)).toEqual(potentialBestFriends);
   },

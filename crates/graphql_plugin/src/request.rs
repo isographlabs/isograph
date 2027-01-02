@@ -16,7 +16,8 @@ use prelude::{ErrClone, Postfix};
 use typescript_artifacts::TypeScriptArtifact;
 
 use crate::graphql_schema::{
-    GraphQLType, NonNullType, is_node, list_depth, nullability, object_field, query_type,
+    GraphQLType, Identity, NonNullType, is_node, list_depth, nullability, object_field,
+    object_identity, query_type,
 };
 use crate::{GraphQLConfig, defined_field, imports, input_conversion, linked_object};
 
@@ -64,6 +65,7 @@ struct SelectedField {
 #[derive(Debug)]
 struct LinkedSelections {
     object: EntityName,
+    identity: Identity,
     list_depth: usize,
     selections: Selections,
 }
@@ -159,14 +161,14 @@ fn written_selections(selections: &Selections) -> (String, String) {
             let key = response_key(field, &mut used);
             let mut text = field.text(key.as_str());
             let link = response.link.as_ref().map(|link| {
-                let (fields, metadata) = written_selections_with_id(link.selections.reference());
+                let (fields, metadata) = written_object(link);
                 let nested = if uses_record_id(field) {
                     format!(" {{ ... on {} {fields} }}", link.object)
                 } else {
                     format!(" {fields}")
                 };
                 text.push_str(nested.as_str());
-                written_link(link.object, link.list_depth, metadata.as_str())
+                written_link(link, metadata.as_str())
             });
             let args = field
                 .arguments
@@ -189,13 +191,21 @@ fn written_selections(selections: &Selections) -> (String, String) {
     (text.join(" "), fields.join(",\n"))
 }
 
-fn written_selections_with_id(selections: &Selections) -> (String, String) {
-    let (fields, metadata) = written_selections(selections);
-    let id = written_selection("id", "id", "", &[false], "null");
+fn written_object(link: &LinkedSelections) -> (String, String) {
+    let (fields, metadata) = written_selections(link.selections.reference());
+    let added = match link.identity {
+        Identity::Id => "id",
+        Identity::Path | Identity::Query if fields.is_empty() => "__typename",
+        Identity::Path | Identity::Query => return (format!("{{ {fields} }}"), metadata),
+    };
+    let selection = written_selection(added, added, "", &[false], "null");
     if fields.is_empty() {
-        return ("{ id }".to_owned(), id);
+        return (format!("{{ {added} }}"), selection);
     }
-    (format!("{{ id {fields} }}"), format!("{id},\n{metadata}"))
+    (
+        format!("{{ {added} {fields} }}"),
+        format!("{selection},\n{metadata}"),
+    )
 }
 
 fn written_selection(
@@ -215,10 +225,16 @@ fn written_selection_list(selections: &str) -> String {
     format!("[\n  {}\n]", selections.replace('\n', "\n  "))
 }
 
-fn written_link(object: EntityName, depth: usize, selections: &str) -> String {
+fn written_link(link: &LinkedSelections, selections: &str) -> String {
+    let LinkedSelections {
+        object,
+        identity,
+        list_depth,
+        ..
+    } = link;
     let selections = written_selection_list(selections).replace('\n', "\n  ");
     format!(
-        "{{\n  type: '{object}' as TypeName,\n  listDepth: {depth} as ListDepth,\n  selections: {selections}\n}}"
+        "{{\n  type: '{object}' as TypeName,\n  identity: '{identity}',\n  listDepth: {list_depth} as ListDepth,\n  selections: {selections}\n}}"
     )
 }
 
@@ -435,8 +451,14 @@ fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         .try_for_each(|index| mutable_builder.select(*ROOT, PlanIndex(index), &mut selections))?;
     let query = query_type(db, client, config).dereference();
     let name = "node".intern().to();
-    let entity = record_entity(db, client, plans[0].reference())?
-        .filter(|entity| is_node(db, client, config, entity.dereference()).dereference());
+    let entity = record_entity(db, client, plans[0].reference())?;
+    if let Some(entity) = entity
+        && *object_identity(db, client, config, entity) == Some(Identity::Query)
+    {
+        mutable_builder.select(entity, PlanIndex(0), &mut selections)?;
+    }
+    let entity =
+        entity.filter(|entity| is_node(db, client, config, entity.dereference()).dereference());
     if let Some(entity) = entity
         && let Some(field) = object_field(db, client, config, query, name).as_ref()
     {
@@ -456,6 +478,7 @@ fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
                     nullable: nullability(field.type_.reference()),
                     link: LinkedSelections {
                         object: entity,
+                        identity: Identity::Id,
                         list_depth: list_depth(field.type_.reference()),
                         selections: node,
                     }
@@ -541,8 +564,9 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             .entry(SelectedField { name, arguments })
             .or_insert_with(|| ResponseField {
                 nullable: nullability(field.type_.reference()),
-                link: link.map(|object| LinkedSelections {
+                link: link.map(|(object, identity)| LinkedSelections {
                     object,
+                    identity,
                     list_depth: list_depth(field.type_.reference()),
                     selections: Selections::default(),
                 }),
@@ -799,6 +823,22 @@ iso(`fn() => Page`);
             "{ name: 'by' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 2 } }",
         );
         assert_field(metadata, "age____by___l_2", "age____by___l_2", "");
+    }
+
+    #[test]
+    fn a_nested_fn_on_an_object_without_an_id_does_not_look_it_up() {
+        let files = request_files(
+            "interface Node { id: String! } \
+             type Query { pet: Pet! node(id: ID!): Node } \
+             type Pet implements Node { id: String! name: String! }",
+            r#"
+export const Page = iso(`field Root.Page => Cell* Result* Async* {
+  pet { load: fn() => name }
+}`)(() => null);
+iso(`fn() => Page`);
+"#,
+        );
+        assert_eq!(texts(&files), ["query { pet { __typename } }"]);
     }
 
     #[test]

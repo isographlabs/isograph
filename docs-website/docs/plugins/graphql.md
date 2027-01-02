@@ -219,6 +219,12 @@ export const PetDetails = iso(`
     details: Cell* Result* Async(*await) {
       *await nicknames
       *_ favoritePhrase
+      match *await stats {
+        None => {}
+        Some => {
+          *await cuteness
+        }
+      }
       *await potentialBestFriends {
         id
         PetCard
@@ -236,9 +242,8 @@ export const PetDetails = iso(`
     if (details.kind === 'Result.Err') {
       return <p>The request failed.</p>;
     }
-    const { nicknames, favoritePhrase, potentialBestFriends, root } = readAsync(
-      details.value,
-    );
+    const { nicknames, favoritePhrase, stats, potentialBestFriends, root } =
+      readAsync(details.value);
     const loadedCheckIns = readAsync(checkIns);
     const loadedOwners = readAsync(owners);
     if (
@@ -268,6 +273,14 @@ export const PetDetails = iso(`
             </p>
           </div>
           <div>
+            <h2>Cuteness</h2>
+            <p>
+              {stats.kind === 'Option.None'
+                ? 'Not measured'
+                : `${stats.value.cuteness} of 100`}
+            </p>
+          </div>
+          <div>
             <h2>Check-ins</h2>
             <p>{loadedCheckIns.value.length}</p>
           </div>
@@ -286,7 +299,7 @@ export const PetDetails = iso(`
 });
 ```
 
-The component waits with `readAsync` for everything except the favorite phrase. `*_` keeps the `Async` of this phrase, so its paragraph shows `Loading…` by itself if only the phrase is missing.
+The component waits with `readAsync` for everything except the favorite phrase. `*_` keeps the `Async` of this phrase, so its paragraph shows `Loading…` by itself if only the phrase is missing. `stats` is null for a pet that nobody has measured, and the `match` keeps the rest of the details for such a pet. `PetStats` has no `id` in the schema, so the store identifies it by the pet and the field.
 
 The [`Pet.root` field](https://github.com/isographlabs/isograph/blob/i2/demos/pets/src/petRoot.ts) returns the app’s `Root`, so `PetDetails` can select `viewer` alongside fields on the pet. The nested `fn` in `loadDetails: fn() => PetDetails` defers both selections until the click. `ShowMore` keeps the resulting component and runs its cleanup when it unmounts.
 
@@ -312,7 +325,7 @@ export function ShowMore({
 
 When you click the button, `load()` sends a second query, and only this part of the page shows `Loading…` while it runs:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_2c9bd6f6aea4dca6.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_10cb59ffa563ea75.ts"
 query ($id: ID!) {
   node(id: $id) {
     ... on Pet {
@@ -330,6 +343,9 @@ query ($id: ID!) {
         age
         name
         tagline
+      }
+      stats {
+        cuteness
       }
     }
   }
@@ -359,6 +375,6 @@ Field `Pet.taglin` is not defined.
 
 The plugin only makes queries. It has no mutations and no subscriptions. Each call loads its own data. If each of the 100 pets in a list loads its own details, the app sends 100 requests. A response with a non-null `errors` member counts as failed, even if most of its data is there.
 
-You can't select every field yet. Enums, custom scalars, interfaces, unions and objects without an `id` are missing, and so are arguments that are enums or input objects. The compiler reports an error if you try.
+You can't select every field yet. Enums, custom scalars, interfaces and unions are missing, and so are arguments that are enums or input objects. The compiler reports an error if you try.
 
 In a few cases, the compiler reports nothing and the page never stops loading. [The reference](./graphql-reference.md#what-does-not-work-yet) lists them, so look there first if that happens to you.

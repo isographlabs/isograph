@@ -3,9 +3,15 @@ type Query {
   petOrNullList: [Pet]!
   petOrNullListOrNull: [Pet]
   petLists: [[Pet!]!]!
+  walks: [Walk]!
+  walkLists: [[Walk!]!]!
 }
 
 type Pet {
   id: ID!
   name: String!
+}
+
+type Walk {
+  minutes: Int!
 }

@@ -29,7 +29,7 @@ import { Root$noPets as Root__noPets__resolver } from '../../plugins/graphql/ent
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
 import { Root$pets as Root__pets__resolver } from '../../plugins/graphql/entities/Root/fields/pets';
 import { Root$somePet as Root__somePet__resolver } from '../../plugins/graphql/entities/Root/fields/somePet';
-import { request } from '../../plugins/graphql/requests/Query_e1caeaba9b9030de';
+import { request } from '../../plugins/graphql/requests/Query_8dee62769653552b';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;

@@ -14,11 +14,7 @@ export const Page = iso(`
     animal
     animalOrNull
     animals
-    stats
-    statsOrNull
-    statsList
     unknown
-    query
   }
 `)(({ data }) => data);
 

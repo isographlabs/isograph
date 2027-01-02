@@ -31,7 +31,7 @@ Only a part of a GraphQL schema exists in Isograph. These rules decide what a li
 
 - The fields of the query type are fields on `Root`. The query type is `Query`, unless the schema contains a definition such as `schema { query: query_root }` or an extension such as `extend schema { query: query_root }`.
 - An object type with the field `id: ID!` is a type in Isograph with the same name. Its ID is a member, and each other field is a field on the type.
-- An object type without `id: ID!` does not exist in Isograph. `Mutation` and `Subscription` are usually such types.
+- An object type without `id: ID!`, such as `PetStats`, is an opaque type in Isograph with the same name. All its fields are fields on the type, also a field `id` of another type, such as `id: ID`. [Objects without `id: ID!`](#objects-without-id-id) describes its value.
 - `extend type` adds fields and interfaces to an object type. If the schema defines a field twice, the last definition counts, and the plugin reports no error.
 - The description of a type, a field or an argument is its documentation in the editor. The description of a field is also a comment in the generated types.
 - The plugin ignores directives such as `@deprecated`. It uses the default values of arguments only to decide whether it can use the field [`node`](#nested-fn).
@@ -79,7 +79,7 @@ type Option<T> =
 
 ### Objects
 
-`T` is an object type with the field `id: ID!`. A list is an `Array` and a type without `!` is an `Option`, as for [scalars](#scalars).
+`T` is an object type. A list is an `Array` and a type without `!` is an `Option`, as for [scalars](#scalars).
 
 - `T!`, as in `viewer: Person!`. The type in iso is `Cell<Async<Result<Person>>>`, and [`match`](../match.md) selects the fields of the object:
 
@@ -105,9 +105,32 @@ The value of a `match` has the same keys `kind` and `value`. In the `value` is w
 
 Without a selection set, the cell holds the record itself. `viewer` is a cell of an `Async<Result<Person>>`, where the type `Person` from `__isograph/types` has only the key `id`. `owners` is a cell of an `Async<Result<ReadonlyArray<Person>>>`.
 
+### Objects without `id: ID!`
+
+A literal selects the fields of such an object in the same way. This selection gives the cuteness of a pet, or `None` if nobody has measured the pet:
+
+```text
+Cell* Result* Async* {
+  match stats {
+    None => {}
+    Some => { cuteness }
+  }
+}
+```
+
+The store makes an ID for the object from the path to it: the type and the ID of the parent, the field with its arguments, and the position in each list around the object, which starts at 0. These are examples:
+
+- `stats` of the pet `pet-1` has the ID `Pet:pet-1.stats`.
+- The third item of a field `walks(year: Int!): [Walk!]!` on this pet has the ID `Pet:pet-1.walks:year=2026.2`.
+- An object of the query type has the ID `__ROOT`, so its fields have the same values as those of `Root`. A query type that is called `Root` is the exception. A field with this type cannot be selected.
+
+Without a selection set, the value of the object is this ID. Its TypeScript type is `DataId`, a string that has no other use than to identify the object in the store. The server does not know this ID.
+
+A position does not identify an item after the list has changed. If the next response has another item at a position, this item gets the record of the earlier one. A field that the next query does not select then keeps the value of the earlier item.
+
 ### `id`
 
-The compiler adds `id` to the query for every object. In a component on a pet, `data.id` is a plain `string`, so it needs no `useCell`. A field that the project declares on an object type, such as `field Pet.PetCard`, receives the ID as `self`.
+The compiler adds `id` to the query for every object whose type has the field `id: ID!`. In a component on a pet, `data.id` is a plain `string`, so it needs no `useCell`. A field that the project declares on an object type, such as `field Pet.PetCard`, receives the ID as `self`. On an object without `id: ID!`, `self` is [the ID that the store makes](#objects-without-id-id).
 
 If the query type has a field `id`, it is a field on `Root` like every other one, and its value is a cell.
 
@@ -225,7 +248,7 @@ A call of a `fn` sends one query with every field of the query type that the `fn
 
 For ``iso(`fn(id: String) => PetPage(id)`)``, this is the query, with line breaks added:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_aecb344ab304b838.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_1a821cf69f2f05bd.ts"
 query ($v0: ID!) {
   pet__v0: pet(id: $v0) {
     id
@@ -237,7 +260,7 @@ query ($v0: ID!) {
 ```
 
 - The query has no name.
-- Each object has `id` first. The other fields are in alphabetical order. Selections of the same field with the same arguments share one selection in the query.
+- Each object whose type has `id: ID!` has `id` first. Another object has `__typename` if the page selects no field of it. The other fields are in alphabetical order. Selections of the same field with the same arguments share one selection in the query.
 - The compiler writes constant argument values directly into the query. For example, `pet("pet-1")` becomes `pet____id___s_pet_2d1: pet(id: "pet-1")`.
 - A parameter used as an argument or as an item in a list uses a variable. The variables are `$v0`, `$v1` and so on, with the type from the schema. Two values from the same expression with the same GraphQL type share a variable.
 - The compiler uses the field name and its arguments to generate response aliases. For `pet(id: $v0)` it uses the variable identifier in `pet__v0`. An alias for a field with a literal argument includes the argument names and values, as in `pet____id___s_pet_2d1`. The compiler escapes punctuation and adds underscores when an alias would duplicate another response key.
@@ -248,7 +271,7 @@ A nested `fn` leaves its fields out of the query of the page and requests them w
 
 `loadDetails: fn() => PetDetails` in a selection on a `Pet` gives the component a function `loadDetails`. A call sends this query:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_2c9bd6f6aea4dca6.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_10cb59ffa563ea75.ts"
 query ($id: ID!) {
   node(id: $id) {
     ... on Pet {
@@ -267,6 +290,9 @@ query ($id: ID!) {
         name
         tagline
       }
+      stats {
+        cuteness
+      }
     }
   }
   viewer {
@@ -280,7 +306,7 @@ The plugin includes the `node` lookup when both conditions below hold. Otherwise
 - The query type has a field `node` for which the query `node(id: $id)` is valid, such as `node(id: ID!): Node`. Its type is `Node` or `Node!`, the type of `id` is `ID!` or `ID`, and each other argument can be `null` or has a default value.
 - The type of the object has `Node` in its own `implements`, in the schema or in an extension.
 
-A nested `fn` on `Root`, such as `loadPet: fn(id: String) => Cell* pet(id) { … }`, does not need `node`. It sends a query like the one of an entrypoint. If a nested `fn` on a concrete object also selects fields of `Root`, one query contains those fields alongside the `node(id: $id)` lookup. Selections with the same argument expression and GraphQL type share a variable.
+A nested `fn` on `Root`, such as `loadPet: fn(id: String) => Cell* pet(id) { … }`, does not need `node`. It sends a query like the one of an entrypoint. The same holds for an object of the query type if this type has no `id: ID!`. If a nested `fn` on a concrete object also selects fields of `Root`, one query contains those fields alongside the `node(id: $id)` lookup. Selections with the same argument expression and GraphQL type share a variable.
 
 If the page has a field already and the nested `fn` selects this field itself, the query does not contain it. `PetCard` on the page of a pet selects `name`, so `fn() => { name, PetDetails }` gives the component the name and sends the same query as `fn() => PetDetails`. There are two limits:
 
@@ -299,7 +325,7 @@ If a response changes the object that a field leads to, or the list of objects, 
 
 When a response omits a selected field, the store keeps its previous value. If the store has no value for that field, its readers wait until another response supplies it.
 
-If a linked object lacks its `id`, the adapter leaves the parent link unchanged. For a list, even one missing object ID leaves the entire list of links unchanged. The adapter can still write fields on other objects that supplied IDs.
+If a linked object of a type with `id: ID!` lacks its `id`, the adapter leaves the parent link unchanged. For a list, even one missing object ID leaves the entire list of links unchanged. The adapter can still write fields on other objects that supplied IDs.
 
 A `null` at a nullable position is a value. For example, when the schema declares `node(id: ID!): Node`, a response with `node: null` sets the link for that ID to null. Other fields returned by the query enter the store. Readers of a field on the object keep its cached value or wait for a later write.
 
@@ -328,7 +354,7 @@ A call of a `fn` returns its value and a cleanup. The app calls the cleanup [exa
 
 The compiler writes these files into `__isograph/plugins/graphql`:
 
-- `store.ts` exports `createGraphQLStore` and the type `GraphQLStore`.
+- `store.ts` exports `createGraphQLStore` and the types `GraphQLStore` and `DataId`.
 - `fetch.ts` exports the type `GraphQLFetch`.
 - `cellOf.ts` exports `cellOf`, `writeCell` and the type `GraphQLField`.
 - `entities/Pet/fields/name.ts` exports the function of the field `Pet.name` and its [descriptor](#field-descriptors). There is one such file for each field of the schema that a literal selects. The folder is the type that the author writes in iso, such as `Root` for the fields of the query type on `Root`.
@@ -368,8 +394,11 @@ If your pet was a superhero
 
 ### In the schema
 
+The errors about names appear also if no literal selects the type or the field.
+
 - `Expected colon (':'), found closing brace ('}').` and similar messages are syntax errors. The plugin reports the first one in each definition. The type with the error is then missing, so each selection that uses it has an error too. Correct the schema first.
-- ``Entity `Result` is defined more than once. The earlier definition is in the plugin `graphql`.`` An object type of the schema has the name of a built-in type, and the error is in `built_ins.iso`. The type needs another name in the schema. If the error is at a type that the project declares, rename that type.
+- ``Entity `Result` is defined more than once. The earlier definition is in the plugin `graphql`.`` An object type of the schema has the name of a built-in type, and the error is in `built_ins.iso`. The type needs another name in the schema. If the project declares a type with the name of an object type of the schema, such as its own `struct PageInfo`, the error is at the type of the project. Rename that type.
+- ``The names of these fields differ only in case: `Stats.Size` by the plugin `graphql`, `Stats.size` by the plugin `graphql`.`` An object type of the schema has two such fields, and the error is at the plugin in `isograph.config.json`. One of the fields needs another name in the schema.
 - ``The plugin `graphql` gives the field `Root.count` the target `Cell<Async<Result<Number>>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.`` An object type of the schema is called `Result` or `Async`, and a literal selects a field of the schema. The error is at the plugin in `isograph.config.json`, beside the previous one. The type needs another name in the schema.
 
 ### In an `iso` literal
@@ -379,7 +408,6 @@ If your pet was a superhero
 - ``Field `Pet.taglin` is not defined.`` The type has no such field. This is also the message for `__typename` and for a field of `Mutation` on `Root`.
 - ``Field `Async<Result<Pet>>.name` is not defined.`` The selection of an object has no `match` around `name`. A scalar that has braces gives a similar message, such as ``Field `Async<Result<Number>>.id` is not defined.``
 - ``Field `Cell<Async<Result<Array<Pet>>>>.name` is not defined.`` The braces after a list have no unwraps, as in `potentialBestFriends { name }`. Write `Cell* Result* Async* potentialBestFriends { name }`.
-- ``Entity `PetStats` is not defined.`` The object type has no field `id: ID!`, so a project cannot declare a field on it.
 - ``Missing argument `skip` for `Pet.checkIns`.`` and ``Too many arguments for `Root.pet`. Expected 1, got 2.`` A selection passes every argument, including one with a default value.
 - ``A value of type `Number` does not fit `Option<Number>`.`` The argument can be `null`. Pass `Option.Some(2)` or `Option.None`.
 - ``Field `Root.viewer` is defined more than once. The earlier definition is in the plugin `graphql`.`` The project declares a field with the name of a field of the schema. Rename the one in the project.
@@ -402,7 +430,6 @@ A field cannot be selected if its type is one of these:
 
 - an enum or a custom scalar, or a list of them
 - an interface or a union, or a list of them. The field `node` is an example.
-- an object type without the field `id: ID!`, or a list of them
 
 A field cannot be selected either if one of its arguments is an enum, a custom scalar or an input object, or a list of them.
 
@@ -411,7 +438,7 @@ A field cannot be selected either if one of its arguments is an enum, a custom s
 A field can stay `Async.Pending` without a compiler error when no response supplies its value.
 
 - A field that the project declares leads to an object of the schema, as `field Root.favoritePet to Pet` does. No query contains the fields that the page selects on this pet. A nested `fn` on the object does send a query for its own fields.
-- A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have a field `node` [that the plugin can use](#nested-fn). Without `Node`, select the fields directly.
+- A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have a field `node` [that the plugin can use](#nested-fn). Without `Node`, select the fields directly. For an object without `id: ID!`, such as `stats`, you can also put the nested `fn` on a parent that implements `Node`, as in `loadStats: fn() => Cell* Result* Async* stats { … }` on the pet.
 - A nested `fn` is around `when`, as in `pet(id) { loadDetails: fn() => when Ready { … } }`. Put it inside, in the arm that has the pet: `Some => { loadDetails: fn() => PetDetails }`.
 - The response of another request changes which object a field leads to, or adds an object to a list, and does not contain the fields that the page on the screen reads from this object. The missing fields arrive only with a later request that contains them.
 

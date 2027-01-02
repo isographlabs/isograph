@@ -27,8 +27,8 @@ import {
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pets as Root__pets__resolver } from '../../plugins/graphql/entities/Root/fields/pets';
-import { request as $request } from '../../plugins/graphql/requests/Pet_067db85a30b2d52e';
-import { request } from '../../plugins/graphql/requests/Query_a96021122acc8587';
+import { request as $request } from '../../plugins/graphql/requests/Pet_8b4ad3f5072823a1';
+import { request } from '../../plugins/graphql/requests/Query_33fbdc8e66115971';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;

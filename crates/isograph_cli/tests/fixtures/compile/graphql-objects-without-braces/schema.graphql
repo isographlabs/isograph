@@ -4,9 +4,15 @@ type Query {
   noPet: Pet
   pets: [Pet!]!
   noPets: [Pet!]!
+  stats: Stats!
+  noStats: Stats
 }
 
 type Pet {
   id: ID!
   name: String!
+}
+
+type Stats {
+  weight: Float!
 }
