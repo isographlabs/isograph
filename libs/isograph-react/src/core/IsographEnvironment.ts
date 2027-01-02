@@ -209,7 +209,7 @@ export function createIsographEnvironmentCore(
 export function createIsographStore(): BaseStoreLayerData {
   return Object.assign(Object.create(null), {
     Query: {
-      [ROOT_ID]: {},
+      [ROOT_ID]: Object.create(null),
     },
   });
 }

@@ -8,6 +8,7 @@ import {
   type TypeName,
 } from '../core/IsographEnvironment';
 import { normalizeData } from '../core/cache';
+import { check } from '../core/check';
 import { getOrCreateCacheForArtifact } from '../core/getOrCreateCacheForArtifact';
 import type { StoreLayer } from '../core/optimisticProxy';
 import {
@@ -46,6 +47,37 @@ function getBaseStoreLayer(node: StoreLayer) {
 }
 
 describe('normalize undefined field', () => {
+  test.each(['Scalar', 'Linked'] as const)(
+    'an inherited constructor is missing for a %s field',
+    (kind) => {
+      const store = { Query: { __ROOT: {} } };
+      const environment = createIsographEnvironment(store, vi.fn());
+      const root = { __link: ROOT_ID, __typename: 'Query' as TypeName };
+      const field = {
+        kind,
+        fieldName: 'constructor',
+        arguments: null,
+        isFallible: false,
+        selections: [],
+        concreteType: 'Economist',
+      };
+      expect(check(environment, [field], {}, root)).toEqual({
+        kind: 'MissingData',
+        record: root,
+      });
+      normalizeData(
+        environment,
+        getBaseStoreLayer(environment.store),
+        [field],
+        {},
+        {},
+        root,
+        new Map(),
+      );
+      expect(store.Query.__ROOT).toEqual({ constructor: null });
+    },
+  );
+
   test('should normalize scalar field to null', () => {
     normalizeData(
       environment,
