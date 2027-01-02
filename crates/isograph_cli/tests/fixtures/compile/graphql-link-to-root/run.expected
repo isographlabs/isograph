@@ -48,7 +48,76 @@ Store: {
   }
 }
 
-Page: { pets: { name: undefined, root: undefined } }
+Page: {
+  kind: 'Result.Ok',
+  value: {
+    kind: 'Async.Ready',
+    value: {
+      pets: [
+        {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Makayla' }
+          },
+          root: {
+            count: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 2 }
+            },
+            pet: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: {
+                  kind: 'Option.Some',
+                  value: {
+                    age: {
+                      kind: 'Async.Ready',
+                      value: {
+                        kind: 'Result.Ok',
+                        value: { kind: 'Option.Some', value: 7 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          name: {
+            kind: 'Async.Ready',
+            value: { kind: 'Result.Ok', value: 'Mimi' }
+          },
+          root: {
+            count: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 2 }
+            },
+            pet: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: {
+                  kind: 'Option.Some',
+                  value: {
+                    age: {
+                      kind: 'Async.Ready',
+                      value: {
+                        kind: 'Result.Ok',
+                        value: { kind: 'Option.Some', value: 7 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
 
 ## The second call
 

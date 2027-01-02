@@ -26,8 +26,8 @@ export const PetCard = iso(`
 `)(({ data }) => data);
 
 export const PetList = iso(`
-  field Root.PetList => Cell* {
-    pets {
+  field Root.PetList => Cell* Result(*catch) Async(*await) {
+    *catch *await pets {
       PetCard
       match friend {
         Pending => {}

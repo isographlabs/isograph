@@ -17,10 +17,6 @@ export const Page = iso(`
     stats
     statsOrNull
     statsList
-    petsOrNull
-    petOrNullList
-    petOrNullListOrNull
-    petLists
     unknown
     query
   }

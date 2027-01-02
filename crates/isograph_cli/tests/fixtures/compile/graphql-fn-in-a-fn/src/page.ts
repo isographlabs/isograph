@@ -2,7 +2,7 @@
 // because `load` has the `name` already.
 export const Page = iso(`
   field Root.Page => {
-    pets {
+    Cell* Result* Async* pets {
       load: fn() => {
         name
         loadMore: fn() => {

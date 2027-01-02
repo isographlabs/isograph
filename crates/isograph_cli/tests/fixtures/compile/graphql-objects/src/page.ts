@@ -1,5 +1,5 @@
-// The page shows the `id` and the `name` of the pets of a field in each form
-// that the plugin supports: `T!`, `T` and `[T!]!`.
+// The page shows the `id` and the `name` of the pets of fields with the types
+// `T!`, `T` and `[T!]!`.
 export const Page = iso(`
   field Root.Page => Cell* {
     match pet {
@@ -38,11 +38,11 @@ export const Page = iso(`
         }
       }
     }
-    pets {
+    Result* Async* pets {
       id
       name
     }
-    noPets {
+    Result* Async* noPets {
       id
       name
     }

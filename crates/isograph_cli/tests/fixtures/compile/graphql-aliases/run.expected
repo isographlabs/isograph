@@ -67,9 +67,9 @@ Store: {
 
 Page: {
   all: {
-    kind: 'Async.Ready',
+    kind: 'Result.Ok',
     value: {
-      kind: 'Result.Ok',
+      kind: 'Async.Ready',
       value: [
         {
           Card: {

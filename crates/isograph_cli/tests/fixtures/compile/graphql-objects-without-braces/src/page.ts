@@ -7,7 +7,7 @@ export const Page = iso(`
     noPet
     pets
     noPets
-    withBraces: pets {
+    withBraces: Cell* Result* Async* pets {
       name
     }
   }

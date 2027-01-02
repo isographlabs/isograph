@@ -753,10 +753,10 @@ Selectables the plugin provides:
 Root.user        ->  Option<User>
 User.id          ->  String
 User.name        ->  String
-User.friends     ->  User
+User.friends     ->  Array<User>
 ```
 
-Each field of the query type is a selectable on `Root`. The query type is also an entity with the same fields if it has the field `id: ID!`. A GraphQL type that can be null is an `Option`. The target of a list, such as `[User!]!`, is the type of its items, because a selection set applies to each item. [The design of the GraphQL plugin](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/graphql-plugin.md) states the whole mapping.
+Each field of the query type is a selectable on `Root`. The query type is also an entity with the same fields if it has the field `id: ID!`. A GraphQL type that can be null is an `Option`. A list, such as `[User!]!`, is an `Array`, and a selection set on it applies to each item. [The design of the GraphQL plugin](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/graphql-plugin.md) states the whole mapping.
 
 Selectables from in-project declarations:
 
@@ -769,6 +769,6 @@ Root.HomePage    ->  HomePage anonymous entity
 
 Selections inside `User.Avatar`: `name`.
 
-Selections inside `Root.HomePage`: `user(id) { when Some { Avatar, friends { name } } }`. `user(id)` is a selection of `Root.user` whose argument is the variable `id`, which names HomePage's parameter `id`. Its nested set is on `Option<User>`, and `when Some` selects on the `User` in it. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on the target of `User.friends`.
+Selections inside `Root.HomePage`: `user(id) { when Some { Avatar, friends { name } } }`. `user(id)` is a selection of `Root.user` whose argument is the variable `id`, which names HomePage's parameter `id`. Its nested set is on `Option<User>`, and `when Some` selects on the `User` in it. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on each `User` in the list.
 
 `fn` literal: the parameter `id: String`, and the selection `HomePage(id)` of `Root.HomePage`, whose argument is the variable `id`.

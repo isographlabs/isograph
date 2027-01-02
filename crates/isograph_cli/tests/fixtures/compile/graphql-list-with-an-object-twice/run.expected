@@ -38,25 +38,10 @@ Store: {
 
 Page: {
   pets: {
-    kind: 'Async.Ready',
+    kind: 'Result.Ok',
     value: {
-      kind: 'Result.Ok',
-      value: [
-        {
-          id: '1',
-          name: {
-            kind: 'Async.Ready',
-            value: { kind: 'Result.Ok', value: 'Makayla' }
-          }
-        },
-        {
-          id: '1',
-          name: {
-            kind: 'Async.Ready',
-            value: { kind: 'Result.Ok', value: 'Makayla' }
-          }
-        }
-      ]
+      kind: 'Async.Ready',
+      value: [ { id: '1', name: 'Makayla' }, { id: '1', name: 'Makayla' } ]
     }
   }
 }

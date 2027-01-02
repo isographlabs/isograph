@@ -2,12 +2,12 @@ Array __isograph/sources/built_ins.iso:5:8
 Async __isograph/sources/built_ins.iso:9:6
 Boolean __isograph/sources/built_ins.iso:16:8
 Cell __isograph/sources/built_ins.iso:18:8
-Dog schema.graphql:42:6
+Dog schema.graphql:38:6
 InfalliblePromise __isograph/sources/built_ins.iso:22:8
 Never __isograph/sources/built_ins.iso:26:6
 Number __isograph/sources/built_ins.iso:30:8
 Option __isograph/sources/built_ins.iso:34:6
-Pet schema.graphql:38:6
+Pet schema.graphql:34:6
 Result __isograph/sources/built_ins.iso:41:6
 Root __isograph/sources/built_ins.iso:48:8
 SourcePosition __isograph/sources/built_ins.iso:52:8

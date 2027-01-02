@@ -21,7 +21,7 @@ export const Page = iso(`
         }
       }
     }
-    all: pets {
+    all: Result* Async* pets {
       Card: PetCard
     }
   }

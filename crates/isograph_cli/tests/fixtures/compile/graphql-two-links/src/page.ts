@@ -14,7 +14,7 @@ export const Page = iso(`
               Err => {}
               Ok => {
                 phone
-                pets {
+                Result* Async* pets {
                   id
                   age
                 }

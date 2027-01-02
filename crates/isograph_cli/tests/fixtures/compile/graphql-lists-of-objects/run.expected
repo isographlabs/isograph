@@ -1,0 +1,119 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  petLists {
+    id
+    name
+  }
+  petOrNullList {
+    id
+    name
+  }
+  petOrNullListOrNull {
+    id
+    name
+  }
+  petsOrNull {
+    id
+    name
+  }
+}
+Variables: {}
+Response: {
+  data: {
+    petLists: [
+      [ { id: '1', name: 'Makayla' }, { id: '2', name: 'Mimi' } ],
+      [],
+      [ { id: '1', name: 'Makayla' } ]
+    ],
+    petOrNullList: [ { id: '1', name: 'Makayla' }, null ],
+    petOrNullListOrNull: [ null, { id: '2', name: 'Mimi' } ],
+    petsOrNull: null
+  }
+}
+
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      petLists: [
+        [
+          { __typename: 'Pet', __link: '1' },
+          { __typename: 'Pet', __link: '2' }
+        ],
+        [],
+        [ { __typename: 'Pet', __link: '1' } ]
+      ],
+      petOrNullList: [ { __typename: 'Pet', __link: '1' }, null ],
+      petOrNullListOrNull: [ null, { __typename: 'Pet', __link: '2' } ],
+      petsOrNull: null
+    }
+  },
+  Pet: { '1': { id: '1', name: 'Makayla' }, '2': { id: '2', name: 'Mimi' } }
+}
+
+Page: {
+  kind: 'Result.Ok',
+  value: {
+    kind: 'Async.Ready',
+    value: {
+      petLists: [
+        [ { name: 'Makayla' }, { name: 'Mimi' } ],
+        [],
+        [ { name: 'Makayla' } ]
+      ],
+      petOrNullList: [ { Some: { name: 'Makayla' } }, { Some: null } ],
+      petOrNullListOrNull: {
+        Some: [ { Some: null }, { Some: { name: 'Mimi' } } ]
+      },
+      petsOrNull: { Some: null }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      petLists: [
+        [
+          { __typename: 'Pet', __link: '1' },
+          { __typename: 'Pet', __link: '2' }
+        ],
+        [],
+        [ { __typename: 'Pet', __link: '1' } ]
+      ],
+      petOrNullList: [ { __typename: 'Pet', __link: '1' }, null ],
+      petOrNullListOrNull: [ null, { __typename: 'Pet', __link: '2' } ],
+      petsOrNull: null
+    }
+  },
+  Pet: { '1': { id: '1', name: 'Makayla' }, '2': { id: '2', name: 'Mimi' } }
+}
+
+Page: as after the first call

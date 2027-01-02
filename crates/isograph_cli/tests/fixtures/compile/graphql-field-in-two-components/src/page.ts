@@ -4,7 +4,7 @@
 export const PetCard = iso(`
   field Pet.PetCard => {
     name
-    checkIns(Option.Some(1), 0) {
+    Cell* Result* Async* checkIns(Option.Some(1), 0) {
       location
     }
     nickname(true)
@@ -14,10 +14,10 @@ export const PetCard = iso(`
 export const PetRow = iso(`
   field Pet.PetRow => {
     name
-    latest: checkIns(Option.Some(1), 0) {
+    latest: Cell* Result* Async* checkIns(Option.Some(1), 0) {
       day
     }
-    others: checkIns(Option.None, 1) {
+    others: Cell* Result* Async* checkIns(Option.None, 1) {
       location
     }
     nickname(false)

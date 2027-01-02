@@ -1,5 +1,6 @@
 import { useCell } from '@isograph/react';
 import { readAsync } from '@isograph/runtime';
+import { Suspense } from 'react';
 import { iso } from './__isograph/iso';
 
 export const PetDetails = iso(`
@@ -9,6 +10,10 @@ export const PetDetails = iso(`
     details: Cell* Result* Async(*await) {
       *await nicknames
       *_ favoritePhrase
+      *await potentialBestFriends {
+        id
+        PetCard
+      }
       root {
         *await viewer {
           id
@@ -24,7 +29,9 @@ export const PetDetails = iso(`
     if (details.kind === 'Result.Err') {
       return <p>The request failed.</p>;
     }
-    const { nicknames, favoritePhrase, root } = readAsync(details.value);
+    const { nicknames, favoritePhrase, potentialBestFriends, root } = readAsync(
+      details.value,
+    );
     const loadedCheckIns = readAsync(checkIns);
     const loadedOwners = readAsync(owners);
     if (
@@ -57,6 +64,14 @@ export const PetDetails = iso(`
             <h2>Check-ins</h2>
             <p>{loadedCheckIns.value.length}</p>
           </div>
+        </div>
+        <h2>Potential best friends</h2>
+        <div className="cards">
+          {potentialBestFriends.map(({ id, PetCard }) => (
+            <Suspense key={id} fallback={<p>Loading…</p>}>
+              <PetCard />
+            </Suspense>
+          ))}
         </div>
       </>
     );

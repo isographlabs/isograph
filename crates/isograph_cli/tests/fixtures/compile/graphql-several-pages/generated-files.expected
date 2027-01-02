@@ -17,7 +17,6 @@ __isograph/loadables/52434a9079778c9a/loadable.ts
 __isograph/loadables/99fae15394b0d500/loadable.ts
 __isograph/loadables/b69dcd1038eb454d/loadable.ts
 __isograph/plugins/graphql/cellOf.ts
-__isograph/plugins/graphql/constructLatest.ts
 __isograph/plugins/graphql/entities/Pet/fields/age.ts
 __isograph/plugins/graphql/entities/Pet/fields/friend.ts
 __isograph/plugins/graphql/entities/Pet/fields/name.ts
@@ -34,7 +33,6 @@ __isograph/plugins/graphql/outputList.ts
 __isograph/plugins/graphql/outputOption.ts
 __isograph/plugins/graphql/outputRecord.ts
 __isograph/plugins/graphql/readField.ts
-__isograph/plugins/graphql/readLinks.ts
 __isograph/plugins/graphql/requests/Pet_25013cf3dd147bae.ts
 __isograph/plugins/graphql/requests/Query_8a4a5d0d7699890a.ts
 __isograph/plugins/graphql/requests/Query_a85f6628bfc14646.ts

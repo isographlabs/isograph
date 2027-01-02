@@ -4,7 +4,7 @@ import type { FieldName } from '../graphQLFieldKey';
 import type { ResponseKey } from '../graphqlLinkValues';
 import { sendRequest } from '../fetch';
 
-export const request = sendRequest("query ($id: ID!) { node(id: $id) { ... on Pet { id checkIns____skip___l_0: checkIns(skip: 0) { id } favoritePhrase nicknames owners { id } } } viewer { id } }", 'Node', 'Query' as TypeName, [
+export const request = sendRequest("query ($id: ID!) { node(id: $id) { ... on Pet { id checkIns____skip___l_0: checkIns(skip: 0) { id } favoritePhrase nicknames owners { id } potentialBestFriends { id age name tagline } } } viewer { id } }", 'Node', 'Query' as TypeName, [
   {
     responseKey: 'node' as ResponseKey,
     field: 'node' as FieldName,
@@ -66,6 +66,46 @@ export const request = sendRequest("query ($id: ID!) { node(id: $id) { ... on Pe
               {
                 responseKey: 'id' as ResponseKey,
                 field: 'id' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              }
+            ]
+          }
+        },
+        {
+          responseKey: 'potentialBestFriends' as ResponseKey,
+          field: 'potentialBestFriends' as FieldName,
+          args: [],
+          nullable: [false, false],
+          link: {
+            type: 'Pet' as TypeName,
+            listDepth: 1 as ListDepth,
+            selections: [
+              {
+                responseKey: 'id' as ResponseKey,
+                field: 'id' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              },
+              {
+                responseKey: 'age' as ResponseKey,
+                field: 'age' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              },
+              {
+                responseKey: 'name' as ResponseKey,
+                field: 'name' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              },
+              {
+                responseKey: 'tagline' as ResponseKey,
+                field: 'tagline' as FieldName,
                 args: [],
                 nullable: [false],
                 link: null

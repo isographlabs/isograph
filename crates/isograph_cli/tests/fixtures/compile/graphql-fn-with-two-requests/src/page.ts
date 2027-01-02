@@ -6,7 +6,7 @@ export const root = iso(`
 
 export const Page = iso(`
   field Root.Page => {
-    pets {
+    Cell* Result* Async* pets {
       load: fn() => {
         age
         root {

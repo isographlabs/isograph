@@ -728,7 +728,7 @@ iso(`fn() => Page`);
     fn a_nested_fn_shares_variables_of_the_same_type_across_its_root_and_node_fields() {
         let source = r#"
 export const root = iso(`field Pet.root to Root`)(() => null);
-export const Page = iso(`field Root.Page => {
+export const Page = iso(`field Root.Page => Cell* Result* Async* {
   pets {
     load: fn(by: Number, label: String) => {
       age(label, by)
@@ -777,7 +777,7 @@ iso(`fn() => Page`);
              type Pet implements Node { id: ID! age(by: Int!): Int! age____by___l_2: String! }",
             r#"
 export const root = iso(`field Pet.root to Root`)(() => null);
-export const Page = iso(`field Root.Page => {
+export const Page = iso(`field Root.Page => Cell* Result* Async* {
   pets { load: fn() => { age(2), age____by___l_2, root { count(1) } } }
 }`)(({ data }) => data);
 iso(`fn() => Page`);

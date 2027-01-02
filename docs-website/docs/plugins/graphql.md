@@ -86,48 +86,48 @@ The literal also adds a field called `PetCard` to the type `Pet`. It exists only
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
-  field Root.HomePage => Cell* {
-    makayla: Result* Async* Option* pet("pet-1") {
-      PetCard
-    }
-    mimi: Result* Async* Option* pet("pet-2") {
-      PetCard
+  field Root.HomePage => {
+    Cell* Result* Async* petsById(["pet-1", "pet-2"]) {
+      when Some {
+        id
+        PetCard
+      }
     }
   }
 `)(({ data }) => {
+  function Cards() {
+    const pets = useCell(data.petsById);
+    if (pets.kind === 'Result.Err') {
+      return <p>The request failed. Does the server run at port 4100?</p>;
+    }
+    return readAsync(pets.value).map(({ Some: pet }, index) =>
+      pet == null ? (
+        <p key={index}>There is no pet with this ID.</p>
+      ) : (
+        <Suspense key={pet.id} fallback={<p>Loading…</p>}>
+          <pet.PetCard />
+        </Suspense>
+      ),
+    );
+  }
+
   return function HomePageComponent() {
-    const { makayla, mimi } = useCell(data);
-    const pets = [makayla, mimi];
     return (
       <div className="cards">
-        {pets.map((pet, index) => (
-          <Suspense key={index} fallback={<p>Loading…</p>}>
-            <Card pet={pet} />
-          </Suspense>
-        ))}
+        <Suspense fallback={<p>Loading…</p>}>
+          <Cards />
+        </Suspense>
       </div>
     );
   };
 });
-
-type Pets = ReturnType<Root__HomePage__param['data']['getUnsafe']>;
-
-function Card({ pet }: { readonly pet: Pets[keyof Pets] }) {
-  if (pet.kind === 'Result.Err') {
-    return <p>The request failed. Does the server run at port 4100?</p>;
-  }
-  const loadedPet = readAsync(pet.value);
-  if (loadedPet.kind === 'Option.None') {
-    return <p>There is no pet with this ID.</p>;
-  }
-  const { PetCard } = loadedPet.value;
-  return <PetCard />;
-}
 ```
 
-The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. The unwraps `Result* Async* Option*` before `pet` remove these three enums from its type, so the braces select `PetCard` on the pet. They put the enums around the value of these braces. The component of `HomePage` reads one cell with `useCell(data)` and gets all pets. `Card` checks `Result.Err` and `Option.None` on the value of each pet, and `readAsync` waits for the pet. The `Suspense` shows `Loading…` while `Card` waits for the pet and while `PetCard` waits for its fields. Each pet has a `Suspense` of its own, so a pet that is there appears while another one is loading.
+In the schema, `petsById(ids: [ID!]!): [Pet]!` is a list with `null` for each ID that no pet has. Its type in Isograph is `Cell<Async<Result<Array<Option<Pet>>>>>`. The unwraps `Cell* Result* Async*` before `petsById` remove the three types around the list, so the braces are on each item, and `data.petsById` is a cell with one array. `when Some` selects from an item that is a pet, and `Some` is `null` for an item without one.
 
-`HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `pet`.
+`Cards` checks `Result.Err` and waits for the list with `readAsync`. Then it maps over the array, with the `id` of each pet as its `key`. The `Suspense` around `Cards` shows `Loading…` until the list is there. Each card has a `Suspense` of its own, because `PetCard` waits for its own fields.
+
+`HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `petsById`.
 
 ## Show the page
 
@@ -137,17 +137,13 @@ To get the page, the app calls an entrypoint with the store and the function fro
 iso(`fn() => HomePage`)({ graphqlStore, graphqlFetch });
 ```
 
-The call sends the query immediately, before React renders anything. It returns the page and a cleanup function, and [the introduction](../index.md#starting-the-app) shows what to do with them. The plugin puts the literal IDs in one query. The query below shows the two pets above.
+The call sends the query immediately, before React renders anything. It returns the page and a cleanup function, and [the introduction](../index.md#starting-the-app) shows what to do with them. The plugin puts the literal IDs in one query. This is the query for the two pets above.
 
 ```graphql
 query {
-  pet____id___s_pet_2d1: pet(id: "pet-1") {
-    id
-    age
-    name
-    tagline
-  }
-  pet____id___s_pet_2d2: pet(id: "pet-2") {
+  petsById____ids___a__5b_22pet_2d1_22_2c_20_22pet_2d2_22_5d: petsById(
+    ids: ["pet-1", "pet-2"]
+  ) {
     id
     age
     name
@@ -213,7 +209,7 @@ In the schema, the type of this field is `Pet` without a `!`, so the server can 
 
 ## Load more after a click
 
-On the profile, `Show more` loads the pet’s owners and the signed-in viewer in one query. The component compares the viewer’s ID with each owner’s ID. The selection `checkIns(Option.None, 0)` omits `limit` and writes `skip: 0` into the query, so the component can count all check-ins.
+On the profile, `Show more` loads the pet’s owners, its potential best friends and the signed-in viewer in one query. The component compares the viewer’s ID with each owner’s ID. The selection `checkIns(Option.None, 0)` omits `limit` and writes `skip: 0` into the query, so the component can count all check-ins.
 
 ```tsx title="demos/pets/src/PetDetails.tsx"
 export const PetDetails = iso(`
@@ -223,6 +219,10 @@ export const PetDetails = iso(`
     details: Cell* Result* Async(*await) {
       *await nicknames
       *_ favoritePhrase
+      *await potentialBestFriends {
+        id
+        PetCard
+      }
       root {
         *await viewer { id }
       }
@@ -236,7 +236,9 @@ export const PetDetails = iso(`
     if (details.kind === 'Result.Err') {
       return <p>The request failed.</p>;
     }
-    const { nicknames, favoritePhrase, root } = readAsync(details.value);
+    const { nicknames, favoritePhrase, potentialBestFriends, root } = readAsync(
+      details.value,
+    );
     const loadedCheckIns = readAsync(checkIns);
     const loadedOwners = readAsync(owners);
     if (
@@ -270,6 +272,14 @@ export const PetDetails = iso(`
             <p>{loadedCheckIns.value.length}</p>
           </div>
         </div>
+        <h2>Potential best friends</h2>
+        <div className="cards">
+          {potentialBestFriends.map(({ id, PetCard }) => (
+            <Suspense key={id} fallback={<p>Loading…</p>}>
+              <PetCard />
+            </Suspense>
+          ))}
+        </div>
       </>
     );
   };
@@ -302,7 +312,7 @@ export function ShowMore({
 
 When you click the button, `load()` sends a second query, and only this part of the page shows `Loading…` while it runs:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_6803eec4b609c743.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_2c9bd6f6aea4dca6.ts"
 query ($id: ID!) {
   node(id: $id) {
     ... on Pet {
@@ -314,6 +324,12 @@ query ($id: ID!) {
       nicknames
       owners {
         id
+      }
+      potentialBestFriends {
+        id
+        age
+        name
+        tagline
       }
     }
   }

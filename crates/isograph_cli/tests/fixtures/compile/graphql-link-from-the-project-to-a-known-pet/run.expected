@@ -42,23 +42,10 @@ Page: {
     }
   },
   pets: {
-    kind: 'Async.Ready',
+    kind: 'Result.Ok',
     value: {
-      kind: 'Result.Ok',
-      value: [
-        {
-          name: {
-            kind: 'Async.Ready',
-            value: { kind: 'Result.Ok', value: 'Makayla' }
-          }
-        },
-        {
-          name: {
-            kind: 'Async.Ready',
-            value: { kind: 'Result.Ok', value: 'Mimi' }
-          }
-        }
-      ]
+      kind: 'Async.Ready',
+      value: [ { name: 'Makayla' }, { name: 'Mimi' } ]
     }
   }
 }

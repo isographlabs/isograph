@@ -5,7 +5,6 @@ __isograph/entities/Root/fields/pet/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
 __isograph/plugins/graphql/cellOf.ts
-__isograph/plugins/graphql/constructLatest.ts
 __isograph/plugins/graphql/entities/Pet/fields/age.ts
 __isograph/plugins/graphql/entities/Root/fields/pet.ts
 __isograph/plugins/graphql/fetch.ts
@@ -19,7 +18,6 @@ __isograph/plugins/graphql/outputList.ts
 __isograph/plugins/graphql/outputOption.ts
 __isograph/plugins/graphql/outputRecord.ts
 __isograph/plugins/graphql/readField.ts
-__isograph/plugins/graphql/readLinks.ts
 __isograph/plugins/graphql/requests/Pet_25013cf3dd147bae.ts
 __isograph/plugins/graphql/requests/Query_30b687057afd5f18.ts
 __isograph/plugins/graphql/resolveGraphQLSelections.ts

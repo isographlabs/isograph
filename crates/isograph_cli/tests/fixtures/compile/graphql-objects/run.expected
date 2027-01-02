@@ -69,7 +69,7 @@ Page: {
     kind: 'Async.Ready',
     value: { kind: 'Result.Ok', value: { kind: 'Option.None', value: {} } }
   },
-  noPets: { id: undefined, name: undefined },
+  noPets: { kind: 'Result.Ok', value: { kind: 'Async.Ready', value: [] } },
   pet: {
     kind: 'Async.Ready',
     value: {
@@ -83,7 +83,13 @@ Page: {
       }
     }
   },
-  pets: { id: undefined, name: undefined },
+  pets: {
+    kind: 'Result.Ok',
+    value: {
+      kind: 'Async.Ready',
+      value: [ { id: '3', name: 'Henry' }, { id: '1', name: 'Makayla' } ]
+    }
+  },
   somePet: {
     kind: 'Async.Ready',
     value: {

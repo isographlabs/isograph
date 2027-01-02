@@ -45,47 +45,17 @@ Store: {
 
 Page: {
   pets: {
-    kind: 'Async.Ready',
+    kind: 'Result.Ok',
     value: {
-      kind: 'Result.Ok',
+      kind: 'Async.Ready',
       value: [
         {
-          again: {
-            age: {
-              kind: 'Async.Ready',
-              value: {
-                kind: 'Result.Ok',
-                value: { kind: 'Option.Some', value: 11 }
-              }
-            },
-            id: '1'
-          },
-          age: {
-            kind: 'Async.Ready',
-            value: {
-              kind: 'Result.Ok',
-              value: { kind: 'Option.Some', value: 11 }
-            }
-          }
+          again: { age: { kind: 'Option.Some', value: 11 }, id: '1' },
+          age: { kind: 'Option.Some', value: 11 }
         },
         {
-          again: {
-            age: {
-              kind: 'Async.Ready',
-              value: {
-                kind: 'Result.Ok',
-                value: { kind: 'Option.Some', value: 7 }
-              }
-            },
-            id: '2'
-          },
-          age: {
-            kind: 'Async.Ready',
-            value: {
-              kind: 'Result.Ok',
-              value: { kind: 'Option.Some', value: 7 }
-            }
-          }
+          again: { age: { kind: 'Option.Some', value: 7 }, id: '2' },
+          age: { kind: 'Option.Some', value: 7 }
         }
       ]
     }

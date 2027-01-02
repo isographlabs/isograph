@@ -72,9 +72,9 @@ Store: {
 
 Page: {
   pets: {
-    kind: 'Async.Ready',
+    kind: 'Result.Ok',
     value: {
-      kind: 'Result.Ok',
+      kind: 'Async.Ready',
       value: [
         {
           load: {

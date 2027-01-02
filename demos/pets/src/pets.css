@@ -307,17 +307,17 @@ footer,
   border-radius: 1.5rem;
   background: #efe8dc;
 }
-.profile .card {
+.profile [role='heading'] .card {
   position: static;
   align-content: start;
   justify-items: start;
 }
-.profile .card::before {
+.profile [role='heading'] .card::before {
   position: absolute;
   inset: 0.8rem 52% 0.8rem 0.8rem;
   border-radius: 0.9rem 5rem 0.9rem 0.9rem;
 }
-.profile .card small {
+.profile [role='heading'] .card small {
   grid-row: 1;
   background: var(--ink);
   color: var(--paper);
@@ -326,14 +326,14 @@ footer,
   font-size: 0.8rem;
   font-weight: 650;
 }
-.profile .card strong {
+.profile [role='heading'] .card strong {
   margin: 0.22em 0 0.1em;
   line-height: 1;
   letter-spacing: -0.055em;
   font-size: clamp(3.25rem, 6.4vw, 6.6rem);
   font-weight: 700;
 }
-.profile .card span {
+.profile [role='heading'] .card span {
   color: var(--cherry);
   font:
     italic clamp(1.6rem, 3vw, 2.65rem) / 1.15 Georgia,
@@ -341,6 +341,9 @@ footer,
 }
 .profile [aria-live] {
   margin-top: 1.65rem;
+}
+.profile .cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .profile button {
   gap: 1.4rem;
@@ -495,28 +498,28 @@ footer {
     min-height: 0;
     border-radius: 1rem;
   }
-  .profile .card {
+  .profile [role='heading'] .card {
     justify-items: start;
   }
-  .profile .card::before {
+  .profile [role='heading'] .card::before {
     position: static;
     width: 100%;
     aspect-ratio: 1.25;
     border-radius: 0.65rem 3.5rem 0.65rem 0.65rem;
     margin-bottom: 1rem;
   }
-  .profile .card small {
+  .profile [role='heading'] .card small {
     grid-row: auto;
     order: 1;
   }
-  .profile .card strong {
+  .profile [role='heading'] .card strong {
     order: 2;
     font-size: clamp(3.5rem, 14vw, 5rem);
   }
-  .profile .card span {
+  .profile [role='heading'] .card span {
     order: 3;
   }
-  .profile .card > *,
+  .profile [role='heading'] .card > *,
   .profile [aria-live] {
     margin-left: 0.7rem;
     margin-right: 0.7rem;

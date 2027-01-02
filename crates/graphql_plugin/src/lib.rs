@@ -35,10 +35,9 @@ const STORE: &str = "GraphQLStore";
 const FETCH: &str = "GraphQLFetch";
 
 /// The files of `GraphQLStore`. The first one exports this type.
-const STORE_FILES: [(&str, &str); 13] = [
+const STORE_FILES: [(&str, &str); 11] = [
     ("store", include_str!("store.ts")),
     ("cellOf", include_str!("cellOf.ts")),
-    ("constructLatest", include_str!("constructLatest.ts")),
     ("graphQLFieldKey", include_str!("graphQLFieldKey.ts")),
     ("inputList", include_str!("inputList.ts")),
     ("inputOption", include_str!("inputOption.ts")),
@@ -47,7 +46,6 @@ const STORE_FILES: [(&str, &str); 13] = [
     ("outputOption", include_str!("outputOption.ts")),
     ("outputRecord", include_str!("outputRecord.ts")),
     ("readField", include_str!("readField.ts")),
-    ("readLinks", include_str!("readLinks.ts")),
     ("writeGraphQLField", include_str!("writeGraphQLField.ts")),
 ];
 
@@ -76,11 +74,11 @@ const FETCH_FILES: [(&str, &str); 6] = [
 /// Reports the syntax errors of a GraphQL schema, and defines a struct and the
 /// fields of each object type with a field `id: ID!`, and the fields of the
 /// query type on `Root`. A field reads from the global `graphqlStore`. The
-/// plugin defines only fields whose type is made of built-in scalars or is `T`,
-/// `T!` or `[T!]!`, where `T` is such an object type. The types of their
-/// arguments are made of built-in scalars. A selection of another field of the
-/// schema is an error with the type that the plugin does not support. The
-/// types, the fields and their parameters have the descriptions of the schema.
+/// plugin defines only fields whose type is a built-in scalar or such an object
+/// type, or lists of them. The types of their arguments are built-in scalars or
+/// lists of them. A selection of another field of the schema is an error with
+/// the type that the plugin does not support. The types, the fields and their
+/// parameters have the descriptions of the schema.
 ///
 /// The first step of each plan of a `fn` that constructs a field of the query
 /// type sends a request with the global `graphqlFetch` and writes the response
@@ -215,17 +213,11 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         };
         let type_ = field.type_.reference();
         let link = linked_object(db, client, config, type_);
-        let (read, value) = match (link, type_) {
-            (Some(_), GraphQLType::NonNull(NonNullType::List(item))) => {
-                ("readLinks", item.as_ref())
-            }
-            (_, GraphQLType::NonNull(_) | GraphQLType::Nullable(_)) => ("readField", type_),
-        };
         let Code {
             text: convert,
             mut functions,
-        } = output_conversion(value);
-        functions.insert(read);
+        } = output_conversion(type_);
+        functions.insert("readField");
         let args = field
             .arguments
             .iter()
@@ -260,7 +252,7 @@ import type {{ GraphQLField }} from '../../../cellOf';
 import type {{ FieldName }} from '../../../graphQLFieldKey';
 {imports}
 export const graphqlField = {{ type: '{object}' as TypeName, field: '{name}' as FieldName, args: [{args}], link: {link}, listDepth: {depth} as ListDepth }} satisfies GraphQLField;
-export const {export} = {read}(graphqlField, {convert});
+export const {export} = readField(graphqlField, {convert});
 "
         );
         let file = PluginFile::named(
@@ -424,20 +416,18 @@ fn signature<'a, TProfile: CompilationProfile>(
     field: &'a ObjectField,
 ) -> Result<(Vec<FieldParameter>, IsoType), UnsupportedType<'a>> {
     let type_ = field.type_.reference();
-    let target = match linked_object(db, client, config, type_) {
-        Some(linked) => {
-            let record = entity_type(linked, Vec::new());
-            match type_ {
-                GraphQLType::NonNull(NonNullType::List(_)) => record,
-                GraphQLType::NonNull(NonNullType::Named(_)) => async_result_type(record),
-                GraphQLType::Nullable(_) => async_result_type(option_type(record)),
-            }
-        }
-        None => async_result_type(scalar_type(type_).ok_or(UnsupportedType {
-            argument: None,
-            type_,
-        })?),
-    };
+    let value = iso_type(type_, &|name| {
+        scalar_type(name).or_else(|| {
+            has_id(db, client, config, name)
+                .dereference()
+                .to_option()
+                .map(|()| entity_type(name, Vec::new()))
+        })
+    })
+    .ok_or(UnsupportedType {
+        argument: None,
+        type_,
+    })?;
     let parameters = field
         .arguments
         .iter()
@@ -445,7 +435,7 @@ fn signature<'a, TProfile: CompilationProfile>(
             let (name, type_) = (argument.name, argument.type_.reference());
             FieldParameter {
                 name,
-                type_: scalar_type(type_).ok_or(UnsupportedType {
+                type_: iso_type(type_, &scalar_type).ok_or(UnsupportedType {
                     argument: name.wrap_some(),
                     type_,
                 })?,
@@ -455,7 +445,7 @@ fn signature<'a, TProfile: CompilationProfile>(
             .wrap_ok()
         })
         .collect::<Result<_, _>>()?;
-    (parameters, target).wrap_ok()
+    (parameters, async_result_type(value)).wrap_ok()
 }
 
 fn entity_type(name: EntityName, arguments: Vec<IsoType>) -> IsoType {
@@ -489,38 +479,34 @@ fn linked_object<TProfile: CompilationProfile>(
     config: &GraphQLConfig,
     type_: &GraphQLType,
 ) -> Option<EntityName> {
-    let object = match type_ {
-        GraphQLType::NonNull(NonNullType::List(item)) => match item.as_ref() {
-            GraphQLType::NonNull(object) => object,
-            GraphQLType::Nullable(_) => return None,
-        },
-        GraphQLType::NonNull(object) | GraphQLType::Nullable(object) => object,
-    };
-    let NonNullType::Named(name) = object else {
-        return None;
-    };
-    has_id(db, client, config, name.dereference())
-        .dereference()
-        .to_option()
-        .map(|()| name.dereference())
-}
-
-fn scalar_type(type_: &GraphQLType) -> Option<IsoType> {
-    match type_ {
-        GraphQLType::NonNull(type_) => non_null_scalar_type(type_),
-        GraphQLType::Nullable(type_) => non_null_scalar_type(type_).map(option_type),
+    let (GraphQLType::NonNull(non_null) | GraphQLType::Nullable(non_null)) = type_;
+    match non_null {
+        NonNullType::Named(name) => has_id(db, client, config, name.dereference())
+            .dereference()
+            .to_option()
+            .map(|()| name.dereference()),
+        NonNullType::List(item) => linked_object(db, client, config, item),
     }
 }
 
-fn non_null_scalar_type(type_: &NonNullType) -> Option<IsoType> {
+fn iso_type(
+    type_: &GraphQLType,
+    of_named_type: &dyn Fn(EntityName) -> Option<IsoType>,
+) -> Option<IsoType> {
+    let (GraphQLType::NonNull(non_null) | GraphQLType::Nullable(non_null)) = type_;
+    let value = match non_null {
+        NonNullType::Named(name) => of_named_type(name.dereference())?,
+        NonNullType::List(item) => entity_type(*ARRAY, iso_type(item, of_named_type)?.wrap_vec()),
+    };
     match type_ {
-        NonNullType::Named(name) => {
-            let scalar = scalar(name.dereference())?;
-            entity_type(scalar.intern().to(), Vec::new())
-        }
-        NonNullType::List(item) => entity_type(*ARRAY, scalar_type(item)?.wrap_vec()),
+        GraphQLType::NonNull(_) => value,
+        GraphQLType::Nullable(_) => option_type(value),
     }
     .wrap_some()
+}
+
+fn scalar_type(name: EntityName) -> Option<IsoType> {
+    scalar(name).map(|scalar| entity_type(scalar.intern().to(), Vec::new()))
 }
 
 fn scalar(name: EntityName) -> Option<&'static str> {
@@ -786,7 +772,10 @@ export const Root$version = readField(graphqlField, (value) => value as string);
                     "friend",
                     "Cell<Async<Result<Option<Pet>>>>".to_owned().wrap_some()
                 ),
-                ("friends", "Pet".to_owned().wrap_some()),
+                (
+                    "friends",
+                    "Cell<Async<Result<Array<Pet>>>>".to_owned().wrap_some()
+                ),
                 ("name", "Cell<Async<Result<String>>>".to_owned().wrap_some()),
             ]
         );

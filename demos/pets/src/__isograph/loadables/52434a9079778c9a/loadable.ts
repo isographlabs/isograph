@@ -10,6 +10,7 @@ import type {
 import {
   cellFunctions,
   constructOnCellValue,
+  constructOnItems,
   enumFunctions,
   execute,
   readFields,
@@ -26,8 +27,8 @@ import type { Root__HomePage__output_type } from '../../entities/Root/fields/Hom
 import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pet/fields/age';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Pet$tagline as Pet__tagline__resolver } from '../../plugins/graphql/entities/Pet/fields/tagline';
-import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request } from '../../plugins/graphql/requests/Query_13cbba8654134a2c';
+import { Root$petsById as Root__petsById__resolver } from '../../plugins/graphql/entities/Root/fields/petsById';
+import { request } from '../../plugins/graphql/requests/Query_6fe72858e6234fa4';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;
@@ -65,141 +66,41 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__pet__resolver satisfies (
+      field: Root__petsById__resolver satisfies (
         input: never,
       ) => Type0__ConstructedField,
       selfKey: null,
       args: [
         {
-          name: 'id' as ArgumentName,
+          name: 'ids' as ArgumentName,
           value: {
-            kind: 'Literal',
-            value: 'pet-3',
-          },
-        },
-        {
-          name: 'graphqlStore' as ArgumentName,
-          value: {
-            kind: 'Global',
-            name: 'graphqlStore',
-          },
-        },
-      ],
-      data: null,
-      nested: getRecordPlan1,
-    },
-    {
-      kind: 'ConstructField',
-      field: Root__pet__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
-      selfKey: null,
-      args: [
-        {
-          name: 'id' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'pet-5',
-          },
-        },
-        {
-          name: 'graphqlStore' as ArgumentName,
-          value: {
-            kind: 'Global',
-            name: 'graphqlStore',
-          },
-        },
-      ],
-      data: null,
-      nested: getRecordPlan1,
-    },
-    {
-      kind: 'ConstructField',
-      field: Root__pet__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
-      selfKey: null,
-      args: [
-        {
-          name: 'id' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'pet-1',
-          },
-        },
-        {
-          name: 'graphqlStore' as ArgumentName,
-          value: {
-            kind: 'Global',
-            name: 'graphqlStore',
-          },
-        },
-      ],
-      data: null,
-      nested: getRecordPlan1,
-    },
-    {
-      kind: 'ConstructField',
-      field: Root__pet__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
-      selfKey: null,
-      args: [
-        {
-          name: 'id' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'pet-2',
-          },
-        },
-        {
-          name: 'graphqlStore' as ArgumentName,
-          value: {
-            kind: 'Global',
-            name: 'graphqlStore',
-          },
-        },
-      ],
-      data: null,
-      nested: getRecordPlan1,
-    },
-    {
-      kind: 'ConstructField',
-      field: Root__pet__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
-      selfKey: null,
-      args: [
-        {
-          name: 'id' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'pet-6',
-          },
-        },
-        {
-          name: 'graphqlStore' as ArgumentName,
-          value: {
-            kind: 'Global',
-            name: 'graphqlStore',
-          },
-        },
-      ],
-      data: null,
-      nested: getRecordPlan1,
-    },
-    {
-      kind: 'ConstructField',
-      field: Root__pet__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
-      selfKey: null,
-      args: [
-        {
-          name: 'id' as ArgumentName,
-          value: {
-            kind: 'Literal',
-            value: 'pet-4',
+            kind: 'List',
+            value: [
+              {
+                kind: 'Literal',
+                value: 'pet-1',
+              },
+              {
+                kind: 'Literal',
+                value: 'pet-2',
+              },
+              {
+                kind: 'Literal',
+                value: 'pet-3',
+              },
+              {
+                kind: 'Literal',
+                value: 'pet-4',
+              },
+              {
+                kind: 'Literal',
+                value: 'pet-5',
+              },
+              {
+                kind: 'Literal',
+                value: 'pet-6',
+              },
+            ],
           },
         },
         {
@@ -216,234 +117,43 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
-        kind: 'Unwrapped',
-        unwraps: [
-          cellFunctions,
+        kind: 'Object',
+        selections: [
+          {
+            alias: 'petsById' as SelectionName,
+            layers: {
+              kind: 'Unwrapped',
+              unwraps: [
+                cellFunctions,
+                enumFunctions('Result.Ok'),
+                enumFunctions('Async.Ready', 'Async.Pending'),
+              ],
+              payload: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: {
+                  kind: 'Removed',
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: null,
+                  },
+                },
+              },
+            },
+          },
         ],
-        payload: {
-          kind: 'Object',
-          selections: [
-            {
-              alias: 'henry' as SelectionName,
-              layers: {
-                kind: 'Unwrapped',
-                unwraps: [
-                  enumFunctions('Result.Ok'),
-                  enumFunctions('Async.Ready', 'Async.Pending'),
-                  enumFunctions('Option.Some'),
-                ],
-                payload: {
-                  kind: 'Removed',
-                  unwrapped: 0,
-                  index: 0,
-                  payload: {
-                    kind: 'Removed',
-                    unwrapped: 1,
-                    index: 1,
-                    payload: {
-                      kind: 'Removed',
-                      unwrapped: 1,
-                      index: 0,
-                      payload: {
-                        kind: 'Removed',
-                        unwrapped: 1,
-                        index: 2,
-                        payload: null,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            {
-              alias: 'kiki' as SelectionName,
-              layers: {
-                kind: 'Unwrapped',
-                unwraps: [
-                  enumFunctions('Result.Ok'),
-                  enumFunctions('Async.Ready', 'Async.Pending'),
-                  enumFunctions('Option.Some'),
-                ],
-                payload: {
-                  kind: 'Removed',
-                  unwrapped: 0,
-                  index: 0,
-                  payload: {
-                    kind: 'Removed',
-                    unwrapped: 1,
-                    index: 1,
-                    payload: {
-                      kind: 'Removed',
-                      unwrapped: 1,
-                      index: 0,
-                      payload: {
-                        kind: 'Removed',
-                        unwrapped: 1,
-                        index: 2,
-                        payload: null,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            {
-              alias: 'makayla' as SelectionName,
-              layers: {
-                kind: 'Unwrapped',
-                unwraps: [
-                  enumFunctions('Result.Ok'),
-                  enumFunctions('Async.Ready', 'Async.Pending'),
-                  enumFunctions('Option.Some'),
-                ],
-                payload: {
-                  kind: 'Removed',
-                  unwrapped: 0,
-                  index: 0,
-                  payload: {
-                    kind: 'Removed',
-                    unwrapped: 1,
-                    index: 1,
-                    payload: {
-                      kind: 'Removed',
-                      unwrapped: 1,
-                      index: 0,
-                      payload: {
-                        kind: 'Removed',
-                        unwrapped: 1,
-                        index: 2,
-                        payload: null,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            {
-              alias: 'mimi' as SelectionName,
-              layers: {
-                kind: 'Unwrapped',
-                unwraps: [
-                  enumFunctions('Result.Ok'),
-                  enumFunctions('Async.Ready', 'Async.Pending'),
-                  enumFunctions('Option.Some'),
-                ],
-                payload: {
-                  kind: 'Removed',
-                  unwrapped: 0,
-                  index: 0,
-                  payload: {
-                    kind: 'Removed',
-                    unwrapped: 1,
-                    index: 1,
-                    payload: {
-                      kind: 'Removed',
-                      unwrapped: 1,
-                      index: 0,
-                      payload: {
-                        kind: 'Removed',
-                        unwrapped: 1,
-                        index: 2,
-                        payload: null,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            {
-              alias: 'rezor' as SelectionName,
-              layers: {
-                kind: 'Unwrapped',
-                unwraps: [
-                  enumFunctions('Result.Ok'),
-                  enumFunctions('Async.Ready', 'Async.Pending'),
-                  enumFunctions('Option.Some'),
-                ],
-                payload: {
-                  kind: 'Removed',
-                  unwrapped: 0,
-                  index: 0,
-                  payload: {
-                    kind: 'Removed',
-                    unwrapped: 1,
-                    index: 1,
-                    payload: {
-                      kind: 'Removed',
-                      unwrapped: 1,
-                      index: 0,
-                      payload: {
-                        kind: 'Removed',
-                        unwrapped: 1,
-                        index: 2,
-                        payload: null,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            {
-              alias: 'tiberius' as SelectionName,
-              layers: {
-                kind: 'Unwrapped',
-                unwraps: [
-                  enumFunctions('Result.Ok'),
-                  enumFunctions('Async.Ready', 'Async.Pending'),
-                  enumFunctions('Option.Some'),
-                ],
-                payload: {
-                  kind: 'Removed',
-                  unwrapped: 0,
-                  index: 0,
-                  payload: {
-                    kind: 'Removed',
-                    unwrapped: 1,
-                    index: 1,
-                    payload: {
-                      kind: 'Removed',
-                      unwrapped: 1,
-                      index: 0,
-                      payload: {
-                        kind: 'Removed',
-                        unwrapped: 1,
-                        index: 2,
-                        payload: null,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          ],
-        },
       }, Root__HomePage__resolver),
       selfKey: null,
       args: [],
       data: [
         {
-          alias: 'henry' as SelectionName,
+          alias: 'petsById' as SelectionName,
           valueIndex: 1 as ValueIndex,
-        },
-        {
-          alias: 'kiki' as SelectionName,
-          valueIndex: 2 as ValueIndex,
-        },
-        {
-          alias: 'makayla' as SelectionName,
-          valueIndex: 3 as ValueIndex,
-        },
-        {
-          alias: 'mimi' as SelectionName,
-          valueIndex: 4 as ValueIndex,
-        },
-        {
-          alias: 'rezor' as SelectionName,
-          valueIndex: 5 as ValueIndex,
-        },
-        {
-          alias: 'tiberius' as SelectionName,
-          valueIndex: 6 as ValueIndex,
         },
       ],
     },
@@ -452,7 +162,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 7 as ValueIndex,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],
@@ -544,15 +254,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: selectVariant('Option.None'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectVariant('Option.Some'),
+      field: constructOnItems,
       selfKey: null,
       args: [],
       data: null,
@@ -560,20 +262,32 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     },
   ],
   selectionSets: [
-    readMatch([
-      {
-        kind: 'Option.None',
-        valueIndex: 0 as ValueIndex,
-      },
-      {
-        kind: 'Option.Some',
-        valueIndex: 1 as ValueIndex,
-      },
-    ]),
+    readValue(0 as ValueIndex),
   ],
 });
 let recordPlan5: NestedPlan | null = null;
 const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.Some'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan6,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Some' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -740,6 +454,10 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
       {
         alias: 'PetCard' as SelectionName,
         valueIndex: 4 as ValueIndex,
+      },
+      {
+        alias: 'id' as SelectionName,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

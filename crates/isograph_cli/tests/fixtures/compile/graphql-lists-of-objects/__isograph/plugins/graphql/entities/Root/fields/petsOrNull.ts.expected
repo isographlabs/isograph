@@ -1,0 +1,10 @@
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { GraphQLField } from '../../../cellOf';
+import type { FieldName } from '../../../graphQLFieldKey';
+import { outputList } from '../../../outputList';
+import { outputOption } from '../../../outputOption';
+import { outputRecord } from '../../../outputRecord';
+import { readField } from '../../../readField';
+
+export const graphqlField = { type: 'Query' as TypeName, field: 'petsOrNull' as FieldName, args: [], link: 'Pet' as TypeName, listDepth: 1 as ListDepth } satisfies GraphQLField;
+export const Root$petsOrNull = readField(graphqlField, outputOption(outputList(outputRecord<import('../../../../../types').Pet>)));

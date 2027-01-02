@@ -7,8 +7,8 @@ export const root = iso(`
 `)(() => applyDirectly(null));
 
 export const Page = iso(`
-  field Root.Page => Cell* {
-    pets {
+  field Root.Page => Cell* Result(*catch) Async(*await) {
+    *catch *await pets {
       name
       root {
         count

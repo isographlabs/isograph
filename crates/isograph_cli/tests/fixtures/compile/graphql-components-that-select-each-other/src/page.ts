@@ -18,7 +18,7 @@ export const PetCard = iso(`
 export const OwnerCard = iso(`
   field Person.OwnerCard => {
     phone
-    pets {
+    Cell* Result* Async* pets {
       PetCard
     }
   }

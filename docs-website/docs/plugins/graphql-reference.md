@@ -43,7 +43,7 @@ Names do not change. A type of the schema with the name of a type that Isograph 
 
 The type of a field in the schema decides how a literal selects the field and which TypeScript type its value has.
 
-The type of each field in iso is `Cell<Async<Result<T>>>`, where `T` is the type from the lists below. The [cell](#reading-a-value) holds `Async.Pending` while the field is missing and `Async.Ready(Result.Ok(value))` when the store has the field. For example, `name: String!` is `field Pet.name to Cell<Async<Result<String>>>`. The exception is [a list of objects](#objects).
+The type of each field in iso is `Cell<Async<Result<T>>>`, where `T` is the type from the lists below. The [cell](#reading-a-value) holds `Async.Pending` while the field is missing and `Async.Ready(Result.Ok(value))` when the store has the field. For example, `name: String!` is `field Pet.name to Cell<Async<Result<String>>>`.
 
 ### Scalars
 
@@ -79,7 +79,7 @@ type Option<T> =
 
 ### Objects
 
-`T` is an object type with the field `id: ID!`. The plugin supports three forms.
+`T` is an object type with the field `id: ID!`. A list is an `Array` and a type without `!` is an `Option`, as for [scalars](#scalars).
 
 - `T!`, as in `viewer: Person!`. The type in iso is `Cell<Async<Result<Person>>>`, and [`match`](../match.md) selects the fields of the object:
 
@@ -96,11 +96,14 @@ type Option<T> =
   ```
 
 - `T`, as in `pet(id: ID!): Pet`. The type in iso is `Cell<Async<Result<Option<Pet>>>>`. The arm `Ok` has one more `match`: `Ok => match { None => {}, Some => { PetCard } }`.
-- `[T!]!`, as in `potentialBestFriends: [Pet!]!`. The type in iso is `Pet`, and the selection applies to each object: `potentialBestFriends { id, PetCard }`. The selection has no `match`, but the value of the field is an `Async<Result<ReadonlyArray<…>>>` with one object for each pet, so the component checks each `kind` as for the other fields.
+- `[T!]!`, as in `potentialBestFriends: [Pet!]!`. The type in iso is `Cell<Async<Result<Array<Pet>>>>`. Braces select from each pet if [unwraps](../unwrapping.md) remove the types around the list. `Cell* Result* Async* potentialBestFriends { id, PetCard }` gives a cell of a `Result<Async<ReadonlyArray<{ id, PetCard }>>>`. An empty list gives an empty array.
+- `[T]!`, as in `petsById(ids: [ID!]!): [Pet]!`. The type in iso is `Cell<Async<Result<Array<Option<Pet>>>>>`. A `when` or a `match` in the place of the fields handles an item that is `null`: `Cell* Result* Async* petsById(["pet-1", "pet-0"]) { when Some { PetCard } }` gives the array `[{ Some: { PetCard } }, { Some: null }]`. With `Option*` in place of the `when`, one item that is `null` makes the whole value `Option.None`.
+- `[T]`, as in a field `friends: [Pet]`. The type in iso is `Cell<Async<Result<Option<Array<Option<Pet>>>>>>`. The first `when` is for the list and the second one for the item: `Cell* Result* Async* friends { when Some { when Some { name } } }` gives `{ Some: [{ Some: { name } }, { Some: null }] }`, and `{ Some: null }` if the list is `null`.
+- `[[T!]!]!`. The type in iso is `Cell<Async<Result<Array<Array<T>>>>>`. Braces select from each `T` in the inner lists, and the value is an array of arrays.
 
 The value of a `match` has the same keys `kind` and `value`. In the `value` is what the arm selects, which is `{}` for an arm without selections. [`when`](../match.md) works too.
 
-Without a selection set, the cell holds the record itself. `viewer` is a cell of an `Async<Result<Person>>`, where the type `Person` from `__isograph/types` has only the key `id`.
+Without a selection set, the cell holds the record itself. `viewer` is a cell of an `Async<Result<Person>>`, where the type `Person` from `__isograph/types` has only the key `id`. `owners` is a cell of an `Async<Result<ReadonlyArray<Person>>>`.
 
 ### `id`
 
@@ -121,7 +124,7 @@ A selection passes arguments by position, in the order of the schema.
 For the field `checkIns(limit: Int, skip: Int! = 0): [CheckIn!]!` of `Pet`, this selection asks for the two latest check-ins:
 
 ```text
-checkIns(Option.Some(2), 0) { location }
+Cell* Result* Async* checkIns(Option.Some(2), 0) { location }
 ```
 
 If one selection set contains a field twice with different arguments, one of the two selections needs an [iso alias](../fields.md#rules-for-selections) to distinguish the properties in the data that the component receives. The compiler generates GraphQL response aliases independently from the iso aliases.
@@ -245,7 +248,7 @@ A nested `fn` leaves its fields out of the query of the page and requests them w
 
 `loadDetails: fn() => PetDetails` in a selection on a `Pet` gives the component a function `loadDetails`. A call sends this query:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_6803eec4b609c743.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_2c9bd6f6aea4dca6.ts"
 query ($id: ID!) {
   node(id: $id) {
     ... on Pet {
@@ -257,6 +260,12 @@ query ($id: ID!) {
       nicknames
       owners {
         id
+      }
+      potentialBestFriends {
+        id
+        age
+        name
+        tagline
       }
     }
   }
@@ -369,6 +378,7 @@ If your pet was a superhero
 - `` `Root.pets` has an argument `filter` of the type `PetFilter`, which the GraphQL plugin does not support yet. `` The argument is an enum, a custom scalar or an input object. The field cannot be selected, even if the argument can be `null`.
 - ``Field `Pet.taglin` is not defined.`` The type has no such field. This is also the message for `__typename` and for a field of `Mutation` on `Root`.
 - ``Field `Async<Result<Pet>>.name` is not defined.`` The selection of an object has no `match` around `name`. A scalar that has braces gives a similar message, such as ``Field `Async<Result<Number>>.id` is not defined.``
+- ``Field `Cell<Async<Result<Array<Pet>>>>.name` is not defined.`` The braces after a list have no unwraps, as in `potentialBestFriends { name }`. Write `Cell* Result* Async* potentialBestFriends { name }`.
 - ``Entity `PetStats` is not defined.`` The object type has no field `id: ID!`, so a project cannot declare a field on it.
 - ``Missing argument `skip` for `Pet.checkIns`.`` and ``Too many arguments for `Root.pet`. Expected 1, got 2.`` A selection passes every argument, including one with a default value.
 - ``A value of type `Number` does not fit `Option<Number>`.`` The argument can be `null`. Pass `Option.Some(2)` or `Option.None`.
@@ -380,7 +390,7 @@ If your pet was a superhero
 
 The plugin checks the queries of a top-level `fn` only if the `fn` and the fields that it reaches have no other error.
 
-- ``A query is infinitely large, because the selection set of `Pet.potentialBestFriends` contains itself.`` A component on a pet selects itself on the friends of this pet, as in `field Pet.PetCard => { name, potentialBestFriends { PetCard } }`. The error is at the name `potentialBestFriends` in the schema, and it does not say which component selects itself. If the cycle has several links, the message contains the first one that the query would contain inside itself. It is also an error if the data ends, for example because the pet has no friends. Put a nested `fn` around the inner selection, as in `potentialBestFriends { id, loadCard: fn() => PetCard }`. Each call then loads one more level.
+- ``A query is infinitely large, because the selection set of `Pet.potentialBestFriends` contains itself.`` A component on a pet selects itself on the friends of this pet, as in `field Pet.PetCard => Cell* Result* Async* { name, potentialBestFriends { PetCard } }`. The error is at the name `potentialBestFriends` in the schema, and it does not say which component selects itself. If the cycle has several links, the message contains the first one that the query would contain inside itself. It is also an error if the data ends, for example because the pet has no friends. Put a nested `fn` around the inner selection, as in `potentialBestFriends { id, loadCard: fn() => PetCard }`. Each call then loads one more level.
 
 ## What does not work yet
 
@@ -392,8 +402,7 @@ A field cannot be selected if its type is one of these:
 
 - an enum or a custom scalar, or a list of them
 - an interface or a union, or a list of them. The field `node` is an example.
-- an object type without the field `id: ID!`
-- a list of objects in any form other than `[T!]!`, such as `[Pet]!` or `[Pet!]`
+- an object type without the field `id: ID!`, or a list of them
 
 A field cannot be selected either if one of its arguments is an enum, a custom scalar or an input object, or a list of them.
 

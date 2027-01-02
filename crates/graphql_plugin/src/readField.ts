@@ -5,7 +5,6 @@ import { cellOf, type GraphQLField, type Input } from './cellOf';
 import { mapAsyncResult } from './mapAsyncResult';
 import type { Convert } from './store';
 
-/** The function of each field that is not a list of objects. */
 export const readField =
   <R>(field: GraphQLField, convert: Convert<R>) =>
   ({ self, parameters }: Input) => ({

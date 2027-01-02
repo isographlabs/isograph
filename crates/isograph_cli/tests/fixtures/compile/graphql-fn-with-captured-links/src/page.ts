@@ -10,17 +10,17 @@ export const Page = iso(`
         Ok => match {
           None => {}
           Some => {
-            friends(1, 0) {
+            Result* Async* friends(1, 0) {
               name
             }
-            loadSame: fn() => friends(1, 0) {
+            loadSame: fn() => Cell* Result* Async* friends(1, 0) {
               name
             }
-            loadMore: fn() => friends(1, 0) {
+            loadMore: fn() => Cell* Result* Async* friends(1, 0) {
               name
               age
             }
-            loadOther: fn(skip: Number) => friends(1, skip) {
+            loadOther: fn(skip: Number) => Cell* Result* Async* friends(1, skip) {
               name
             }
           }

@@ -16,7 +16,6 @@ __isograph/entities/Root/fields/strings/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/ef9ec1c278bdadec/loadable.ts
 __isograph/plugins/graphql/cellOf.ts
-__isograph/plugins/graphql/constructLatest.ts
 __isograph/plugins/graphql/entities/Root/fields/anId.ts
 __isograph/plugins/graphql/entities/Root/fields/boolean.ts
 __isograph/plugins/graphql/entities/Root/fields/float.ts
@@ -40,7 +39,6 @@ __isograph/plugins/graphql/outputList.ts
 __isograph/plugins/graphql/outputOption.ts
 __isograph/plugins/graphql/outputRecord.ts
 __isograph/plugins/graphql/readField.ts
-__isograph/plugins/graphql/readLinks.ts
 __isograph/plugins/graphql/requests/Query_08076d014b55f30d.ts
 __isograph/plugins/graphql/resolveGraphQLSelections.ts
 __isograph/plugins/graphql/retainGraphQLRequest.ts

@@ -68,18 +68,8 @@ Page: {
       value: {
         PetCard: {
           checkIns: {
-            kind: 'Async.Ready',
-            value: {
-              kind: 'Result.Ok',
-              value: [
-                {
-                  location: {
-                    kind: 'Async.Ready',
-                    value: { kind: 'Result.Ok', value: 'Couch' }
-                  }
-                }
-              ]
-            }
+            kind: 'Result.Ok',
+            value: { kind: 'Async.Ready', value: [ { location: 'Couch' } ] }
           },
           name: {
             kind: 'Async.Ready',
@@ -92,18 +82,8 @@ Page: {
         },
         PetRow: {
           latest: {
-            kind: 'Async.Ready',
-            value: {
-              kind: 'Result.Ok',
-              value: [
-                {
-                  day: {
-                    kind: 'Async.Ready',
-                    value: { kind: 'Result.Ok', value: 3 }
-                  }
-                }
-              ]
-            }
+            kind: 'Result.Ok',
+            value: { kind: 'Async.Ready', value: [ { day: 3 } ] }
           },
           name: {
             kind: 'Async.Ready',
@@ -114,17 +94,10 @@ Page: {
             value: { kind: 'Result.Ok', value: 'Princess' }
           },
           others: {
-            kind: 'Async.Ready',
+            kind: 'Result.Ok',
             value: {
-              kind: 'Result.Ok',
-              value: [
-                {
-                  location: {
-                    kind: 'Async.Ready',
-                    value: { kind: 'Result.Ok', value: 'Dreamland' }
-                  }
-                }
-              ]
+              kind: 'Async.Ready',
+              value: [ { location: 'Dreamland' } ]
             }
           }
         }

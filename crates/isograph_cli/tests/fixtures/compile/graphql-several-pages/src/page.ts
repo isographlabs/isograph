@@ -9,7 +9,7 @@ export const PetCard = iso(`
 
 export const HomePage = iso(`
   field Root.HomePage => {
-    pets {
+    Cell* Async* Result* pets {
       id
       PetCard
     }
@@ -18,7 +18,7 @@ export const HomePage = iso(`
 
 export const AgePage = iso(`
   field Root.AgePage => {
-    pets {
+    Cell* Async(*await) Result(*catch) *catch *await pets {
       id
       age
     }

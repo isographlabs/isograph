@@ -9,7 +9,7 @@ export const Page = iso(`
         Ok => match {
           None => {}
           Some => {
-            loadFriends: fn(first: Number) => friends(first, skip) {
+            loadFriends: fn(first: Number) => Cell* Result* Async* friends(first, skip) {
               name
               friends(first, 0) {
                 age

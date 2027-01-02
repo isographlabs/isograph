@@ -27,7 +27,6 @@ __isograph/loadables/be66c1277379de92/loadable.ts
 __isograph/loadables/c83b78d7dc8ea7a3/loadable.ts
 __isograph/loadables/ef8ee2bfe8ba0699/loadable.ts
 __isograph/plugins/graphql/cellOf.ts
-__isograph/plugins/graphql/constructLatest.ts
 __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/graphQLFieldKey.ts
 __isograph/plugins/graphql/graphqlLinkValues.ts
@@ -39,7 +38,6 @@ __isograph/plugins/graphql/outputList.ts
 __isograph/plugins/graphql/outputOption.ts
 __isograph/plugins/graphql/outputRecord.ts
 __isograph/plugins/graphql/readField.ts
-__isograph/plugins/graphql/readLinks.ts
 __isograph/plugins/graphql/resolveGraphQLSelections.ts
 __isograph/plugins/graphql/retainGraphQLRequest.ts
 __isograph/plugins/graphql/store.ts

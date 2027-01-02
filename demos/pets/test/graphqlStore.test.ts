@@ -8,15 +8,10 @@ import {
   Pet$age,
 } from '../src/__isograph/plugins/graphql/entities/Pet/fields/age';
 import {
-  graphqlField as checkIns,
-  Pet$checkIns,
-} from '../src/__isograph/plugins/graphql/entities/Pet/fields/checkIns';
-import {
   graphqlField as name,
   Pet$name,
 } from '../src/__isograph/plugins/graphql/entities/Pet/fields/name';
 import { graphqlField as nicknames } from '../src/__isograph/plugins/graphql/entities/Pet/fields/nicknames';
-import { Pet$owners } from '../src/__isograph/plugins/graphql/entities/Pet/fields/owners';
 import {
   graphqlField as pet,
   Root$pet,
@@ -73,16 +68,6 @@ test('the cleanup of a pending field ends its subscriptions to the GraphQL store
   expect(graphqlStore.subscriptions.size).toBe(0);
 });
 
-test('the cleanup of a pending list of objects ends its subscriptions to the GraphQL store', () => {
-  const graphqlStore = createGraphQLStore();
-  const [, cleanup] = Pet$owners({
-    self: petId,
-    parameters: { graphqlStore },
-  }).mergedSelectionSet(record);
-  cleanup();
-  expect(graphqlStore.subscriptions.size).toBe(0);
-});
-
 test('a field of the GraphQL store has one value for each set of arguments', () => {
   const graphqlStore = createGraphQLStore();
   const find = (id: string) => {
@@ -116,39 +101,6 @@ test('a write of an equal list to the GraphQL store notifies nobody', () => {
   cell.subscribe(onChange);
   writeCell(cell, ['a']);
   expect(onChange).not.toHaveBeenCalled();
-});
-
-test('a later list of the GraphQL store replaces the records of the previous one', () => {
-  const graphqlStore = createGraphQLStore();
-  const args = {
-    ['limit' as ArgumentName]: { kind: 'Option.None', value: null },
-    ['skip' as ArgumentName]: 0,
-  };
-  const [cell] = cellOf(graphqlStore, checkIns, petId, args);
-  writeCell(cell, ['1', '2']);
-  const { mergedSelectionSet, readerSelectionSet } = Pet$checkIns({
-    self: petId,
-    parameters: { graphqlStore, ...args },
-  });
-  const events: Array<string> = [];
-  const [constructed, cleanup] = mergedSelectionSet(({ id }) => {
-    events.push(`construct ${id}`);
-    return [id, () => events.push(`dispose ${id}`)];
-  });
-  const ids = readerSelectionSet(constructed, (id) => id);
-
-  writeCell(cell, ['3']);
-  expect(ids.getUnsafe()).toEqual(ok(['3']));
-  cleanup();
-  writeCell(cell, ['4']);
-  expect(events).toEqual([
-    'construct 1',
-    'construct 2',
-    'construct 3',
-    'dispose 2',
-    'dispose 1',
-    'dispose 3',
-  ]);
 });
 
 test('a nullable link of the GraphQL store is an Option of the object', () => {

@@ -11,7 +11,7 @@ export const Page = iso(`
     favoritePet {
       name
     }
-    pets {
+    Cell* Result* Async* pets {
       name
     }
   }

@@ -62,7 +62,99 @@ Store: {
 }
 
 Page: {
-  PetList: { pets: { PetCard: undefined, friend: undefined } },
+  PetList: {
+    kind: 'Result.Ok',
+    value: {
+      kind: 'Async.Ready',
+      value: {
+        pets: [
+          {
+            PetCard: {
+              PetName: {
+                name: {
+                  kind: 'Async.Ready',
+                  value: { kind: 'Result.Ok', value: 'Makayla' }
+                }
+              },
+              age: {
+                kind: 'Async.Ready',
+                value: {
+                  kind: 'Result.Ok',
+                  value: { kind: 'Option.Some', value: 11 }
+                }
+              },
+              friend: {
+                kind: 'Async.Ready',
+                value: {
+                  kind: 'Result.Ok',
+                  value: {
+                    kind: 'Option.Some',
+                    value: {
+                      PetName: {
+                        name: {
+                          kind: 'Async.Ready',
+                          value: { kind: 'Result.Ok', value: 'Kiki' }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            friend: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: {
+                  kind: 'Option.Some',
+                  value: {
+                    age: {
+                      kind: 'Async.Ready',
+                      value: {
+                        kind: 'Result.Ok',
+                        value: { kind: 'Option.Some', value: 2 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            PetCard: {
+              PetName: {
+                name: {
+                  kind: 'Async.Ready',
+                  value: { kind: 'Result.Ok', value: 'Kiki' }
+                }
+              },
+              age: {
+                kind: 'Async.Ready',
+                value: {
+                  kind: 'Result.Ok',
+                  value: { kind: 'Option.Some', value: 2 }
+                }
+              },
+              friend: {
+                kind: 'Async.Ready',
+                value: {
+                  kind: 'Result.Ok',
+                  value: { kind: 'Option.None', value: {} }
+                }
+              }
+            },
+            friend: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: { kind: 'Option.None', value: {} }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
   count: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } }
 }
 

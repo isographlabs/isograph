@@ -88,32 +88,13 @@ Page: {
             args: [ 1 ],
             requests: [ 2 ],
             value: {
-              kind: 'Async.Ready',
+              kind: 'Result.Ok',
               value: {
-                kind: 'Result.Ok',
+                kind: 'Async.Ready',
                 value: [
                   {
-                    friends: {
-                      kind: 'Async.Ready',
-                      value: {
-                        kind: 'Result.Ok',
-                        value: [
-                          {
-                            age: {
-                              kind: 'Async.Ready',
-                              value: {
-                                kind: 'Result.Ok',
-                                value: { kind: 'Option.Some', value: 11 }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    },
-                    name: {
-                      kind: 'Async.Ready',
-                      value: { kind: 'Result.Ok', value: 'Mimi' }
-                    }
+                    friends: [ { age: { kind: 'Option.Some', value: 11 } } ],
+                    name: 'Mimi'
                   }
                 ]
               }

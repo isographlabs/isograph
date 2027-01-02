@@ -82,23 +82,10 @@ Page: {
     }
   },
   withBraces: {
-    kind: 'Async.Ready',
+    kind: 'Result.Ok',
     value: {
-      kind: 'Result.Ok',
-      value: [
-        {
-          name: {
-            kind: 'Async.Ready',
-            value: { kind: 'Result.Ok', value: 'Henry' }
-          }
-        },
-        {
-          name: {
-            kind: 'Async.Ready',
-            value: { kind: 'Result.Ok', value: 'Makayla' }
-          }
-        }
-      ]
+      kind: 'Async.Ready',
+      value: [ { name: 'Henry' }, { name: 'Makayla' } ]
     }
   }
 }

@@ -43,28 +43,24 @@ The home page selects a `PetCard` for each pet. This is its literal, shortened t
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
-  field Root.HomePage => Cell* {
-    makayla: Result* Async* Option* pet("pet-1") {
-      PetCard
-    }
-    mimi: Result* Async* Option* pet("pet-2") {
-      PetCard
+  field Root.HomePage => {
+    Cell* Result* Async* petsById(["pet-1", "pet-2"]) {
+      when Some {
+        id
+        PetCard
+      }
     }
   }
 `)(({ data }) => {
 ```
 
-From these two literals, the plugin generates the query of the home page. It writes the two pet IDs directly into the query and selects `name`, `age` and `tagline` for each `PetCard`.
+From these two literals, the plugin generates the query of the home page. It writes the two pet IDs directly into the query and selects the `name`, `age` and `tagline` of each pet for its `PetCard`.
 
 ```graphql
 query {
-  pet____id___s_pet_2d1: pet(id: "pet-1") {
-    id
-    age
-    name
-    tagline
-  }
-  pet____id___s_pet_2d2: pet(id: "pet-2") {
+  petsById____ids___a__5b_22pet_2d1_22_2c_20_22pet_2d2_22_5d: petsById(
+    ids: ["pet-1", "pet-2"]
+  ) {
     id
     age
     name
@@ -75,7 +71,7 @@ query {
 
 The plugin adds a step that sends this query when the app calls the entrypoint ``iso(`fn() => HomePage`)``. If you add a field to `PetCard`, the compiler adds it to the query of every page that shows a `PetCard`.
 
-The [Pets profile](./graphql.md#load-more-after-a-click) uses a nested `fn` to load details on demand. One query asks for the signed-in viewer and the pet’s owners. The directory and profile read the same pet from [the shared store](./graphql-reference.md#graphqlstore).
+The [Pets profile](./graphql.md#load-more-after-a-click) uses a nested `fn` to load details on demand. One query asks for the signed-in viewer, the pet’s owners and its potential best friends. The directory and profile read the same pet from [the shared store](./graphql-reference.md#graphqlstore).
 
 ## Next steps
 

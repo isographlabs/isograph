@@ -1,0 +1,11 @@
+type Query {
+  petsOrNull: [Pet!]
+  petOrNullList: [Pet]!
+  petOrNullListOrNull: [Pet]
+  petLists: [[Pet!]!]!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+}
