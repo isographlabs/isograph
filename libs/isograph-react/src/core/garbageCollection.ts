@@ -194,11 +194,11 @@ function recordReachableIdsFromRecord(
             continue;
           }
 
+          const retainedRecordsIds = (mutableRetainedIds[__typename] ??=
+            new Set());
+          retainedRecordsIds.add(nextRecordLink.__link);
           const nextRecord = resolvedTypeStore[nextRecordLink.__link];
           if (nextRecord != null) {
-            const retainedRecordsIds = (mutableRetainedIds[__typename] ??=
-              new Set());
-            retainedRecordsIds.add(nextRecordLink.__link);
             recordReachableIdsFromRecord(
               dataLayer,
               nextRecord,
