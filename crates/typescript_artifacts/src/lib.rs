@@ -51,17 +51,19 @@ pub enum TypeScriptLiteralContext {
 /// otherwise the record. `data` is `null`, and `parameters` has the value of
 /// each parameter under its name. The function returns what the function of a
 /// `field` literal with the same target and directives returns, such as
-/// `applyDirectly(value)`.
+/// `applyDirectly(value)`, or the cell itself if the target starts with `Cell`.
 ///
 /// The function of an added step receives the same object, but `self` is always
 /// the record.
 ///
 /// TypeScript reports a file without the export, and a function that returns no
-/// pair for a `@disposable` field. If the field has a target, it also reports a
-/// function that returns no constructed field. If the target starts with `Cell`
-/// and a `fn` reaches the field, it also reports a function that returns no
-/// cell. It does not check that the function accepts the object, or any other
-/// part of the type of the value.
+/// pair for a `@disposable` field. If the field has a target other than `_`,
+/// it also reports a function that returns no constructed field. If the target
+/// starts with `Cell`, it reports a function that returns no cell instead, and
+/// only if a `fn` reaches the field. If such a target has no `_`, the other two
+/// errors also need a `fn` that reaches the field. TypeScript does not check
+/// that the function accepts the object, or any other part of the type of the
+/// value.
 #[derive(Clone, PartialEq)]
 pub struct TypeScriptArtifact(pub Arc<str>);
 
@@ -121,21 +123,24 @@ where
         [
             Artifact::File(param_type::param_type_artifact(db, client, key)),
             Artifact::OptionalFile(parameters_type::parameters_type_artifact(db, client, key)),
-            Artifact::File(output_type::output_type_artifact(db, client, key)),
+            Artifact::OptionalFile(output_type::output_type_artifact(db, client, key)),
         ]
     });
     let literals = loadable_literals(db, client).iter().copied();
     let plugin_output_types = selected_plugin_fields(db, client)
         .iter()
-        .map(|key| output_type::output_type_artifact(db, client, key.dereference()));
-    let loadables = literals.map(|text| loadable::loadable_artifact(db, client, text));
+        .map(|key| output_type::output_type_artifact(db, client, key.dereference()))
+        .map(Artifact::OptionalFile);
+    let loadables = literals
+        .map(|text| loadable::loadable_artifact(db, client, text))
+        .map(Artifact::File);
     [
         Artifact::File(iso::iso_artifact(db, client)),
         Artifact::File(types_artifact::types_artifact(db, client)),
     ]
     .into_iter()
     .chain(fields)
-    .chain(plugin_output_types.chain(loadables).map(Artifact::File))
+    .chain(plugin_output_types.chain(loadables))
     .chain(std::iter::once(Artifact::File(tsconfig_artifact(db))))
     .collect()
 }

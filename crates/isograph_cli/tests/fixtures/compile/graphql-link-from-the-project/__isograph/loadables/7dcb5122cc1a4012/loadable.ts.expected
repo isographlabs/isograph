@@ -1,13 +1,17 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
-  ConstructedField,
   NestedPlan,
   ReadonlyCell,
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
-import { execute, readFields, wholeRecord } from '@isograph/runtime';
+import {
+  constructOnValueDisposable,
+  execute,
+  readFields,
+  wholeRecord,
+} from '@isograph/runtime';
 import {
   Page as Root__Page__resolver,
   favoritePet as Root__favoritePet__resolver,
@@ -53,10 +57,12 @@ let recordPlan1: NestedPlan | null = null;
 const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: Pet__name__resolver satisfies (
-        input: never,
-      ) => ConstructedField<ReadonlyCell<unknown>>,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Pet__name__resolver satisfies (
+          input: never,
+        ) => ItemCleanupPair<ReadonlyCell<unknown>>,
+      ),
       selfKey: 'id',
       args: [
         {

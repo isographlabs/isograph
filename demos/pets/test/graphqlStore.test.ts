@@ -1,4 +1,3 @@
-import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { ArgumentName } from '@isograph/runtime';
 import type { DataId } from '@isograph/store';
 import { expect, test, vi } from 'vitest';
@@ -25,14 +24,13 @@ const ok = (value: unknown) => ({
 
 const petId = '1' as DataId;
 const idArgument = 'id' as ArgumentName;
-const record = <R>(value: R): ItemCleanupPair<R> => [value, () => {}];
 
 test('a field of the GraphQL store is pending until a write, and each write reaches its reader', () => {
   const graphqlStore = createGraphQLStore();
   const [petAge] = Pet$age({
     self: petId,
     parameters: { graphqlStore },
-  }).mergedSelectionSet(record);
+  });
   const onChange = vi.fn();
   expect(petAge.subscribe(onChange)[0]).toEqual({
     kind: 'Async.Pending',
@@ -50,7 +48,7 @@ test('the promise of a pending field of the GraphQL store resolves at the write'
   const [petAge] = Pet$age({
     self: petId,
     parameters: { graphqlStore },
-  }).mergedSelectionSet(record);
+  });
   const { value: promise } = petAge.getUnsafe();
   writeCell(cellOf(graphqlStore, age, petId, {})[0], 1);
   await promise;
@@ -62,7 +60,7 @@ test('the cleanup of a pending field ends its subscriptions to the GraphQL store
   const [petAge, cleanup] = Pet$age({
     self: petId,
     parameters: { graphqlStore },
-  }).mergedSelectionSet(record);
+  });
   petAge.getUnsafe();
   cleanup();
   expect(graphqlStore.subscriptions.size).toBe(0);
@@ -74,7 +72,7 @@ test('a field of the GraphQL store has one value for each set of arguments', () 
     const [cell] = Root$pet({
       self: null,
       parameters: { graphqlStore, [idArgument]: id },
-    }).mergedSelectionSet(record);
+    });
     return cell.getUnsafe();
   };
   writeCell(cellOf(graphqlStore, pet, null, { [idArgument]: '2' })[0], '2');
@@ -90,7 +88,7 @@ test('a field of the GraphQL store gives its reader the same object at each read
   const [petName] = Pet$name({
     self: petId,
     parameters: { graphqlStore },
-  }).mergedSelectionSet(record);
+  });
   expect(petName.getUnsafe()).toBe(petName.getUnsafe());
 });
 
@@ -109,7 +107,7 @@ test('a nullable link of the GraphQL store is an Option of the object', () => {
     const [pet] = Root$pet({
       self: null,
       parameters: { graphqlStore, [idArgument]: id },
-    }).mergedSelectionSet(record);
+    });
     return pet.getUnsafe();
   };
   writeCell(cellOf(graphqlStore, pet, null, { [idArgument]: '3' })[0], '3');

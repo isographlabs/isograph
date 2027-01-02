@@ -277,7 +277,7 @@ export const {export} = readField(graphqlField, {convert});
             type_parameters: Vec::new(),
             parameters: parameters.chain(std::iter::once(store)).collect(),
             target: FieldType::from(target).wrap_some(),
-            directive_set: SelectableDeclarationDirectiveSet::None,
+            directive_set: SelectableDeclarationDirectiveSet::Disposable,
             function: file.export(export.as_str()),
         };
         WithFiles {

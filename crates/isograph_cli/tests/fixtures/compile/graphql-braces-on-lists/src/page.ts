@@ -37,7 +37,7 @@ export const results = iso(`field Root.results to Array<Result<Pet>>`)(() =>
   ]),
 );
 export const later = iso(`field<T> T.later to Cell<T>`)(({ self }) =>
-  applyDirectly(createCell(self)),
+  createCell(self),
 );
 
 iso(`fn() => { pets { name }, all: pets }`);

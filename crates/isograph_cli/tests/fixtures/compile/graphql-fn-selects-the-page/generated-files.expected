@@ -1,9 +1,5 @@
 __isograph/entities/Pet/fields/PetCard/output_type.ts
 __isograph/entities/Pet/fields/PetCard/param_type.ts
-__isograph/entities/Pet/fields/age/output_type.ts
-__isograph/entities/Pet/fields/name/output_type.ts
-__isograph/entities/Root/fields/count/output_type.ts
-__isograph/entities/Root/fields/pet/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/14e7bbaa060f5b4d/loadable.ts
 __isograph/loadables/2870470c388f8938/loadable.ts

@@ -1,12 +1,5 @@
 __isograph/entities/Root/fields/Page/output_type.ts
 __isograph/entities/Root/fields/Page/param_type.ts
-__isograph/entities/Root/fields/withNullableId/output_type.ts
-__isograph/entities/Root/fields/withStringId/output_type.ts
-__isograph/entities/Root/fields/withTheSameStringId/output_type.ts
-__isograph/entities/Root/fields/withoutId/output_type.ts
-__isograph/entities/WithNullableId/fields/id/output_type.ts
-__isograph/entities/WithStringId/fields/id/output_type.ts
-__isograph/entities/WithStringId/fields/name/output_type.ts
 __isograph/entities/WithoutId/fields/card/output_type.ts
 __isograph/entities/WithoutId/fields/card/param_type.ts
 __isograph/iso.ts

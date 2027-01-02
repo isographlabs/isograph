@@ -60,16 +60,10 @@ import type {
   Term,
 } from './types';
 
-type Type0__Result = ItemCleanupPair<
-  ConstructedField<ReadonlyCell<Async<Result<string>>>>
->;
-type Type1__President = ConstructedField<
-  ReadonlyCell<Async<Result<President>>>
->;
-type Type2__Term = ItemCleanupPair<
-  ConstructedField<ReadonlyCell<Async<Result<Option<Term>>>>>
->;
-type Type3__Term = ConstructedField<ReadonlyCell<Async<Result<Term>>>>;
+type Type0__Result = ItemCleanupPair<ReadonlyCell<Async<Result<string>>>>;
+type Type1__President = ReadonlyCell<Async<Result<President>>>;
+type Type2__Term = ItemCleanupPair<ReadonlyCell<Async<Result<Option<Term>>>>>;
+type Type3__Term = ReadonlyCell<Async<Result<Term>>>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'entity ResponseCache', $T>,
 ): Entity;
@@ -89,12 +83,11 @@ export function iso<$T>(
   field:
     & F
     & (F extends
-      ((
-        input: President__Biography__param,
-      ) => ConstructedField<ReadonlyCell<Async<Result<any>>>>) ? unknown
+      ((input: President__Biography__param) => ReadonlyCell<Async<Result<any>>>)
+      ? unknown
       : (
         input: President__Biography__param,
-      ) => ConstructedField<ReadonlyCell<Async<Result<unknown>>>>),
+      ) => ReadonlyCell<Async<Result<unknown>>>),
 ) => F;
 export function iso<$T>(
   literal:
@@ -125,7 +118,7 @@ export function iso<$T>(
 ): <
   F extends (
     input: President__facts__param,
-  ) => ItemCleanupPair<ConstructedField<ReadonlyCell<Async<Result<Facts>>>>>,
+  ) => ItemCleanupPair<ReadonlyCell<Async<Result<Facts>>>>,
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.funFact', $T>,
@@ -134,11 +127,9 @@ export function iso<$T>(
 ) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.isFavorite', $T>,
-): <
-  F extends (
-    input: President__isFavorite__param,
-  ) => ConstructedField<ReadonlyCell<boolean>>,
->(field: F) => F;
+): <F extends (input: President__isFavorite__param) => ReadonlyCell<boolean>>(
+  field: F,
+) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.tabTitle', $T>,
 ): DisposableIdentityWithInput<President__tabTitle__param>;
@@ -187,18 +178,14 @@ export function iso<$T>(
 ): <
   F extends (
     input: Root__presidentsConnection__param,
-  ) => ItemCleanupPair<
-    ConstructedField<ReadonlyCell<Async<Result<Connection<Term>>>>>
-  >,
+  ) => ItemCleanupPair<ReadonlyCell<Async<Result<Connection<Term>>>>>,
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.presidents', $T>,
 ): <
   F extends (
     input: Root__presidents__param,
-  ) => ItemCleanupPair<
-    ConstructedField<ReadonlyCell<Async<Result<ReadonlyArray<President>>>>>
-  >,
+  ) => ItemCleanupPair<ReadonlyCell<Async<Result<ReadonlyArray<President>>>>>,
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.term', $T>,

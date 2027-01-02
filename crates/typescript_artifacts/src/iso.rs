@@ -195,13 +195,13 @@ fn field_overload(
         ),
         Some(target) if !target.opaque_types().is_empty() => {
             let owner = TypeOwner::Field(key);
-            let constructed = |keyword, imports: &mut _| {
+            let returned = |keyword, imports: &mut ModuleImports| {
                 let mut opaque = |_: &_, _: &mut _| TypeScriptType::Keyword(keyword).wrap_ok();
-                let record = typescript_type(target, owner, &mut opaque, imports)?;
-                constructed_field(record, imports)
+                let value = typescript_type(target, owner, &mut opaque, imports)?;
+                imports.returned_for_target(target, value)
             };
-            let accepted = constructed(TypeScriptKeyword::Any, imports)?;
-            let expected = constructed(TypeScriptKeyword::Unknown, imports)?;
+            let accepted = returned(TypeScriptKeyword::Any, imports)?;
+            let expected = returned(TypeScriptKeyword::Unknown, imports)?;
             let resolver = |value, imports: &mut _| {
                 let type_params = type_params.clone();
                 resolver_type(param.clone(), type_params, value, directive_set, imports)
@@ -253,17 +253,10 @@ fn field_overload(
             } else {
                 ty
             };
-            let constructed = constructed_field(record, imports)?;
-            resolver_identity(param, type_params, constructed, directive_set, imports)
+            let returned = imports.returned_for_target(target, record)?;
+            resolver_identity(param, type_params, returned, directive_set, imports)
         }
     }
-}
-
-fn constructed_field(
-    record: TypeScriptType,
-    imports: &mut ModuleImports,
-) -> Result<TypeScriptType, IdentifierError> {
-    imports.generic_runtime_type(RuntimeTypeName::ConstructedField, record.wrap_vec())
 }
 
 fn resolver_identity(

@@ -1,4 +1,4 @@
-import { type ItemCleanupPair, joinCleanups } from '@isograph/disposable-types';
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { mapCell, type ReadonlyCell } from '@isograph/runtime';
 import type { Async, Result } from '../../types';
 import { cellOf, type GraphQLField, type Input } from './cellOf';
@@ -7,19 +7,18 @@ import type { Convert } from './store';
 
 export const readField =
   <R>(field: GraphQLField, convert: Convert<R>) =>
-  ({ self, parameters }: Input) => ({
-    mergedSelectionSet: <C>(
-      construct: (record: ReadonlyCell<Async<Result<R>>>) => ItemCleanupPair<C>,
-    ): ItemCleanupPair<C> => {
-      const stored = cellOf(parameters.graphqlStore, field, self, parameters);
-      const [[, constructed], cleanup] = joinCleanups(
-        stored,
-        construct(
-          mapCell(stored[0], (value) => mapAsyncResult(value, convert)),
-        ),
-      );
-      return [constructed, cleanup];
-    },
-    readerSelectionSet: <C, T>(constructed: C, read: (constructed: C) => T) =>
-      read(constructed),
-  });
+  ({
+    self,
+    parameters,
+  }: Input): ItemCleanupPair<ReadonlyCell<Async<Result<R>>>> => {
+    const [stored, cleanup] = cellOf(
+      parameters.graphqlStore,
+      field,
+      self,
+      parameters,
+    );
+    return [
+      mapCell(stored, (value) => mapAsyncResult(value, convert)),
+      cleanup,
+    ];
+  };

@@ -10,7 +10,6 @@ __isograph/entities/Root/fields/kennel/output_type.ts
 __isograph/entities/Root/fields/kennel/param_type.ts
 __isograph/entities/Root/fields/maybe/output_type.ts
 __isograph/entities/Root/fields/maybe/param_type.ts
-__isograph/entities/Root/fields/pet/output_type.ts
 __isograph/entities/Root/fields/pet/param_type.ts
 __isograph/entities/Root/fields/plural/output_type.ts
 __isograph/entities/Root/fields/plural/param_type.ts

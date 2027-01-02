@@ -25,19 +25,21 @@ pub(crate) fn output_type_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> DiagnosticResult<(ArtifactPath, String)>
+) -> DiagnosticResult<Option<(ArtifactPath, String)>>
 where
     TProfile::HostLanguage:
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
-    printed(output_type_module(db, client, field)?)
+    output_type_module(db, client, field)?
+        .map(printed)
+        .transpose()
 }
 
-pub(crate) fn output_type_module<TProfile: CompilationProfile>(
+fn output_type_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> DiagnosticResult<TypeScriptModule>
+) -> DiagnosticResult<Option<TypeScriptModule>>
 where
     TProfile::HostLanguage:
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
@@ -47,10 +49,15 @@ where
         target => target.wrap_some(),
     };
     let opaque_types = target.map_or_else(Vec::new, FieldType::opaque_types);
+    let starts_with_cell = target.is_some_and(FieldType::starts_with_cell);
+    if starts_with_cell && opaque_types.is_empty() {
+        return None.wrap_ok();
+    }
     let directives = field_directive_set(db, client, field).clone_err()?;
     let mut imports = ModuleImports::default();
     let exports = match target {
         None => &[LocalName::FieldType((field, FieldArtifact::OutputType))][..],
+        Some(_) if starts_with_cell => &[][..],
         Some(_) => &[LocalName::ConstructedField(field), LocalName::Read(field)][..],
     };
     let opaque_names = opaque_types
@@ -76,6 +83,14 @@ where
         })
         .wrap_vec(),
         Some(target) => {
+            let (functions, value) = if starts_with_cell {
+                (Vec::new(), returned)
+            } else {
+                let type_params = type_params.clone();
+                let functions =
+                    constructed_functions(field, type_params, returned.clone(), &mut imports)?;
+                (functions, type_of_record(returned, &mut imports)?)
+            };
             let aliases = opaque_types
                 .iter()
                 .map(|opaque| {
@@ -86,14 +101,14 @@ where
                             field,
                             target,
                             opaque.index(),
-                            returned.clone(),
+                            value.clone(),
                             &mut imports,
                         )?,
                     }
                     .wrap_ok()
                 })
                 .collect::<Result<Vec<_>, IdentifierError>>()?;
-            constructed_functions(field, type_params, returned, &mut imports)?
+            functions
                 .into_iter()
                 .chain(aliases.into_iter().map(TypeScriptItem::ExportedTypeAlias))
                 .collect()
@@ -108,6 +123,7 @@ where
         file,
         items,
     }
+    .wrap_some()
     .wrap_ok()
 }
 
@@ -116,19 +132,9 @@ fn inferred_type(
     field: SelectableKey,
     type_: &FieldType,
     index: usize,
-    returned: TypeScriptType,
+    value: TypeScriptType,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
-    let construct_record = first_parameter(
-        TypeScriptType::IndexedAccess(
-            IndexedAccess {
-                object: returned,
-                index: TypeScriptType::StringLiteral(MERGED_SELECTION_SET.to_owned()),
-            }
-            .boxed(),
-        ),
-        imports,
-    )?;
     let mut infer = |opaque: &OpaqueType, imports: &mut ModuleImports| {
         let name = if opaque.index() == index {
             LocalName::InferredType(opaque.index())
@@ -139,7 +145,7 @@ fn inferred_type(
     };
     TypeScriptType::Conditional(
         ConditionalType {
-            check: first_parameter(construct_record, imports)?,
+            check: value,
             extends: typescript_type(type_, TypeOwner::Field(field), &mut infer, imports)?,
             true_type: TypeScriptType::reference(
                 imports.identifier(LocalName::InferredType(index))?,
@@ -149,6 +155,23 @@ fn inferred_type(
         .boxed(),
     )
     .wrap_ok()
+}
+
+fn type_of_record(
+    constructed_field: TypeScriptType,
+    imports: &mut ModuleImports,
+) -> Result<TypeScriptType, IdentifierError> {
+    let construct_record = first_parameter(
+        TypeScriptType::IndexedAccess(
+            IndexedAccess {
+                object: constructed_field,
+                index: TypeScriptType::StringLiteral(MERGED_SELECTION_SET.to_owned()),
+            }
+            .boxed(),
+        ),
+        imports,
+    )?;
+    first_parameter(construct_record, imports)
 }
 
 fn first_parameter(

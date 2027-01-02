@@ -155,8 +155,9 @@ type FieldInput = {
 };
 
 /**
- * What the function of a field declared with `to`, except for `to _`, returns.
- * `R` is the type of the records that the field points to.
+ * What the function of a field returns if the type after `to` is not `_` and
+ * does not start with `Cell`. `R` is the type of the records that the field
+ * points to.
  *
  * `mergedSelectionSet` is called once. It calls `constructRecord` once on each
  * record that the field points to. `constructRecord` constructs the fields
@@ -200,6 +201,21 @@ export const applyDirectly = <R>(
   mergedSelectionSet: (constructRecord) => constructRecord(record),
   readerSelectionSet: (constructed, read) => read(constructed),
 });
+
+export function constructOnValue<TInput, R>(
+  field: (input: TInput) => R,
+): (input: TInput) => ConstructedField<R> {
+  return (input) => applyDirectly(field(input));
+}
+
+export function constructOnValueDisposable<TInput, R>(
+  field: (input: TInput) => ItemCleanupPair<R>,
+): (input: TInput) => ItemCleanupPair<ConstructedField<R>> {
+  return (input) => {
+    const [value, cleanup] = field(input);
+    return [applyDirectly(value), cleanup];
+  };
+}
 
 /**
  * The selections are constructed on each value that the cell holds, and each

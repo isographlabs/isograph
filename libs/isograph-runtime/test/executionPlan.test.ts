@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, expectTypeOf, test } from 'vitest';
 import {
   applyDirectly,
   constructOnCellValue,
+  constructOnValue,
+  constructOnValueDisposable,
   constructOnItems,
   createCell,
   execute as executeWithGlobals,
@@ -743,7 +745,7 @@ describe('execute', () => {
     const onValueOf = (cell: ReadonlyCell<unknown>): ExecutionPlan => [
       {
         kind: 'ConstructField',
-        field: () => applyDirectly(cell),
+        field: constructOnValue(() => cell),
         selfKey: null,
         args: [],
         data: null,
@@ -785,10 +787,10 @@ describe('execute', () => {
         [
           {
             kind: 'ConstructDisposableField',
-            field: () => [
-              applyDirectly(name),
+            field: constructOnValueDisposable(() => [
+              name,
               () => log.push('dispose the field'),
-            ],
+            ]),
             selfKey: null,
             args: [],
             data: null,

@@ -1,17 +1,11 @@
 import type { ReadonlyCell } from '@isograph/runtime';
 import type { Pet__PetCard__output_type } from '../../../../entities/Pet/fields/PetCard/output_type';
-import type { Pet__checkIns__read } from '../../../../entities/Pet/fields/checkIns/output_type';
-import type { Pet__owners__read } from '../../../../entities/Pet/fields/owners/output_type';
 import type { Async, CheckIn, Option, Person, Result } from '../../../../types';
 
 export type Pet__PetDetails__param = {
   readonly data: {
     /** Even pets use social media, mmkay. The newest check-in is first. */
-    readonly checkIns: ReturnType<
-      typeof Pet__checkIns__read<
-        ReadonlyCell<Async<Result<ReadonlyArray<CheckIn>>>>
-      >
-    >;
+    readonly checkIns: ReadonlyCell<Async<Result<ReadonlyArray<CheckIn>>>>;
     readonly details: ReadonlyCell<
       Result<
         Async<{
@@ -47,11 +41,7 @@ export type Pet__PetDetails__param = {
      * The people that the pet tolerates. This is the other direction of
      * `Person.pets`.
      */
-    readonly owners: ReturnType<
-      typeof Pet__owners__read<
-        ReadonlyCell<Async<Result<ReadonlyArray<Person>>>>
-      >
-    >;
+    readonly owners: ReadonlyCell<Async<Result<ReadonlyArray<Person>>>>;
   };
   readonly parameters: {};
   readonly self: string;

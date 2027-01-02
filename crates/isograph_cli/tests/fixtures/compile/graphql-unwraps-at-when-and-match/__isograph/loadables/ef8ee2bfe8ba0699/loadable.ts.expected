@@ -7,6 +7,7 @@ import type {
 } from '@isograph/runtime';
 import {
   constructOnItems,
+  constructOnValue,
   enumFunctions,
   execute,
   readFields,
@@ -21,7 +22,6 @@ import {
   visits as Root__visits__resolver,
   later as every_type__later__resolver,
 } from '../../../src/page.ts';
-import type { every_type__later__read } from '../../every_type/fields/later/output_type';
 import type { Option, Pet } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -192,7 +192,7 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: every_type__later__resolver,
+      field: constructOnValue(every_type__later__resolver),
       selfKey: null,
       args: [],
       data: null,
@@ -214,9 +214,7 @@ export default (globals: {}) =>
       readonly visits: {
         readonly kind: 'Visits.Guests';
         readonly value: ReadonlyArray<{
-          readonly later: ReturnType<
-            typeof every_type__later__read<Pet, ReadonlyCell<Pet>>
-          >;
+          readonly later: ReadonlyCell<Pet>;
         }>;
       } | {
         readonly kind: 'Visits.Nobody';

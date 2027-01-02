@@ -1,10 +1,6 @@
 __isograph/entities/Root/fields/Page/output_type.ts
 __isograph/entities/Root/fields/Page/param_type.ts
 __isograph/entities/Root/fields/Page/parameters_type.ts
-__isograph/entities/Root/fields/byId/output_type.ts
-__isograph/entities/Root/fields/byName/output_type.ts
-__isograph/entities/Root/fields/byOtherId/output_type.ts
-__isograph/entities/Root/fields/range/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/d23e37116222e2f6/loadable.ts
 __isograph/plugins/graphql/cellOf.ts

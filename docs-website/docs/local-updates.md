@@ -10,7 +10,7 @@ A value that changes in the browser, such as a text that the user edits, belongs
 - `set` replaces the value and tells every subscriber.
 - `subscribe` returns a pair of the current value and a function that ends the subscription. `onChange` receives each later value.
 
-This field creates a cell that starts with the tagline of a pet. It has no `to`, so its function returns the cell itself. Its name is `taglineCell`, because `Pet` already has the member `tagline`:
+The function of this field returns a cell that starts with the tagline of a pet. The name of the field is `taglineCell`, because `Pet` already has the member `tagline`:
 
 ```ts title="src/data/taglineCell.ts"
 import { createCell } from '@isograph/runtime';
@@ -83,18 +83,16 @@ export const createStoredCell = createLocalStorage();
 
 ```tsx title="src/pets/FavoriteButton.tsx"
 import { useCell } from '@isograph/react';
-import { applyDirectly, mapCell } from '@isograph/runtime';
+import { mapCell } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import { createStoredCell } from '../storage';
 
 export const isFavorite = iso(`
   field Pet.isFavorite to Cell<Boolean>
 `)(({ self }) =>
-  applyDirectly(
-    mapCell(
-      createStoredCell(`favorite:${self}`, 'false'),
-      (stored) => stored === 'true',
-    ),
+  mapCell(
+    createStoredCell(`favorite:${self}`, 'false'),
+    (stored) => stored === 'true',
   ),
 );
 

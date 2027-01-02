@@ -1,18 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{
-    Diagnostic, DiagnosticResult, SelectableName, SelectionName, VariableName,
-};
+use common_lang_types::{DiagnosticResult, SelectableName, SelectionName, VariableName};
 use indexmap::IndexSet;
 use intern::Lookup;
+use iso_types::FieldType;
 use isograph_compiler::{
     AddedStep, ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, ExportOfPlugin,
     IsographDb, LayerStep, LayerType, LoadablePlanKey, LoadableStep, LocalOrGlobal,
     MatchProjection, OutsideLayer, PlanData, PlanIndex, PlanLayers, PlanReader, PlanSelectionSet,
     PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet,
     SelectableFunction, SelectableKey, StepIndex, ValueIndex, VariantStep, additions,
-    field_function, field_outside_layers, global_value, nested_record_plan, reached_plans,
-    received_values,
+    field_function, field_outside_layers, field_type, global_value, nested_record_plan,
+    reached_plans, received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -543,22 +542,37 @@ fn function_expression<TProfile: CompilationProfile>(
     directive_set: SelectableDeclarationDirectiveSet,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
-    let name = match field_function(db, client, field).clone_err()? {
-        SelectableFunction::Attached => {
-            return imports.resolver(field).map_err(Diagnostic::from);
+    let function = field_function(db, client, field).clone_err()?;
+    let (name, argument) = match function {
+        SelectableFunction::SelectMember => (
+            RuntimeFunctionName::SelectMember,
+            Expression::String(field.selectable.lookup().to_owned()),
+        ),
+        SelectableFunction::Attached | SelectableFunction::Plugin(_) => {
+            let target = field_type(db, client, field).clone_err()?;
+            let resolver = imports.resolver(field)?;
+            let resolver = if let SelectableFunction::Plugin(_) = function {
+                let layers = field_outside_layers(db, client, field).clone_err()?;
+                function_that_returns(target, layers, resolver, directive_set, imports)?
+            } else {
+                resolver
+            };
+            if !target.starts_with_cell() {
+                return resolver.wrap_ok();
+            }
+            let name = match directive_set {
+                SelectableDeclarationDirectiveSet::None => RuntimeFunctionName::ConstructOnValue,
+                SelectableDeclarationDirectiveSet::Disposable => {
+                    RuntimeFunctionName::ConstructOnValueDisposable
+                }
+            };
+            (name, resolver)
         }
-        SelectableFunction::Plugin(_) => {
-            let function = imports.resolver(field)?;
-            let layers = field_outside_layers(db, client, field).clone_err()?;
-            return function_that_returns(layers, function, directive_set, imports)
-                .map_err(Diagnostic::from);
-        }
-        SelectableFunction::SelectMember => RuntimeFunctionName::SelectMember,
     };
     Expression::Call(
         CallExpression {
             callee: imports.runtime_function(name)?,
-            args: Expression::String(field.selectable.lookup().to_owned()).wrap_vec(),
+            args: argument.wrap_vec(),
         }
         .boxed(),
     )
@@ -567,6 +581,7 @@ fn function_expression<TProfile: CompilationProfile>(
 
 /// No `iso` call checks the function of a plugin.
 fn function_that_returns(
+    target: &FieldType,
     layers: &[OutsideLayer],
     function: Expression,
     directive_set: SelectableDeclarationDirectiveSet,
@@ -579,8 +594,7 @@ fn function_that_returns(
     let record = layers.iter().try_rfold(unknown, |value, layer| {
         outside_layer_type(*layer, value, imports)
     })?;
-    let value =
-        imports.generic_runtime_type(RuntimeTypeName::ConstructedField, record.wrap_vec())?;
+    let value = imports.returned_for_target(target, record)?;
     let return_type = match directive_set {
         SelectableDeclarationDirectiveSet::None => value,
         SelectableDeclarationDirectiveSet::Disposable => imports.item_cleanup_pair(value)?,

@@ -143,9 +143,9 @@ What `self` is depends on the type of the record:
 
 ### Fields with `to`
 
-`to String` states the type that the field leads to. A selection of the field can then select from that type, as in `pickupTime { weekday }`. Without braces, the selection reads the whole value. `Cell<T>` in this type says that the value is a cell. The function of `field Root.favoritePet to Cell<Pet>` returns `applyDirectly(cell)`. A selection from the pet in the cell needs an unwrap of `Cell`, as in `=> Cell* { favoritePet { name } }`. [Unwrapping fields](./unwrapping.md) explains unwraps.
+`to String` states the type that the field leads to. A selection of the field can then select from that type, as in `pickupTime { weekday }`. Without braces, the selection reads the whole value. `Cell<T>` in this type says that the value is a cell. The function of `field Root.favoritePet to Cell<Pet>` returns the cell. A selection from the pet in the cell needs an unwrap of `Cell`, as in `=> Cell* { favoritePet { name } }`. [Unwrapping fields](./unwrapping.md) explains unwraps.
 
-The function of a field with `to`, except for `to _`, returns two functions, which tell Isograph how to construct what is selected under it. For a value that you already have, `applyDirectly(value)` returns both. [Fetching data](./external-data-sources.md) shows a field whose value arrives later, and a field that leads to a list.
+If the type after `to` is not `_` and does not start with `Cell`, the function returns two functions, which tell Isograph how to construct what is selected under it. For a value that you already have, `applyDirectly(value)` returns both. [Fetching data](./external-data-sources.md) shows a field whose value arrives later, and a field that leads to a list.
 
 A member works like a field with `to`. If the type of a field or a member is a list, as in `children: Array<Category>`, the braces select from each item, and the selection gives an array.
 
@@ -179,7 +179,7 @@ A selection cannot have braces after such a field, because Isograph does not kno
 `_` is the part of a value whose type only TypeScript knows. It can stand alone after `to` or as a type argument. `to _` means the same as no `to`. `to Cell<Async<Result<_>>>` says that the value is a cell, that its content arrives later and that loading it can fail. This field loads the code of a component:
 
 ```ts title="src/pets/careGuide.ts"
-import { applyDirectly, wrapPromise } from '@isograph/runtime';
+import { wrapPromise } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import { loaded } from '../data/latestRecord';
 
@@ -189,7 +189,7 @@ export const careGuide = iso(`
   const guide = import('./CareGuidePanel').then(
     (module) => module.CareGuidePanel,
   );
-  return applyDirectly(loaded(wrapPromise(guide)));
+  return loaded(wrapPromise(guide));
 });
 ```
 

@@ -1,11 +1,5 @@
-__isograph/entities/Person/fields/phone/output_type.ts
-__isograph/entities/Pet/fields/age/output_type.ts
-__isograph/entities/Pet/fields/name/output_type.ts
-__isograph/entities/Pet/fields/owner/output_type.ts
 __isograph/entities/Root/fields/Page/output_type.ts
 __isograph/entities/Root/fields/Page/param_type.ts
-__isograph/entities/Root/fields/pet/output_type.ts
-__isograph/entities/Root/fields/version/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
 __isograph/plugins/graphql/cellOf.ts

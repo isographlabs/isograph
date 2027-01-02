@@ -12,7 +12,6 @@ struct Visit {
 ```
 
 ```ts title="src/data/clinic.ts"
-import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { Option, Pet, Visit } from '../__isograph/types';
 import { loaded } from './latestRecord';
@@ -22,21 +21,21 @@ export const lastWeight = iso(`
   field Pet.lastWeight to Cell<Async<Result<Number>>> @disposable
 `)(({ self }) => {
   const [wrapper, cancel] = request<number>(`/api/pets/${self}/weight`);
-  return [applyDirectly(loaded(wrapper)), cancel];
+  return [loaded(wrapper), cancel];
 });
 
 export const nextVisit = iso(`
   field Pet.nextVisit to Cell<Async<Result<Option<Visit>>>> @disposable
 `)(({ self }) => {
   const [wrapper, cancel] = request<Option<Visit>>(`/api/visits/${self}`);
-  return [applyDirectly(loaded(wrapper)), cancel];
+  return [loaded(wrapper), cancel];
 });
 
 export const patient = iso(`
   field Root.patient(id: PetId) to Cell<Async<Result<Option<Pet>>>> @disposable
 `)(({ parameters: { id } }) => {
   const [wrapper, cancel] = request<Option<Pet>>(`/api/patients/${id}`);
-  return [applyDirectly(loaded(wrapper)), cancel];
+  return [loaded(wrapper), cancel];
 });
 ```
 
@@ -531,7 +530,6 @@ enum Access<T> @unwrappable {
 ```
 
 ```ts title="src/data/records.ts"
-import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { Access } from '../__isograph/types';
 import { loaded } from './latestRecord';
@@ -541,14 +539,14 @@ export const diagnosis = iso(`
   field Pet.diagnosis to Cell<Async<Result<Access<String>>>> @disposable
 `)(({ self }) => {
   const [wrapper, cancel] = request<Access<string>>(`/api/diagnoses/${self}`);
-  return [applyDirectly(loaded(wrapper)), cancel];
+  return [loaded(wrapper), cancel];
 });
 
 export const medication = iso(`
   field Pet.medication to Cell<Async<Result<Access<String>>>> @disposable
 `)(({ self }) => {
   const [wrapper, cancel] = request<Access<string>>(`/api/medications/${self}`);
-  return [applyDirectly(loaded(wrapper)), cancel];
+  return [loaded(wrapper), cancel];
 });
 ```
 

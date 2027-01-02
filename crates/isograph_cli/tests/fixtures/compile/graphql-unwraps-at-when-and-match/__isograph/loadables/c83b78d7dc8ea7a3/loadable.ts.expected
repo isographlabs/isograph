@@ -7,6 +7,7 @@ import type {
 } from '@isograph/runtime';
 import {
   cellFunctions,
+  constructOnValue,
   execute,
   readFields,
   readMatch,
@@ -145,7 +146,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: every_type__later__resolver,
+      field: constructOnValue(every_type__later__resolver),
       selfKey: null,
       args: [],
       data: null,

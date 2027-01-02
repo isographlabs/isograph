@@ -25,7 +25,7 @@ export const nobody = iso(`field Root.nobody to Array<Pet>`)(() =>
   applyDirectly([]),
 );
 export const guests = iso(`field Root.guests to Cell<Array<Pet>>`)(() =>
-  applyDirectly(createCell([makayla, mimi])),
+  createCell([makayla, mimi]),
 );
 export const friends = iso(`
   field Root.friends to Async<Array<Result<Pet>>>

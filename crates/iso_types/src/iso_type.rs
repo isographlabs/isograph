@@ -6,7 +6,7 @@ use intern::string_key::Intern;
 use prelude::Postfix;
 
 use crate::{
-    EntityName, OPTION, OpaqueBuiltIn, ROOT, SOURCE_POSITION, STRING, SelectableKey,
+    CELL, EntityName, OPTION, OpaqueBuiltIn, ROOT, SOURCE_POSITION, STRING, SelectableKey,
     TypeParameterName, UNIT,
 };
 
@@ -234,6 +234,10 @@ impl FieldType {
             Self::Entity(entity) => entity.name().wrap_some(),
             Self::Parameter(_) | Self::Opaque(_) => None,
         }
+    }
+
+    pub fn starts_with_cell(&self) -> bool {
+        self.entity_name() == (*CELL).wrap_some()
     }
 
     /// The type inside `count` layers, such as `Result<Pet>` for 2 and

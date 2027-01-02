@@ -111,7 +111,7 @@ export type Pet__Avatar__param = {
 
 As in `types.ts`, a key has its `@description` as a comment above it. A key of `data` has the description of the field that it selects, so TypeScript shows it on hover of `name` in `data.name`. A key in `parameters_type.ts` has the description of its parameter.
 
-`output_type.ts` has the type that a selection of the field receives. The compiler does not know what a function returns, so the file imports the function and lets TypeScript infer the type.
+`output_type.ts` has the type that a selection of the field receives. The compiler does not know what a function returns, so the file imports the function and lets TypeScript infer the type. A field whose type after `to` starts with `Cell` has this file only if the type contains a `_`, and the file then has the type in place of the `_`. `param_type.ts` of each field that selects it has the type of what is selected.
 
 ```ts title="src/__isograph/entities/Pet/fields/Avatar/output_type.ts"
 import type { Avatar as resolver } from '../../../../../pets/Avatar.tsx';

@@ -2,8 +2,6 @@ __isograph/entities/Pet/fields/root/output_type.ts
 __isograph/entities/Pet/fields/root/param_type.ts
 __isograph/entities/Root/fields/Page/output_type.ts
 __isograph/entities/Root/fields/Page/param_type.ts
-__isograph/entities/Root/fields/count/output_type.ts
-__isograph/entities/Root/fields/pets/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
 __isograph/plugins/graphql/cellOf.ts

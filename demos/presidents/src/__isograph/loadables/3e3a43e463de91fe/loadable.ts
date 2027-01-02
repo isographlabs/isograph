@@ -10,6 +10,8 @@ import {
   cellFunctions,
   constructOnCellValue,
   constructOnItems,
+  constructOnValue,
+  constructOnValueDisposable,
   enumFunctions,
   execute,
   readFields,
@@ -51,7 +53,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructDisposableField',
-      field: Root__presidentsConnection__resolver,
+      field: constructOnValueDisposable(Root__presidentsConnection__resolver),
       selfKey: null,
       args: [
         {
@@ -168,7 +170,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
-      field: Root__presidentsConnection__resolver,
+      field: constructOnValueDisposable(Root__presidentsConnection__resolver),
       selfKey: null,
       args: [
         {
@@ -745,7 +747,7 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
     },
     {
       kind: 'ConstructField',
-      field: PresidentRef__fetch__resolver,
+      field: constructOnValue(PresidentRef__fetch__resolver),
       selfKey: null,
       args: [],
       data: [
@@ -777,7 +779,7 @@ const getRecordPlan15 = (): NestedPlan => (recordPlan15 ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
-      field: PresidentId__fetch__resolver,
+      field: constructOnValueDisposable(PresidentId__fetch__resolver),
       selfKey: null,
       args: [
         {
@@ -909,7 +911,7 @@ const getRecordPlan19 = (): NestedPlan => (recordPlan19 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: President__isFavorite__resolver,
+      field: constructOnValue(President__isFavorite__resolver),
       selfKey: 'id',
       args: [],
       data: null,
@@ -984,7 +986,7 @@ const getRecordPlan19 = (): NestedPlan => (recordPlan19 ??= {
     },
     {
       kind: 'ConstructDisposableField',
-      field: President__facts__resolver,
+      field: constructOnValueDisposable(President__facts__resolver),
       selfKey: 'id',
       args: [
         {

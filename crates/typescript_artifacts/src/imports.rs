@@ -88,6 +88,8 @@ pub(crate) enum RuntimeFunctionName {
     CellFunctions,
     ConstructOnCellValue,
     ConstructOnItems,
+    ConstructOnValue,
+    ConstructOnValueDisposable,
     EnumFunctions,
     Execute,
     ReadFields,
@@ -291,6 +293,17 @@ impl ModuleImports {
     ) -> Result<TypeScriptType, IdentifierError> {
         let name = self.identifier(LocalName::Import(ImportedName::ItemCleanupPair))?;
         TypeScriptType::generic(name, item.wrap_vec()).wrap_ok()
+    }
+
+    pub(crate) fn returned_for_target(
+        &mut self,
+        target: &FieldType,
+        value: TypeScriptType,
+    ) -> Result<TypeScriptType, IdentifierError> {
+        if target.starts_with_cell() {
+            return value.wrap_ok();
+        }
+        self.generic_runtime_type(RuntimeTypeName::ConstructedField, value.wrap_vec())
     }
 
     pub(crate) fn field_type(

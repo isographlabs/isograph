@@ -4,6 +4,8 @@ export {
   type ConstructedField,
   constructOnCellValue,
   constructOnItems,
+  constructOnValue,
+  constructOnValueDisposable,
   execute,
   type NestedPlan,
   readFields,

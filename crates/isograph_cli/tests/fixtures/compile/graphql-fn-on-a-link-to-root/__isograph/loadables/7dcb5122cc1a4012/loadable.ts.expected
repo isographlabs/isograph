@@ -1,7 +1,6 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
-  ConstructedField,
   NestedPlan,
   ReadonlyCell,
   SelectionName,
@@ -11,6 +10,7 @@ import {
   cellFunctions,
   constructOnCellValue,
   constructOnItems,
+  constructOnValueDisposable,
   enumFunctions,
   execute,
   readFields,
@@ -31,7 +31,7 @@ import { request } from '../../plugins/graphql/requests/Query_33fbdc8e66115971';
 import { request as $request } from '../../plugins/graphql/requests/Query_4b4cd38c27bd2ee7';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
-type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;
+type Type0__ItemCleanupPair = ItemCleanupPair<ReadonlyCell<unknown>>;
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -65,10 +65,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: null,
     },
     {
-      kind: 'ConstructField',
-      field: Root__pets__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__pets__resolver satisfies (input: never) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -306,10 +306,12 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
       data: null,
     },
     {
-      kind: 'ConstructField',
-      field: Root__count__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__count__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {

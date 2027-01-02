@@ -2,15 +2,10 @@ __isograph/entities/Pet/fields/PetCard/output_type.ts
 __isograph/entities/Pet/fields/PetCard/param_type.ts
 __isograph/entities/Pet/fields/PetName/output_type.ts
 __isograph/entities/Pet/fields/PetName/param_type.ts
-__isograph/entities/Pet/fields/age/output_type.ts
-__isograph/entities/Pet/fields/friend/output_type.ts
-__isograph/entities/Pet/fields/name/output_type.ts
 __isograph/entities/Root/fields/Page/output_type.ts
 __isograph/entities/Root/fields/Page/param_type.ts
 __isograph/entities/Root/fields/PetList/output_type.ts
 __isograph/entities/Root/fields/PetList/param_type.ts
-__isograph/entities/Root/fields/count/output_type.ts
-__isograph/entities/Root/fields/pets/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
 __isograph/plugins/graphql/cellOf.ts

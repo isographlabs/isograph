@@ -36,7 +36,7 @@ export const deep = iso(`field Root.deep to Option<Cell<Async<Pet>>>`)(() =>
   applyDirectly({ kind: 'Option.Some', value: createCell(ready) }),
 );
 export const later = iso(`field<T> T.later to Cell<T>`)(({ self }) =>
-  applyDirectly(createCell(self)),
+  createCell(self),
 );
 
 iso(`fn() => Cell* Async* { home { when Inside { name } } }`);

@@ -37,7 +37,6 @@ struct PageInfo {
 ### The field
 
 ```ts title="src/data/petsConnection.ts"
-import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { Connection, Pet } from '../__isograph/types';
 import { loaded } from './latestRecord';
@@ -56,7 +55,7 @@ export const petsConnection = iso(`
   const [wrapper, cancel] = request<Connection<Pet>>(
     `/api/pets/connection?${query}`,
   );
-  return [applyDirectly(loaded(wrapper)), cancel];
+  return [loaded(wrapper), cancel];
 });
 ```
 
@@ -252,7 +251,6 @@ The [timeline of the demo](https://github.com/isographlabs/isograph/blob/i2/demo
 The function that loads a page takes the number of items to skip and the number of items to return, in this order. The field has the type `Cell<Async<Result<Array<Pet>>>>`:
 
 ```ts title="src/data/petsAfter.ts"
-import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { Pet } from '../__isograph/types';
 import { loaded } from './latestRecord';
@@ -267,7 +265,7 @@ export const petsAfter = iso(`
   const [wrapper, cancel] = request<ReadonlyArray<Pet>>(
     `/api/pets?skip=${skip}&limit=${limit}`,
   );
-  return [applyDirectly(loaded(wrapper)), cancel];
+  return [loaded(wrapper), cancel];
 });
 ```
 

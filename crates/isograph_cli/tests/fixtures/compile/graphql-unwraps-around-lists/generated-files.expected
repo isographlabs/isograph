@@ -2,7 +2,6 @@ __isograph/entities/Root/fields/arriving/output_type.ts
 __isograph/entities/Root/fields/arriving/param_type.ts
 __isograph/entities/Root/fields/friends/output_type.ts
 __isograph/entities/Root/fields/friends/param_type.ts
-__isograph/entities/Root/fields/guests/output_type.ts
 __isograph/entities/Root/fields/guests/param_type.ts
 __isograph/entities/Root/fields/kennel/output_type.ts
 __isograph/entities/Root/fields/kennel/param_type.ts

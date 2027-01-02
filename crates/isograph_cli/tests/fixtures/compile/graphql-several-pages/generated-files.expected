@@ -1,8 +1,5 @@
 __isograph/entities/Pet/fields/PetCard/output_type.ts
 __isograph/entities/Pet/fields/PetCard/param_type.ts
-__isograph/entities/Pet/fields/age/output_type.ts
-__isograph/entities/Pet/fields/friend/output_type.ts
-__isograph/entities/Pet/fields/name/output_type.ts
 __isograph/entities/Root/fields/AgePage/output_type.ts
 __isograph/entities/Root/fields/AgePage/param_type.ts
 __isograph/entities/Root/fields/HomePage/output_type.ts
@@ -10,8 +7,6 @@ __isograph/entities/Root/fields/HomePage/param_type.ts
 __isograph/entities/Root/fields/PetPage/output_type.ts
 __isograph/entities/Root/fields/PetPage/param_type.ts
 __isograph/entities/Root/fields/PetPage/parameters_type.ts
-__isograph/entities/Root/fields/pet/output_type.ts
-__isograph/entities/Root/fields/pets/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/52434a9079778c9a/loadable.ts
 __isograph/loadables/99fae15394b0d500/loadable.ts

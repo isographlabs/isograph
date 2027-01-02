@@ -73,8 +73,8 @@ The function is not a component. Do not call hooks in it.
 ### With `to`
 
 - `to Pet` means that other literals can select from the pet.
-- `to Cell<Pet>` means that the value is a cell. Other literals can select from the pet in it with an unwrap of `Cell`, as in `=> Cell* { favoritePet { name } }`. The function returns `applyDirectly(cell)`.
-- If the function has the record already, it returns `applyDirectly(record)`.
+- `to Cell<Pet>` means that the value is a cell. Other literals can select from the pet in it with an unwrap of `Cell`, as in `=> Cell* { favoritePet { name } }`. The function returns the cell.
+- If the type does not start with `Cell` and the function has the record already, it returns `applyDirectly(record)`.
 - If the record arrives later, or if there are several records, the function returns an object with `mergedSelectionSet` and `readerSelectionSet`. Use the functions `promisedRecord` and `promisedRecords` from [Fetching data](./external-data-sources.md#a-field-that-leads-to-a-record).
 
 ### Without `to`
@@ -201,7 +201,7 @@ const loadPetPage = iso(`fn(id: PetId) => PetPage(id)`);
 
 ## Promises
 
-- Give a field that loads a value the type `Cell<Async<Result<T>>>`. Its function returns `applyDirectly(loaded(wrapPromise(promise)))`. Copy `loaded` from [Pagination](./pagination.md#the-field). If the promise rejects, the value is `Result.Err`.
+- Give a field that loads a value the type `Cell<Async<Result<T>>>`. Its function returns `loaded(wrapPromise(promise))`. Copy `loaded` from [Pagination](./pagination.md#the-field). If the promise rejects, the value is `Result.Err`.
 - Read an `Async` with `readAsync(value)` in a component inside a `<Suspense>`. It returns the payload of `Async.Ready`, and it throws the promise of `Async.Pending`, which suspends the component until the cell changes. It is not a hook. It does not accept the value of an arm `Pending => {}`, which has no promise.
 - Call `readAsync` on the content of the cell of a field or of an unwrap such as `Cell* Result* Async*`. Do not call it on an `Async` that stays inside an unwrapped `Cell`, such as the one that `*_` keeps, because its promise does not resolve if the cell changes for another reason.
 

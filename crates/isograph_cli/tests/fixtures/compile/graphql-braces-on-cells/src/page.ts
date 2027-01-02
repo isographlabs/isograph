@@ -14,7 +14,7 @@ const makayla = { name: 'Makayla' };
 const mimi = { name: 'Mimi' };
 
 export const pet = iso(`field Root.pet to Cell<Pet>`)(() =>
-  applyDirectly(createCell(makayla)),
+  createCell(makayla),
 );
 export const groups = iso(`field Root.groups to Array<Cell<Array<Pet>>>`)(
   () => applyDirectly([createCell([makayla, mimi]), createCell([])]),

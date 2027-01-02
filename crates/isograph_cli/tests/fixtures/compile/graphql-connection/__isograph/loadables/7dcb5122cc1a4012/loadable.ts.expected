@@ -1,7 +1,6 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
-  ConstructedField,
   NestedPlan,
   ReadonlyCell,
   SelectionName,
@@ -11,6 +10,7 @@ import {
   cellFunctions,
   constructOnCellValue,
   constructOnItems,
+  constructOnValueDisposable,
   enumFunctions,
   execute,
   readFields,
@@ -32,7 +32,7 @@ import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/
 import { request } from '../../plugins/graphql/requests/Query_0040ea1be32dc940';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
-type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;
+type Type0__ItemCleanupPair = ItemCleanupPair<ReadonlyCell<unknown>>;
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -66,10 +66,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: null,
     },
     {
-      kind: 'ConstructField',
-      field: Root__pet__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__pet__resolver satisfies (input: never) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -91,10 +91,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: getRecordPlan1,
     },
     {
-      kind: 'ConstructField',
-      field: Root__pet__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__pet__resolver satisfies (input: never) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -725,10 +725,12 @@ let recordPlan7: NestedPlan | null = null;
 const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: Pet__friends__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Pet__friends__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: 'id',
       args: [
         {
@@ -772,10 +774,12 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
       nested: getRecordPlan9,
     },
     {
-      kind: 'ConstructField',
-      field: Pet__friends__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Pet__friends__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: 'id',
       args: [
         {
@@ -836,10 +840,12 @@ let recordPlan8: NestedPlan | null = null;
 const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: Pet__friends__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Pet__friends__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: 'id',
       args: [
         {
@@ -1142,10 +1148,12 @@ let recordPlan18: NestedPlan | null = null;
 const getRecordPlan18 = (): NestedPlan => (recordPlan18 ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: PetConnection__nodes__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        PetConnection__nodes__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -1160,10 +1168,12 @@ const getRecordPlan18 = (): NestedPlan => (recordPlan18 ??= {
       nested: getRecordPlan21,
     },
     {
-      kind: 'ConstructField',
-      field: PetConnection__pageInfo__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        PetConnection__pageInfo__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -1195,10 +1205,12 @@ let recordPlan19: NestedPlan | null = null;
 const getRecordPlan19 = (): NestedPlan => (recordPlan19 ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: PetConnection__nodes__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        PetConnection__nodes__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -1213,10 +1225,12 @@ const getRecordPlan19 = (): NestedPlan => (recordPlan19 ??= {
       nested: getRecordPlan21,
     },
     {
-      kind: 'ConstructField',
-      field: PetConnection__pageInfo__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        PetConnection__pageInfo__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -1248,10 +1262,12 @@ let recordPlan20: NestedPlan | null = null;
 const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: PetConnection__pageInfo__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        PetConnection__pageInfo__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -1546,10 +1562,12 @@ let recordPlan31: NestedPlan | null = null;
 const getRecordPlan31 = (): NestedPlan => (recordPlan31 ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: PageInfo__endCursor__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        PageInfo__endCursor__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -1564,10 +1582,12 @@ const getRecordPlan31 = (): NestedPlan => (recordPlan31 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: PageInfo__hasNextPage__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        PageInfo__hasNextPage__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -1599,10 +1619,12 @@ let recordPlan32: NestedPlan | null = null;
 const getRecordPlan32 = (): NestedPlan => (recordPlan32 ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: PageInfo__hasNextPage__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        PageInfo__hasNextPage__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -1667,10 +1689,10 @@ let recordPlan35: NestedPlan | null = null;
 const getRecordPlan35 = (): NestedPlan => (recordPlan35 ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: Pet__name__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Pet__name__resolver satisfies (input: never) => Type0__ItemCleanupPair,
+      ),
       selfKey: 'id',
       args: [
         {

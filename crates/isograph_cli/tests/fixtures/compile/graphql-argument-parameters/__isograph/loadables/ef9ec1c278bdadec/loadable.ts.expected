@@ -1,14 +1,18 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
-  ConstructedField,
   NestedPlan,
   ReadonlyCell,
   SelectionName,
   ValueIndex,
   VariableIndex,
 } from '@isograph/runtime';
-import { execute, readFields, wholeRecord } from '@isograph/runtime';
+import {
+  constructOnValueDisposable,
+  execute,
+  readFields,
+  wholeRecord,
+} from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Root$anId as Root__anId__resolver } from '../../plugins/graphql/entities/Root/fields/anId';
@@ -26,7 +30,7 @@ import { Root$strings as Root__strings__resolver } from '../../plugins/graphql/e
 import { request } from '../../plugins/graphql/requests/Query_08076d014b55f30d';
 import type { GraphQLFetch, GraphQLStore, Option } from '../../types';
 
-type Type0__ConstructedField = ConstructedField<ReadonlyCell<unknown>>;
+type Type0__ItemCleanupPair = ItemCleanupPair<ReadonlyCell<unknown>>;
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -101,10 +105,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: null,
     },
     {
-      kind: 'ConstructField',
-      field: Root__anId__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__anId__resolver satisfies (input: never) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -126,10 +130,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__boolean__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__boolean__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -151,10 +157,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__float__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__float__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -176,10 +184,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__floatOrNull__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__floatOrNull__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -201,10 +211,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__strings__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__strings__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -235,10 +247,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__stringOrNull__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__stringOrNull__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -275,10 +289,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__listOfIntsOrNull__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__listOfIntsOrNull__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -339,10 +355,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__int__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__int__resolver satisfies (input: never) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -364,10 +380,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__intOrNull__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__intOrNull__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -389,10 +407,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__listOfIntsOrNull__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__listOfIntsOrNull__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -414,10 +434,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__nested__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__nested__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -498,10 +520,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__intOrNull__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__intOrNull__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -523,10 +547,10 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__pair__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__pair__resolver satisfies (input: never) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -555,10 +579,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__string__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__string__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {
@@ -580,10 +606,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructField',
-      field: Root__strings__resolver satisfies (
-        input: never,
-      ) => Type0__ConstructedField,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__strings__resolver satisfies (
+          input: never,
+        ) => Type0__ItemCleanupPair,
+      ),
       selfKey: null,
       args: [
         {

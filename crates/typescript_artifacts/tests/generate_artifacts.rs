@@ -618,16 +618,16 @@ fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
 }
 
 #[test]
-fn a_cell_at_the_outside_of_a_target_is_in_the_constructed_field() {
+fn the_function_of_a_field_whose_target_starts_with_cell_returns_the_cell() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
             export const Pet = iso(`entity Pet`)<null>();
             export const Kennel = iso(`entity Kennel`)<null>();
-            export const name = iso(`field Pet.name`)(() => null);
             export const favoritePet = iso(`field Root.favoritePet to Cell<Pet>`)(() => null);
+            export const walk = iso(`field Root.walk to Cell<_> @disposable`)(() => null);
             export const weight = iso(`field Kennel.weight to Option<Cell<Number>>`)(() => null);
-            export const HomePage = iso(`field Root.HomePage => Cell* { favoritePet { name } }`)(() => null);
+            export const HomePage = iso(`field Root.HomePage => { favoritePet, walk }`)(() => null);
             export const page = iso(`fn() => HomePage`);
         ",
     )]);
@@ -635,7 +635,7 @@ fn a_cell_at_the_outside_of_a_target_is_in_the_constructed_field() {
     for (file, text) in [
         (
             "iso.ts",
-            "=> ConstructedField<never extends T ? ReadonlyCell<Pet> : never>",
+            "=> never extends T ? ReadonlyCell<Pet> : never",
         ),
         (
             "iso.ts",
@@ -643,11 +643,23 @@ fn a_cell_at_the_outside_of_a_target_is_in_the_constructed_field() {
         ),
         (
             loadable.as_str(),
-            "field: constructOnCellValue, selfKey: null",
+            "field: constructOnValue(Root__favoritePet__resolver),",
         ),
         (
-            "entities/Root/fields/favoritePet/output_type.ts",
-            "readerSelectionSet<unknown, TRead>",
+            loadable.as_str(),
+            "field: constructOnValueDisposable(Root__walk__resolver),",
+        ),
+        (
+            "entities/Root/fields/walk/output_type.ts",
+            "export type Root__walk__opaque =
+                ReturnType<typeof resolver>[0] extends ReadonlyCell<infer TOpaque> ? TOpaque : never;",
+        ),
+        (
+            "entities/Root/fields/HomePage/param_type.ts",
+            "readonly data: {
+                readonly favoritePet: ReadonlyCell<Pet>;
+                readonly walk: ReadonlyCell<Root__walk__opaque>;
+            };",
         ),
     ] {
         let found = text_at(artifacts.as_slice(), file);

@@ -1,14 +1,17 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ArgumentName,
-  ConstructedField,
   NestedPlan,
   ReadonlyCell,
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
-import { execute, readFields, wholeRecord } from '@isograph/runtime';
-import type { Root__count__read } from '../../entities/Root/fields/count/output_type';
+import {
+  constructOnValueDisposable,
+  execute,
+  readFields,
+  wholeRecord,
+} from '@isograph/runtime';
 import { Root$count as Root__count__resolver } from '../../plugins/graphql/entities/Root/fields/count';
 import { request } from '../../plugins/graphql/requests/Query_4b4cd38c27bd2ee7';
 import type { Async, GraphQLFetch, GraphQLStore, Result } from '../../types';
@@ -46,10 +49,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: null,
     },
     {
-      kind: 'ConstructField',
-      field: Root__count__resolver satisfies (
-        input: never,
-      ) => ConstructedField<ReadonlyCell<unknown>>,
+      kind: 'ConstructDisposableField',
+      field: constructOnValueDisposable(
+        Root__count__resolver satisfies (
+          input: never,
+        ) => ItemCleanupPair<ReadonlyCell<unknown>>,
+      ),
       selfKey: null,
       args: [
         {
@@ -78,5 +83,5 @@ export default (globals: {
   readonly graphqlStore: GraphQLStore;
 }) =>
   execute(getRecordPlan0(), [], globals, null) as ItemCleanupPair<
-    ReturnType<typeof Root__count__read<ReadonlyCell<Async<Result<number>>>>>
+    ReadonlyCell<Async<Result<number>>>
   >;

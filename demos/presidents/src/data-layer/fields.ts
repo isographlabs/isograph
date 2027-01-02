@@ -24,7 +24,7 @@ export const isFavorite = iso(`
   )
 `)(({ self }) => {
   log('constructing', `President(${self}).isFavorite`);
-  return applyDirectly(mapCell(favorite(self), (stored) => stored === 'true'));
+  return mapCell(favorite(self), (stored) => stored === 'true');
 });
 
 export const toggleFavorite = iso(`
@@ -69,7 +69,7 @@ export const funFact = iso(`
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`President(${self}).funFact`, () => {
     const [wrapper, cancel] = cache.fetch<string>(`/fun-fact?id=${self}`);
-    return [applyDirectly(loaded(wrapper)), cancel];
+    return [loaded(wrapper), cancel];
   }),
 );
 
@@ -82,7 +82,7 @@ export const birthplace = iso(`
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`President(${self}).birthplace`, () => {
     const [wrapper, cancel] = cache.fetch<string>(`/birthplace?id=${self}`);
-    return [applyDirectly(loaded(wrapper)), cancel];
+    return [loaded(wrapper), cancel];
   }),
 );
 
@@ -95,7 +95,7 @@ export const facts = iso(`
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`President(${self}).facts`, () => {
     const [wrapper, cancel] = cache.fetch<Facts>(`/facts?id=${self}`);
-    return [applyDirectly(loaded(wrapper)), cancel];
+    return [loaded(wrapper), cancel];
   }),
 );
 
@@ -136,7 +136,7 @@ export const fetchPresidentWithId = iso(`
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`PresidentId(${self}).fetch`, () => {
     const [wrapper, cancel] = cache.fetch<President>(`/presidents/${self}`);
-    return [applyDirectly(loaded(wrapper)), cancel];
+    return [loaded(wrapper), cancel];
   }),
 );
 
@@ -150,12 +150,10 @@ export const fetchPresident = iso(`
   }
 `)(({ data, self }) => {
   log('constructing', `${self.kind}.fetch`);
-  return applyDirectly(
-    self.kind === 'PresidentRef.Record'
-      ? loaded(wrapResolvedValue(self.value))
-      : // `Id` is not null when `self.kind` is `PresidentRef.Id`.
-        data.Id!.fetch,
-  );
+  return self.kind === 'PresidentRef.Record'
+    ? loaded(wrapResolvedValue(self.value))
+    : // `Id` is not null when `self.kind` is `PresidentRef.Id`.
+      data.Id!.fetch;
 });
 
 export const fetchTermWithId = iso(`
@@ -168,14 +166,12 @@ export const fetchTermWithId = iso(`
   logLifetime(`TermId(${self}).fetch`, () => {
     const [wrapper, cancel] = cache.fetch<Option<Term>>(`/terms/${self}`);
     return [
-      applyDirectly(
-        loaded(
-          wrapPromise(
-            wrapper.promise.then(({ value }) => {
-              if (value == null) throw new Error(`There is no term ${self}.`);
-              return value;
-            }),
-          ),
+      loaded(
+        wrapPromise(
+          wrapper.promise.then(({ value }) => {
+            if (value == null) throw new Error(`There is no term ${self}.`);
+            return value;
+          }),
         ),
       ),
       cancel,
@@ -193,12 +189,10 @@ export const fetchTerm = iso(`
   }
 `)(({ data, self }) => {
   log('constructing', `${self.kind}.fetch`);
-  return applyDirectly(
-    self.kind === 'TermRef.Record'
-      ? loaded(wrapResolvedValue(self.value))
-      : // `Id` is not null when `self.kind` is `TermRef.Id`.
-        data.Id!.fetch,
-  );
+  return self.kind === 'TermRef.Record'
+    ? loaded(wrapResolvedValue(self.value))
+    : // `Id` is not null when `self.kind` is `TermRef.Id`.
+      data.Id!.fetch;
 });
 
 export const presidents = iso(`
@@ -213,13 +207,11 @@ export const presidents = iso(`
     const [wrapper, cancel] =
       cache.fetch<ReadonlyArray<President>>('/presidents');
     return [
-      applyDirectly(
-        loaded(
-          mapPromiseWrapper(
-            wrapper,
-            (everyone): ReadonlyArray<President> =>
-              everyone.filter(({ id }) => ids.includes(id)),
-          ),
+      loaded(
+        mapPromiseWrapper(
+          wrapper,
+          (everyone): ReadonlyArray<President> =>
+            everyone.filter(({ id }) => ids.includes(id)),
         ),
       ),
       cancel,
@@ -242,7 +234,7 @@ export const presidentsConnection = iso(`
       first: String(first),
     });
     const [wrapper, cancel] = cache.fetch<Connection<Term>>(`/terms?${query}`);
-    return [applyDirectly(loaded(wrapper)), cancel];
+    return [loaded(wrapper), cancel];
   }),
 );
 
@@ -256,7 +248,7 @@ export const term = iso(`
 `)(({ parameters: { termId, cache } }) =>
   logLifetime(`Root.term(${termId})`, () => {
     const [wrapper, cancel] = cache.fetch<Option<Term>>(`/terms/${termId}`);
-    return [applyDirectly(loaded(wrapper)), cancel];
+    return [loaded(wrapper), cancel];
   }),
 );
 
@@ -275,7 +267,7 @@ export const neighbor = iso(`
     const [wrapper, cancel] = cache.fetch<Option<Term>>(
       `/terms/${termId}/${path}`,
     );
-    return [applyDirectly(loaded(wrapper)), cancel];
+    return [loaded(wrapper), cancel];
   }),
 );
 
@@ -290,6 +282,6 @@ export const predecessor = iso(`
     const [wrapper, cancel] = cache.fetch<Option<Term>>(
       `/terms/${self}/predecessor`,
     );
-    return [applyDirectly(loaded(wrapper)), cancel];
+    return [loaded(wrapper), cancel];
   }),
 );

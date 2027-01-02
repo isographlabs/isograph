@@ -1,10 +1,6 @@
-__isograph/entities/Pet/fields/age/output_type.ts
-__isograph/entities/Pet/fields/friends/output_type.ts
-__isograph/entities/Pet/fields/name/output_type.ts
 __isograph/entities/Root/fields/Page/output_type.ts
 __isograph/entities/Root/fields/Page/param_type.ts
 __isograph/entities/Root/fields/Page/parameters_type.ts
-__isograph/entities/Root/fields/pet/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/8e34c0e9a9d1c1bd/loadable.ts
 __isograph/plugins/graphql/cellOf.ts

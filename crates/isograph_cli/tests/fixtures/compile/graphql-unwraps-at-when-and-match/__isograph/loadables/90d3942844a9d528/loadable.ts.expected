@@ -6,6 +6,7 @@ import type {
   ValueIndex,
 } from '@isograph/runtime';
 import {
+  constructOnValue,
   enumFunctions,
   execute,
   readFields,
@@ -19,7 +20,6 @@ import {
   fetched as Root__fetched__resolver,
   later as every_type__later__resolver,
 } from '../../../src/page.ts';
-import type { every_type__later__read } from '../../every_type/fields/later/output_type';
 import type { Option, Pet } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -171,7 +171,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: every_type__later__resolver,
+      field: constructOnValue(every_type__later__resolver),
       selfKey: null,
       args: [],
       data: null,
@@ -193,9 +193,7 @@ export default (globals: {}) =>
       readonly fetched: {
         readonly kind: 'Fetched.Done';
         readonly value: {
-          readonly later: ReturnType<
-            typeof every_type__later__read<Pet, ReadonlyCell<Pet>>
-          >;
+          readonly later: ReadonlyCell<Pet>;
         };
       } | {
         readonly kind: 'Fetched.Failed';

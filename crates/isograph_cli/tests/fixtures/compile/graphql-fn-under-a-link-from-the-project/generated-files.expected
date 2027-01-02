@@ -1,5 +1,3 @@
-__isograph/entities/Pet/fields/age/output_type.ts
-__isograph/entities/Pet/fields/name/output_type.ts
 __isograph/entities/Root/fields/Page/output_type.ts
 __isograph/entities/Root/fields/Page/param_type.ts
 __isograph/entities/Root/fields/favoritePet/output_type.ts

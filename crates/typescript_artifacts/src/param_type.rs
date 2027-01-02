@@ -8,7 +8,7 @@ use isograph_compiler::{
     NestedSelectionSet, OutsideLayer, PlanLayers, ReaderArm, ReaderBody, ReaderSelection,
     ReaderSelectionItem, ReaderSelectionSet, SelectableFunction, SelectableKey, SelectedTarget,
     UnwrapPosition, field_description, field_function, field_has_parameters, field_self,
-    record_id_type, selectable_reader_selection_set,
+    field_type, record_id_type, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -430,6 +430,12 @@ fn read_type<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<TypeScriptType> {
     match field_function(db, client, selection.name).clone_err()? {
         SelectableFunction::SelectMember => on_record(imports)?,
+        _ if field_type(db, client, selection.name)
+            .clone_err()?
+            .starts_with_cell() =>
+        {
+            on_record(imports)?
+        }
         SelectableFunction::Attached | SelectableFunction::Plugin(_) => {
             let mut args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
             args.push(on_record(imports)?);

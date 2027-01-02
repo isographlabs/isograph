@@ -8,6 +8,8 @@ import type {
 import {
   cellFunctions,
   constructOnCellValue,
+  constructOnValue,
+  constructOnValueDisposable,
   enumFunctions,
   execute,
   readFields,
@@ -38,7 +40,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
-      field: Root__term__resolver,
+      field: constructOnValueDisposable(Root__term__resolver),
       selfKey: null,
       args: [
         {
@@ -61,7 +63,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructDisposableField',
-      field: Root__term__resolver,
+      field: constructOnValueDisposable(Root__term__resolver),
       selfKey: null,
       args: [
         {
@@ -84,7 +86,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructDisposableField',
-      field: Root__term__resolver,
+      field: constructOnValueDisposable(Root__term__resolver),
       selfKey: null,
       args: [
         {
@@ -107,7 +109,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructDisposableField',
-      field: Root__term__resolver,
+      field: constructOnValueDisposable(Root__term__resolver),
       selfKey: null,
       args: [
         {
@@ -572,7 +574,7 @@ const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
     },
     {
       kind: 'ConstructField',
-      field: PresidentRef__fetch__resolver,
+      field: constructOnValue(PresidentRef__fetch__resolver),
       selfKey: null,
       args: [],
       data: [
@@ -598,7 +600,7 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
   steps: [
     {
       kind: 'ConstructDisposableField',
-      field: PresidentId__fetch__resolver,
+      field: constructOnValueDisposable(PresidentId__fetch__resolver),
       selfKey: null,
       args: [
         {
@@ -709,7 +711,7 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: President__isFavorite__resolver,
+      field: constructOnValue(President__isFavorite__resolver),
       selfKey: 'id',
       args: [],
       data: null,

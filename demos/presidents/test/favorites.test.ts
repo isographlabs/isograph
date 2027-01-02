@@ -15,12 +15,11 @@ test('Root.presidents keeps only the presidents with the given IDs', async ({
     vi.useRealTimers();
   });
   const id = brand<PresidentId>(122);
-  const [field] = presidents({
+  const [latest] = presidents({
     data: null,
     parameters: { ids: [id], cache: noCache },
     self: null,
   });
-  const [latest] = field.mergedSelectionSet((list) => [list, () => {}]);
   await vi.runAllTimersAsync();
   expect(latest.getUnsafe()).toMatchObject({
     kind: 'Async.Ready',

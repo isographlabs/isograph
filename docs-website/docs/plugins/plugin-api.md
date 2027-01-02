@@ -1772,7 +1772,7 @@ The name has to be an identifier. For a step, it also must not be a reserved wor
 /// otherwise the record. `data` is `null`, and `parameters` has the value of
 /// each parameter under its name. The function returns what the function of a
 /// `field` literal with the same target and directives returns, such as
-/// `applyDirectly(value)`.
+/// `applyDirectly(value)`, or the cell itself if the target starts with `Cell`.
 ///
 /// The function of an added step receives the same object, but `self` is always
 /// the record.
@@ -1780,9 +1780,11 @@ The name has to be an identifier. For a step, it also must not be a reserved wor
 /// TypeScript reports a file without the export, and a function that returns no
 /// pair for a `@disposable` field. If the field has a target other than `_`,
 /// it also reports a function that returns no constructed field. If the target
-/// starts with `Cell` and a `fn` reaches the field, it also reports a function
-/// that returns no cell. It does not check that the function accepts the
-/// object, or any other part of the type of the value.
+/// starts with `Cell`, it reports a function that returns no cell instead, and
+/// only if a `fn` reaches the field. If such a target has no `_`, the other two
+/// errors also need a `fn` that reaches the field. TypeScript does not check
+/// that the function accepts the object, or any other part of the type of the
+/// value.
 #[derive(Clone, PartialEq)]
 pub struct TypeScriptArtifact(pub Arc<str>);
 ```
@@ -1812,7 +1814,8 @@ The function receives one object:
 What it returns depends on the field, as in a literal:
 
 - With no `target` or with the target `_`, it returns the value.
-- With any other `target`, it returns a constructed field, such as [`applyDirectly(record)`](../fields.md#fields-with-to). With the target `Cell<Owner>`, the record is a cell of an `Owner`. `applyDirectly` is for a record that exists already. A field that has to wait for its records returns something else, as in [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record).
+- With a `target` that starts with `Cell`, such as `Cell<Owner>`, it returns the cell.
+- With any other `target`, it returns a constructed field, such as [`applyDirectly(record)`](../fields.md#fields-with-to). `applyDirectly` is for a record that exists already. A field that has to wait for its records returns something else, as in [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record).
 - With `Disposable`, it returns a pair of one of these and a cleanup.
 
 This is the file of the disposable field `log(text: String)` of the plugin of the tests. The field is on every type, so the plugin doesn't know the type of `self`:
@@ -1836,8 +1839,8 @@ The plugin writes the type of the input itself, and TypeScript checks only a par
 
 - The file doesn't have the export.
 - The function of a `Disposable` field doesn't return a pair.
-- The function of a field with a target other than `_` doesn't return a constructed field.
-- The function of a field whose target starts with `Cell` doesn't return a cell, and a `fn` reaches the field.
+- The function of a field whose target is not `_` and doesn't start with `Cell` doesn't return a constructed field.
+- The function of a field whose target starts with `Cell` doesn't return a cell, and a `fn` reaches the field. If the target has no `_`, the first two errors of such a field also need a `fn` that reaches it.
 
 It doesn't report a function that expects another input than the one it receives, or a value that doesn't have the type of the target, also if the value is in a cell.
 
