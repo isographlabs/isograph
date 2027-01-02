@@ -10,11 +10,11 @@ Submitting the form sends one [`setTagline` mutation](./graphql-plugin/graphql-m
 - A proven rejection rolls back only that submission.
 - A lost reply leaves the save unconfirmed. The app checks the server before resubmitting.
 
-The plugin exposes an [input object](./graphql-plugin/pr-graphql-input-objects.md#schema-and-generated-files) as an iso struct when it supports every member, including those inside lists and nested inputs. `SetTaglineInput` needs only `ID!` and `String!`. The [payload has no ID](../past/graphql-plugin/pr-graphql-object-identity.md), but the returned pet has one, so both views update from the same record.
+An [input object](../past/graphql-plugin/pr-graphql-input-objects.md) is an iso struct when the plugin supports every member, including those inside lists and nested inputs. `SetTaglineInput` needs only `ID!` and `String!`. The [payload has no ID](../past/graphql-plugin/pr-graphql-object-identity.md), but the returned pet has one, so both views update from the same record.
 
 ## Browsing pets
 
-[HomePage](../../demos/pets/src/HomePage.tsx) reads the [cards](../past/async-enum/pr-graphql-list-fields-declare-their-list.md), total count and next cursor from `pets(filter, orderBy, first, after)`. `PetFilter` requires the [enum](./graphql-plugin/pr-graphql-enums.md) `Species` even when the caller passes `Option.None` for `species`. Ordering uses `PetOrder`.
+[HomePage](../../demos/pets/src/HomePage.tsx) selects the [cards](../past/async-enum/pr-graphql-list-fields-declare-their-list.md) of the first six pets from `pets(filter, orderBy, first, after)`. The plugin supports all four arguments: `filter` is the [input object](../past/graphql-plugin/pr-graphql-input-objects.md) `PetFilter`, and `orderBy` is the [enum](../past/graphql-plugin/pr-graphql-enum-arguments.md) `PetOrder`. The filter, the total count and the next page are still missing on the page.
 
 Filtering for dogs aged eight or older gives two results. With one pet per page in name order, the first page shows Makayla. The next request keeps the filter and order and passes the previous `endCursor` as `after`. Success adds Rezor. Failure leaves Makayla visible.
 
@@ -26,7 +26,7 @@ The [store](../../libs/isograph-store/src/index.ts) works across data sources. I
 
 ### GraphQL adapter
 
-The adapter uses the same converted arguments for request variables and [field keys](../../crates/graphql_plugin/src/graphQLFieldKey.ts). [`Option.None`](./graphql-plugin/pr-graphql-argument-omission.md) omits an argument or input member. In a list it sends null at that position. A field cell returns `Option.None` for a stored null and `Async.Pending` for a missing field.
+The adapter uses the same converted arguments for request variables and [field keys](../../crates/graphql_plugin/src/graphQLFieldKey.ts). [`Option.None`](../past/graphql-plugin/pr-graphql-argument-omission.md) omits an argument or input member. In a list it sends null at that position. A field cell returns `Option.None` for a stored null and `Async.Pending` for a missing field.
 
 ### Requests in the store
 
@@ -36,6 +36,7 @@ The [entrypoint retention proposal](./graphql-plugin/pr-graphql-entrypoint-reten
 
 ## Other schema features
 
+- A [field whose type is an enum](./graphql-plugin/pr-graphql-enums.md), such as `Pet.species`, gives the card a typed variant.
 - [Nested and nullable lists](../past/graphql-plugin/pr-graphql-object-lists.md) preserve positions. A missing pet in `petsById` leaves a null at that ID’s index.
 - The [search union](./graphql-plugin/pr-graphql-unions.md) distinguishes pets from clinics. The [`Activity` interface](./graphql-plugin/pr-graphql-interfaces.md) exposes `time` as the [custom scalar `DateTime`](./graphql-plugin/pr-graphql-scalars.md). Each activity shows the check-in location or visit reason.
 - A [linked client field](./graphql-plugin/pr-graphql-linked-requests.md) or [nested `fn` on a search result](./graphql-plugin/pr-graphql-abstract-requests.md) can fetch more fields by ID.

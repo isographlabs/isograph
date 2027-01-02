@@ -44,13 +44,13 @@ Pet.tagline  Cell<Async<Result<String>>>
 Pet.potentialBestFriends  Cell<Async<Result<Array<Pet>>>>
 ```
 
-The [proposed mappings](./graphql-plugin-plan.md) use a struct with all members for an input object and an enum without payloads for a GraphQL enum. Unions and interfaces have one variant per concrete object type, with that object as its payload. An interface also exposes its shared fields.
+An [input object](../past/graphql-plugin/pr-graphql-input-objects.md) is a struct with all its members, and a [GraphQL enum](../past/graphql-plugin/pr-graphql-enum-arguments.md) is an enum without payloads. Arguments have these types. A [field whose type is an enum](./graphql-plugin/pr-graphql-enums.md) is not built yet. In the [proposed mappings](./graphql-plugin-plan.md), unions and interfaces have one variant per concrete object type, with that object as its payload. An interface also exposes its shared fields.
 
 ### Names
 
 The plugin currently keeps schema identifiers unchanged. A type such as `Result` [conflicts with the built-in type](../../crates/isograph_cli/tests/fixtures/compile/graphql-type-with-the-name-of-a-built-in/compile.expected). A custom scalar called `Number` would also conflict with a built-in type. The plan leaves type namespaces for later.
 
-An iso enum variant must start with an uppercase letter. One proposal for `created_asc` is to expose `Created_asc` in iso. Any such mapping must distinguish values that would otherwise collide and preserve the original GraphQL value in requests and responses. [Q124](./graphql-plugin-status.md#questions-for-the-owner) is open.
+An iso enum variant must start with an uppercase letter. An enum with a value such as `created_asc` does not exist in iso, and a field with such an argument cannot be selected. One proposal for `created_asc` is to expose `Created_asc` in iso. Any such mapping must distinguish values that would otherwise collide and preserve the original GraphQL value in requests and responses. [Q124](./graphql-plugin-status.md#questions-for-the-owner) is open.
 
 ### Errors of the schema
 

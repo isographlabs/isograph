@@ -24,7 +24,7 @@ function TaglineEditor({ id: petId, tagline }: PetTagline) {
 
 ## What TypeScript checks
 
-The top-level `fn` selects one field on the schema’s mutation root through `Root.mutation`. The [input struct](./pr-graphql-input-objects.md) takes the two strings. TypeScript infers the arguments, optional prediction and result from the operation alone.
+The top-level `fn` selects one field on the schema’s mutation root through `Root.mutation`. The [input struct](../../past/graphql-plugin/pr-graphql-input-objects.md) takes the two strings. TypeScript infers the arguments, optional prediction and result from the operation alone.
 
 ```ts
 type PetTagline = { readonly id: Pet['id']; readonly tagline: string };

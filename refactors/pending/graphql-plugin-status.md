@@ -1,10 +1,10 @@
 # Where the GraphQL plugin and its open PRs stand
 
-The GraphQL plugin generates queries for built-in scalars and objects. The [adapter](./graphql-plugin-plan.md#graphql-adapter) stores responses in `@isograph/store`.
+The GraphQL plugin generates queries for fields that are built-in scalars or objects. Their arguments are built-in scalars, enums or input objects. The [adapter](./graphql-plugin-plan.md#graphql-adapter) stores responses in `@isograph/store`.
 
 The [remaining work](./graphql-plugin-plan.md) maps these findings to proposed PRs and separates the dependencies between them from the order of the existing branches.
 
-The plugin still lacks GraphQL enums, custom scalars, input objects, unions and interfaces. The [mutation proposal](./graphql-plugin/graphql-mutation-planning.md) describes a Pets form that submits a tagline and updates the card and profile together.
+The plugin still lacks fields whose type is an enum, custom scalars, unions and interfaces. The [mutation proposal](./graphql-plugin/graphql-mutation-planning.md) describes a Pets form that submits a tagline and updates the card and profile together.
 
 On January 2, 2027, GitHub reports conflicts with `i2` for [#2468](https://github.com/isographlabs/isograph/pull/2468) and [#2474](https://github.com/isographlabs/isograph/pull/2474). The other eight PRs target branches in the same stack as #2468. The recommendations below remain open for the owner.
 
@@ -12,9 +12,9 @@ On January 2, 2027, GitHub reports conflicts with `i2` for [#2468](https://githu
 - [#2469](https://github.com/isographlabs/isograph/pull/2469) lets an app select [objects without an ID](../past/graphql-plugin/pr-graphql-object-identity.md). This is built, as [PR 2575](https://github.com/isographlabs/isograph/pull/2575).
 - [#2471](https://github.com/isographlabs/isograph/pull/2471), a query for an object that a field of the project leads to: write it again.
 - [#2474](https://github.com/isographlabs/isograph/pull/2474), a plugin receives all entrypoints: the plugin does not need it today. It can land after a rebase, or wait (Q119).
-- [#2481](https://github.com/isographlabs/isograph/pull/2481), enums: write it again, smaller. The proposed response check uses the generated list depth.
+- [#2481](https://github.com/isographlabs/isograph/pull/2481), enums: [arguments](../past/graphql-plugin/pr-graphql-enum-arguments.md) are built, as [PR 2576](https://github.com/isographlabs/isograph/pull/2576). Write [fields whose type is an enum](./graphql-plugin/pr-graphql-enums.md) again, smaller.
 - [#2482](https://github.com/isographlabs/isograph/pull/2482), custom scalars: write it again, smaller.
-- [#2484](https://github.com/isographlabs/isograph/pull/2484), input objects: write it again after enums.
+- [#2484](https://github.com/isographlabs/isograph/pull/2484), [input objects](../past/graphql-plugin/pr-graphql-input-objects.md): this is built, as [PR 2577](https://github.com/isographlabs/isograph/pull/2577).
 - [#2485](https://github.com/isographlabs/isograph/pull/2485), unions: write it again.
 - [#2486](https://github.com/isographlabs/isograph/pull/2486), interfaces: write it again after unions.
 - [#2487](https://github.com/isographlabs/isograph/pull/2487), a request that starts at a union or an interface: write it again, last.
@@ -52,8 +52,8 @@ Six PRs of the old stack are closed already. Three of them landed in a new form:
 - It selects built-in scalars and every form of a list of them, such as `[[Int]]`: [graphql-scalars](../../crates/isograph_cli/tests/fixtures/compile/graphql-scalars/run.expected), [graphql-scalar-lists](../../crates/isograph_cli/tests/fixtures/compile/graphql-scalar-lists/run.expected).
 - It selects objects, and every form of a list of them. In [graphql-braces-after-removed-layers](../../crates/isograph_cli/tests/fixtures/compile/graphql-braces-after-removed-layers/run.expected), the reader gets `{ pet: { name: 'Makayla' } }` inside `Async.Ready`, `Result.Ok` and `Option.Some`. [graphql-lists-of-objects](../../crates/isograph_cli/tests/fixtures/compile/graphql-lists-of-objects/run.expected) has a list that is null, an item that is null, an empty list and a list of lists.
 - It selects [objects without an ID](../past/graphql-plugin/pr-graphql-object-identity.md), such as a connection and its `pageInfo`: [graphql-connection](../../crates/isograph_cli/tests/fixtures/compile/graphql-connection/run.expected), [graphql-types-with-another-id](../../crates/isograph_cli/tests/fixtures/compile/graphql-types-with-another-id/run.expected).
-- It passes arguments of built-in scalars, also in an `Option` or a list: [graphql-argument-literals](../../crates/isograph_cli/tests/fixtures/compile/graphql-argument-literals/run.expected).
-- [`Option.None`](../../crates/graphql_plugin/src/inputOption.ts) omits an argument. Inside a list it preserves the element’s position as null.
+- It passes arguments of built-in scalars, [enums](../past/graphql-plugin/pr-graphql-enum-arguments.md) and [input objects](../past/graphql-plugin/pr-graphql-input-objects.md), also in an `Option` or a list: [graphql-argument-literals](../../crates/isograph_cli/tests/fixtures/compile/graphql-argument-literals/run.expected), [graphql-enum-arguments](../../crates/isograph_cli/tests/fixtures/compile/graphql-enum-arguments/run.expected), [graphql-input-object-arguments](../../crates/isograph_cli/tests/fixtures/compile/graphql-input-object-arguments/run.expected). With the schema of GitHub, `User.repositories` compiles with `orderBy`, `ownerAffiliations` and `privacy`, and its query is valid.
+- [`Option.None`](../../crates/graphql_plugin/src/inputOption.ts) omits an argument or a member of an input object. Inside a list it preserves the element’s position as null.
 - One nested `fn` can load the viewer and a pet’s owners in [one request](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-with-two-requests/run.expected). The adapter follows [the declared list depth](../../crates/graphql_plugin/src/graphqlLinkValues.ts) when it writes links.
 - An entrypoint sends one request with everything that its components select: [graphql-field-in-two-components](../../crates/isograph_cli/tests/fixtures/compile/graphql-field-in-two-components/run.expected), [graphql-aliases](../../crates/isograph_cli/tests/fixtures/compile/graphql-aliases/run.expected).
 - A nested `fn` on an object sends a request with `node(id: $id)`, if the type implements `Node`. It does not ask for a field that the page has and that the nested `fn` selects itself: [graphql-fn-on-an-object](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-on-an-object/run.expected).
@@ -63,12 +63,12 @@ Six PRs of the old stack are closed already. Three of them landed in a new form:
 
 ### What is a compile error
 
-- Fields with an enum, a custom scalar, an interface or a union: [graphql-unsupported-types](../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-types/compile.expected).
-- Fields with an argument that is an enum, a custom scalar or an input object, also if it can be `null`: [graphql-unsupported-arguments](../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-arguments/compile.expected).
+- Fields whose type is an enum, a custom scalar, an interface or a union: [graphql-unsupported-types](../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-types/compile.expected).
+- Fields with an argument that is a custom scalar, an enum with a value such as `created_asc` or an input object with a member of such a type, also if it can be `null`: [graphql-unsupported-arguments](../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-arguments/compile.expected).
 - A type of the schema with the name of a built-in type, such as `Result`: [graphql-type-with-the-name-of-a-built-in](../../crates/isograph_cli/tests/fixtures/compile/graphql-type-with-the-name-of-a-built-in/compile.expected).
 - Two fields of a type whose names differ only in case: [graphql-names-that-differ-only-in-case](../../crates/isograph_cli/tests/fixtures/compile/graphql-names-that-differ-only-in-case/compile.expected).
 
-In the [schema of the demo](../../demos/pets/schema.graphql), 5 of the 8 fields of `Query` and 17 of the 19 fields of `Pet` can be selected. I counted them by hand with the rules in [lib.rs](../../crates/graphql_plugin/src/lib.rs). `Query.pets` is one of the others, so the [home page](../../demos/pets/src/HomePage.tsx) selects the six pets with `petsById`.
+In the [schema of the demo](../../demos/pets/schema.graphql), 6 of the 8 fields of `Query` and 17 of the 19 fields of `Pet` can be selected. I counted them by hand with the rules in [lib.rs](../../crates/graphql_plugin/src/lib.rs). The others are `node` and `search` of `Query`, and `species` and `activities` of `Pet`. The [home page](../../demos/pets/src/HomePage.tsx) selects the six pets with `pets(Option.None, PetOrder.NAME, 6, Option.None)`.
 
 ### What waits forever without an error
 
@@ -100,7 +100,6 @@ The rule of the plugin is to create as few requests as possible ([AGENTS.md](../
 
 - The plugin has no mutations or subscriptions. A non-null `errors` member fails the whole request ([graphql-error-of-one-field](../../crates/isograph_cli/tests/fixtures/compile/graphql-error-of-one-field/run.expected)).
 - The adapter releases each request into the GC buffer separately. The [entrypoint retention proposal](./graphql-plugin/pr-graphql-entrypoint-retention.md) keeps child requests connected to their parent.
-- The compiler turns even a constant argument such as `skip: 0` into a variable. The query should contain the literal.
 - Later work includes single-letter aliases, type namespaces, a canonical field that fetches a type, a file of all queries and objects of a type absent from the app’s schema.
 - The [mapping of GraphQL identifiers](./graphql-plugin.md#names) still leaves a decision for invalid enum values (Q124). Type namespaces are separate.
 - The queries have no name. The API of Atlassian then adds an entry to `errors`, so the request fails. This is from the list of known bugs. Not verified.
@@ -203,13 +202,13 @@ species: { kind: 'Species.DOG', value: null }
 
 23 of its 39 files conflicted, 3 of them expected files and 11 generated files of the demo. The others are `graphql_schema.rs`, `input.ts`, `lib.rs`, `read.ts`, `request.rs`, a component, a test and two docs. The conflicts come from the files and names of the stack below it, and its meaning fits `i2`.
 
-- Still right: a GraphQL enum is an iso enum without payloads. A generated table converts in both directions. One memo says which kind of type a name has (`type_kind`).
-- To change: the field declares `Cell<Async<Result<Species>>>`. `entity` returns `EntityBody::Enum` with the descriptions of the schema. The conversion of each enum is in a generated file of its own, because a page that selects `species` does not need the conversion for arguments.
-- Missing: a value such as `created_asc` is not a valid name of a variant in iso. The PR passes it on as it is, and no test case covers it (Q124). It also does not check the value in a response: an unknown value gives a variant that the type does not have.
+- Still right: a generated table converts the value of a response to the variant.
+- To change: the field declares `Cell<Async<Result<Species>>>`. The conversion of a response is in a generated file of its own, because a page that selects `species` does not need the conversion for arguments.
+- Missing: the PR does not check the value in a response. An unknown value gives a variant that the type does not have.
 
-Finding: write it again, smaller. I am sure that it depends on none of the PRs below it in the stack, because it changes neither the store nor the selections.
+Finding: the arguments are built, as [PR 2576](https://github.com/isographlabs/isograph/pull/2576). [A GraphQL enum can be an argument](../past/graphql-plugin/pr-graphql-enum-arguments.md) describes them. Write the [fields whose type is an enum](./graphql-plugin/pr-graphql-enums.md) again, smaller. I am sure that this part depends on none of the PRs below it in the stack, because it does not change the store.
 
-The demo and fixtures can use the same selection syntax as [`PetCard`](../../demos/pets/src/PetCard.tsx). Q124 remains open for enum values such as `created_asc`.
+The demo and fixtures can use the same selection syntax as [`PetCard`](../../demos/pets/src/PetCard.tsx). An enum with a value such as `created_asc` does not exist in iso, and Q124 asks whether that stays so.
 
 ### Custom scalars, #2482
 
@@ -231,7 +230,7 @@ export const DateTime = iso(`entity DateTime`)<string>();
 
 Finding: write it again with entities only, if the owner agrees. I am fairly sure that it gets smaller, because the part for a `struct` has functions of its own in the diff.
 
-It shares `type_kind` with [#2481](https://github.com/isographlabs/isograph/pull/2481), and can come before or after enums.
+It waits for no other PR. An input object with a custom scalar as a member does not exist in iso before it.
 
 ### Input objects, #2484
 
@@ -248,15 +247,7 @@ pets(
 )
 ```
 
-14 of its 50 files conflicted, 1 of them an expected file and 5 generated files of the demo. The others are `graphql_schema.rs`, `lib.rs`, the README and a component of the demo, a test and three docs. Its meaning fits `i2`, because arguments have no layers.
-
-- Still right: an input object is an iso `struct` with all its members. A generated conversion lists the members, and it can contain itself.
-- To change: the conversion of each input object is in a file of its own. `input_object_members` returns the whole list and its callers pick a part, which the rule about memos forbids. The text of the API for plugins changes so that `entity` can ask whether another type is defined, which depends on the answer to Q120.
-- `Option.None` leaves a member out, as it leaves out an argument.
-
-Finding: write it again. I am sure about the order, and fairly sure that little of the design changes.
-
-It waits for enums, and for custom scalars if an input object contains one. `PetFilter` contains none.
+Finding: this is built, as [PR 2577](https://github.com/isographlabs/isograph/pull/2577). [A GraphQL input object can be an argument](../past/graphql-plugin/pr-graphql-input-objects.md) describes it.
 
 ### Unions, #2485
 
@@ -326,17 +317,16 @@ It waits for the new forms of [#2471](https://github.com/isographlabs/isograph/p
 
 ## An order of work
 
-Lists of objects are complete: [the plugin declares every list](../past/async-enum/pr-graphql-list-fields-declare-their-list.md), and [nullable and nested lists](../past/graphql-plugin/pr-graphql-object-lists.md) work too.
+Arguments that are [enums](../past/graphql-plugin/pr-graphql-enum-arguments.md) or [input objects](../past/graphql-plugin/pr-graphql-input-objects.md) work, and [`Option.None` omits an argument](../past/graphql-plugin/pr-graphql-argument-omission.md). Lists of objects are complete: [the plugin declares every list](../past/async-enum/pr-graphql-list-fields-declare-their-list.md), and [nullable and nested lists](../past/graphql-plugin/pr-graphql-object-lists.md) work too.
 
 Several changes can proceed independently of each other.
 
-- The [enum proposal](./graphql-plugin/pr-graphql-enums.md) needs no other PR. Its check for unknown values uses the generated list depth. Q124 concerns the variant identifiers.
-- Omitting an argument for `Option.None` needs no new type. Input objects build on omission and enums, and on custom scalars when a member has one. Q120 and Q121 concern custom scalars.
+- The [fields whose type is an enum](./graphql-plugin/pr-graphql-enums.md) need no other PR. The owner has yet to decide what an unknown value in a response does. Q124 concerns the variant identifiers.
+- Custom scalars need the answers to Q120 and Q121.
 - A query for an object that a linked client field returns needs the answer to Q122. The new plans for selection sets are on `i2`.
 
 The rest depends on which types a query uses.
 
-- Reading pet names through `Query.pets` in the demo needs an input object for `PetFilter` and enums for `Species` and `PetOrder`.
 - Interfaces build on unions. The demo also needs a custom scalar for `Activity.time`.
 - A request that starts at a union or an interface needs interfaces and the query for a linked client field. Q123 depends on the answer to Q122.
 
@@ -380,4 +370,4 @@ This question only matters if Q122 is answered with an error.
 ### Q124: What happens to an enum value that is not a valid name in iso, such as `created_asc`?
 
 - The plugin maps it to `Created_asc`. An enum value can have its own mapping independently of the [mapping for types](./graphql-plugin.md#names).
-- The compiler reports an error. A field with that enum cannot be selected until the plugin can represent its values.
+- The compiler reports an error, as it does today for an argument with that enum. A field with that enum cannot be selected until the plugin can represent its values.
