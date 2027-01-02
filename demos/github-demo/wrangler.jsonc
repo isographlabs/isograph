@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "isograph-github-demo",
+  "main": "worker/loginWorker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "dev": {
+    "ip": "127.0.0.1",
+    "port": 5240,
+  },
+  "assets": {
+    "directory": "dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/login", "/callback", "/graphql", "/logout"],
+  },
+}

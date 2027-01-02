@@ -1,0 +1,29 @@
+.row-list {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.list-row .row-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem 1rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.list-row .row-link:is(:hover, :focus-visible, [data-selected]) {
+  background: var(--wash);
+}
+
+.row-title {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}

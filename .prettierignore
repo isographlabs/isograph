@@ -4,6 +4,7 @@
 **/pnpm-lock.yaml
 **/.docusaurus/**
 **/dist/**
+demos/github-demo/.wrangler/**
 **/relay-crates/**
 refactors/**
 libs/isograph-compiler/isograph-config-schema.json

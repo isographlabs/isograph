@@ -1,0 +1,45 @@
+.github-home {
+  width: min(100%, 58rem);
+  margin: clamp(0.5rem, 4vw, 3rem) auto 0;
+}
+
+.github-home-profile-label > :first-child {
+  font-weight: 650;
+}
+
+.github-home-profile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding: 0.8rem clamp(1.1rem, 3vw, 1.65rem);
+  border: 1px solid var(--rule);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  text-decoration: none;
+}
+
+.github-home-profile:hover,
+.github-home-profile:focus-visible {
+  background: var(--wash);
+}
+
+.github-home-profile-label {
+  display: grid;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.github-home-profile-label > :last-child {
+  color: var(--quiet);
+  font-size: 0.92rem;
+}
+
+.github-home-profile > [aria-hidden] {
+  font-size: 1.35rem;
+}
+
+.github-home-repositories {
+  margin-top: 1.5rem;
+}

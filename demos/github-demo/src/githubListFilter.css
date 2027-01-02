@@ -1,0 +1,19 @@
+.github-list-filter {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 1rem;
+  max-width: 34rem;
+}
+
+.github-list-filter input {
+  width: 100%;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.65rem;
+}
+
+[data-github-row][data-selected] {
+  background: var(--wash);
+}

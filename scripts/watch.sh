@@ -33,6 +33,7 @@ mkdir -p "$log_dir"
 start_vite presidents
 start_vite pets
 start_vite silly-pets
+start_server github-demo github-demo bash "$repo_root/scripts/watch-github-demo.sh"
 start_server pets pets-server node --watch server/main.ts
 
 # A trap does not run before a command in the foreground ends.

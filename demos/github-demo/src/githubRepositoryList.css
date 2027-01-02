@@ -1,0 +1,52 @@
+.github-repository-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.8rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.github-repository-list > li {
+  min-width: 0;
+  border: 1px solid var(--rule);
+  border-radius: 0.7rem;
+  background: var(--surface);
+}
+
+.github-repository-list .row-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 1rem 1.15rem;
+  height: 100%;
+  border-radius: inherit;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.github-repository-list .row-link:is(:hover, :focus-visible, [data-selected]) {
+  background: var(--wash);
+}
+
+.github-repository-list .row-main {
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.github-repository-list .row-title {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.github-repository-description {
+  margin: 0.45rem 0 0;
+  font-size: 0.9rem;
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+
+.github-repository-list .row-meta {
+  margin-top: auto;
+  padding-top: 0.7rem;
+}

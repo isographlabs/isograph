@@ -1,0 +1,24 @@
+.github-pagination {
+  display: grid;
+  justify-items: start;
+  gap: 0.55rem;
+  margin-top: 1.25rem;
+}
+
+.github-pagination p {
+  margin: 0;
+}
+
+.github-pagination button {
+  min-height: 2.6rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.45rem;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.github-pagination button:hover {
+  background: var(--wash);
+}

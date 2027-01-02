@@ -1,0 +1,250 @@
+:root {
+  color-scheme: light;
+  --paper: #f6f5ef;
+  --surface: #fffefa;
+  --ink: #222b29;
+  --quiet: #57605c;
+  --rule: #d5d9ce;
+  --accent: #176352;
+  --wash: #e3f1e8;
+  font:
+    100%/1.55 'Helvetica Neue',
+    Arial,
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input {
+  font: inherit;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.18em;
+}
+button,
+summary,
+input[type='checkbox'] {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid #278b73;
+  outline-offset: 3px;
+}
+main {
+  max-width: 76rem;
+  margin: auto;
+  padding: clamp(1.2rem, 4vw, 3.5rem) clamp(1rem, 4vw, 3rem) 6rem;
+}
+.page-header {
+  padding-bottom: 1.25rem;
+}
+.page-heading {
+  margin: 0;
+  font:
+    500 clamp(2.8rem, 5.4vw, 5rem) / 1.07 Georgia,
+    serif;
+  letter-spacing: -0.054em;
+  overflow-wrap: anywhere;
+}
+.page-description {
+  color: var(--quiet);
+  max-width: 65ch;
+  margin: 0.6rem 0;
+}
+.breadcrumbs,
+.row-main,
+.row-meta,
+.profile-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.breadcrumbs {
+  color: var(--quiet);
+  font-size: 0.85rem;
+  margin-bottom: 1.25rem;
+}
+.breadcrumbs > * + *::before {
+  content: '/';
+  margin-right: 0.75rem;
+}
+.repository-navigation {
+  display: flex;
+  gap: clamp(0.8rem, 4vw, 1.5rem);
+  border-bottom: 1px solid var(--rule);
+  margin: 0 0 1.25rem;
+}
+.repository-navigation a {
+  color: var(--quiet);
+  padding: 0.6rem 0;
+  text-decoration: none;
+}
+.repository-navigation a[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: inset 0 -3px var(--accent);
+}
+.row-meta {
+  color: var(--quiet);
+}
+.discussion-item {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 0.7rem;
+  min-width: 0;
+}
+.row-main {
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.repo-visibility,
+.issue-state {
+  display: inline-flex;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  border: 1px solid var(--rule);
+  border-radius: 1rem;
+  padding: 0.2rem 0.48rem;
+}
+.issue-state[data-state='open'] {
+  background: #dcefe0;
+  color: #164d2d;
+}
+.issue-state[data-state='merged'] {
+  background: #eee7fa;
+  color: #5e3486;
+}
+.row-meta {
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+.discussion {
+  max-width: 52rem;
+  margin: 1.5rem 0;
+}
+.discussion h2,
+.profile-header + h2 {
+  font-size: 1.3rem;
+}
+.discussion-item {
+  padding: 1rem 1.25rem;
+  margin: 0 0 0.65rem;
+}
+.discussion-body {
+  overflow-wrap: anywhere;
+}
+.discussion-body > :first-child {
+  margin-top: 0;
+}
+.discussion-body > :last-child {
+  margin-bottom: 0;
+}
+.discussion-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.5em 0 0.5em;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.discussion-body h1 {
+  font-size: 1.55rem;
+}
+.discussion-body h2 {
+  font-size: 1.35rem;
+}
+.discussion-body p,
+.discussion-body ul,
+.discussion-body ol {
+  margin: 0.8em 0;
+}
+.discussion-body blockquote {
+  margin: 1rem 0;
+  padding: 0.1rem 1rem;
+  color: var(--quiet);
+  border-left: 3px solid var(--rule);
+}
+.discussion-body code {
+  background: #edf0e9;
+  border-radius: 0.25rem;
+  padding: 0.12em 0.25em;
+  font:
+    0.87em ui-monospace,
+    monospace;
+}
+.discussion-body pre {
+  overflow: auto;
+  background: #26352f;
+  color: #f0f5e9;
+  border-radius: 0.5rem;
+  padding: 0.9rem 1rem;
+}
+.discussion-body pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+}
+.discussion-body .markdown-table {
+  max-width: 100%;
+  overflow: auto;
+}
+.discussion-body table {
+  border-collapse: collapse;
+}
+.discussion-body :is(th, td) {
+  border: 1px solid var(--rule);
+  padding: 0.3rem 0.65rem;
+  text-align: left;
+}
+.discussion-body img {
+  max-width: 100%;
+  height: auto;
+}
+.profile-avatar {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  display: inline-grid;
+  place-items: center;
+  object-fit: cover;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--accent);
+}
+.profile-avatar {
+  width: 5rem;
+  height: 5rem;
+  font:
+    2rem Georgia,
+    serif;
+}
+.explanation {
+  max-width: 52rem;
+  margin: 0 0 1rem;
+  padding: 0.7rem 1rem;
+  background: var(--wash);
+  border-left: 3px solid var(--accent);
+}
+.explanation summary {
+  font-weight: 650;
+}
+.explanation pre {
+  overflow-x: auto;
+  padding: 0.7rem;
+  background: var(--surface);
+}
+.empty-state,
+.page-loading {
+  color: var(--quiet);
+}
+@media (max-width: 40rem) {
+  .profile-avatar {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+}
