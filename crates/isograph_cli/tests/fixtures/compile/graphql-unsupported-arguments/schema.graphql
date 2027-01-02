@@ -7,6 +7,11 @@ enum Order {
 
 input PetFilter {
   name: String
+  bornAfter: Time
+}
+
+input ClinicFilter {
+  patients: [PetFilter!]
 }
 
 type Query {
@@ -19,5 +24,6 @@ type Query {
   filter(value: PetFilter!): Int
   filterOrNull(value: PetFilter): Int
   filters(value: [PetFilter!]!): Int
+  clinics(value: ClinicFilter): Int
   second(first: Int, value: Time): Int
 }

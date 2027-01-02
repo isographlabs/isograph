@@ -46,6 +46,12 @@ export type CheckIn = {
 } & {
   readonly [nominal]: readonly ['CheckIn'];
 };
+export type CheckInInput = {
+  readonly location: string;
+  readonly petId: string;
+} & {
+  readonly [nominal]: readonly ['CheckInInput'];
+};
 export type CheckInPayload = CheckInPayload__entity;
 export type Clinic = {
   readonly id: string;
@@ -91,6 +97,14 @@ export type Pet = {
 };
 export type PetConnection = PetConnection__entity;
 export type PetEdge = PetEdge__entity;
+export type PetFilter = {
+  readonly hasBestFriend: Option<boolean>;
+  readonly minimumAge: number;
+  /** Null accepts every species. */
+  readonly species: Option<ReadonlyArray<Species>>;
+} & {
+  readonly [nominal]: readonly ['PetFilter'];
+};
 export type PetOrder = {
   readonly kind: 'PetOrder.AGE';
   readonly value: null;
@@ -112,6 +126,12 @@ export type Result<$2$T> =
     readonly [nominal]: readonly ['Result', (value: $2$T) => $2$T];
   };
 export type SetBestFriendPayload = SetBestFriendPayload__entity;
+export type SetTaglineInput = {
+  readonly petId: string;
+  readonly tagline: string;
+} & {
+  readonly [nominal]: readonly ['SetTaglineInput'];
+};
 export type SetTaglinePayload = SetTaglinePayload__entity;
 export type SourcePosition = {
   readonly column: number;

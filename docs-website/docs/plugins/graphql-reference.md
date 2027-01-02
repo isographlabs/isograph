@@ -33,9 +33,11 @@ Only a part of a GraphQL schema exists in Isograph. These rules decide what a li
 - An object type with the field `id: ID!` is a type in Isograph with the same name. Its ID is a member, and each other field is a field on the type.
 - An object type without `id: ID!`, such as `PetStats`, is an opaque type in Isograph with the same name. All its fields are fields on the type, also a field `id` of another type, such as `id: ID`. [Objects without `id: ID!`](#objects-without-id-id) describes its value.
 - `extend type` adds fields and interfaces to an object type. If the schema defines a field twice, the last definition counts, and the plugin reports no error.
-- An enum is an enum in Isograph with the same name. Each value, also one from `extend enum`, is a variant without a payload. An enum with a value that does not start with an uppercase letter, such as `created_asc`, does not exist in Isograph. Only [arguments](#arguments) can be enums.
-- The description of a type, a field, an argument or an enum value is its documentation in the editor. The description of a field is also a comment in the generated types.
-- The plugin ignores directives such as `@deprecated`. It uses the default values of arguments only to decide whether it can use the field [`node`](#nested-fn).
+- An enum is an enum in Isograph with the same name. Each value, also one from `extend enum`, is a variant without a payload. An enum with a value that does not start with an uppercase letter, such as `created_asc`, does not exist in Isograph.
+- An input object is a struct in Isograph with the same name. Its fields, also those from `extend input`, are the members. An input object does not exist in Isograph if one of its members, or a member of an input object in it, has a type that an [argument](#the-compiler-reports-an-error) cannot have.
+- The type of a field cannot be an enum or an input object. Only [arguments](#arguments) have these types.
+- The description of a type, a field, an argument, an enum value or a member of an input object is its documentation in the editor. The description of a field is also a comment in the generated types.
+- The plugin ignores directives such as `@deprecated`. It uses default values only to decide whether it can use the field [`node`](#nested-fn).
 - The plugin does not validate the schema. It reports only syntax errors.
 
 Names do not change. A type of the schema with the name of a type that Isograph has already, such as `Root`, `Option` or `Result`, is an error. The plugin also defines the types `GraphQLStore` and `GraphQLFetch`.
@@ -140,8 +142,9 @@ If the query type has a field `id`, it is a field on `Root` like every other one
 A selection passes arguments by position, in the order of the schema.
 
 - A selection passes every argument, including one that can be `null` or that has a default value.
-- The types are those of [scalars](#scalars) and the enums of the schema. An argument that can be `null` is an `Option`, so the selection passes `Option.Some(2)` or `Option.None`.
+- The types are those of [scalars](#scalars), the enums and the input objects of the schema. An argument that can be `null` is an `Option`, so the selection passes `Option.Some(2)` or `Option.None`.
 - A value of an enum is its variant. For an argument of type `[Species!]`, `Option.Some([Species.DOG])` becomes `[DOG]` in the query. When a parameter supplies the list, the variables object contains `["DOG"]`.
+- A value of an input object has every member, and `Option.None` leaves a member out, as it leaves out an argument. The server then applies the default of the member if it has one. For example, `Option.Some(PetFilter { species: Option.Some([Species.DOG]), minimumAge: 8, hasBestFriend: Option.None })` becomes `{minimumAge: 8, species: [DOG]}` in the query. A member without `null` in its type needs a value, also if it has a default, as in `minimumAge: Int! = 0`. A member can be a parameter, as in `minimumAge: age`.
 - An argument is a value in the literal, such as `"pet-1"`, `2`, `true` or `["a", "b"]`, or a parameter of the enclosing field or `fn`. [Parameters](../parameters.md#passing-arguments) has the complete list.
 - `Option.Some(2)` sends `2`. A literal `Option.None` leaves a whole argument out of the query. When a parameter supplies `Option.None`, the query still refers to the variable, and the request omits it from the variables object. The server applies the argument's default in either case if it has one.
 - A nullable list item stays at its original index. For an argument of type `[Int]!`, `[Option.Some(1), Option.None]` becomes `[1, null]` in the query. If a parameter supplies the whole list, the same array goes in the variables object. If a parameter supplies an item in a literal list and that parameter is `Option.None`, the request omits the variable and the server treats that item as `null`.
@@ -264,7 +267,7 @@ query ($v0: ID!) {
 - The query has no name.
 - Each object whose type has `id: ID!` has `id` first. Another object has `__typename` if the page selects no field of it. The other fields are in alphabetical order. Selections of the same field with the same arguments share one selection in the query.
 - The compiler writes constant argument values directly into the query. For example, `pet("pet-1")` becomes `pet____id___s_pet_2d1: pet(id: "pet-1")`.
-- A parameter used as an argument or as an item in a list uses a variable. The variables are `$v0`, `$v1` and so on, with the type from the schema. Two values from the same expression with the same GraphQL type share a variable.
+- A parameter used as an argument, as an item in a list or as a member of an input object uses a variable. The variables are `$v0`, `$v1` and so on, with the type from the schema. Two values from the same expression with the same GraphQL type share a variable.
 - The compiler uses the field name and its arguments to generate response aliases. For `pet(id: $v0)` it uses the variable identifier in `pet__v0`. An alias for a field with a literal argument includes the argument names and values, as in `pet____id___s_pet_2d1`. The compiler escapes punctuation and adds underscores when an alias would duplicate another response key.
 
 ## Nested `fn`
@@ -360,7 +363,7 @@ The compiler writes these files into `__isograph/plugins/graphql`:
 - `fetch.ts` exports the type `GraphQLFetch`.
 - `cellOf.ts` exports `cellOf`, `writeCell` and the type `GraphQLField`.
 - `entities/Pet/fields/name.ts` exports the function of the field `Pet.name` and its [descriptor](#field-descriptors). There is one such file for each field of the schema that a literal selects. The folder is the type that the author writes in iso, such as `Root` for the fields of the query type on `Root`.
-- `entities/Species/input.ts` exports the function that makes the value for the server from a value of the enum `Species`. There is one such file for each enum that is the type of an argument of a selected field. The files of these fields and their requests import it.
+- `entities/Species/input.ts` exports the function that makes the value for the server from a value of the type `Species`. There is one such file for each enum and each input object that is the type of an argument of a selected field, or of a member of such an input object. The files of these fields and input objects and their requests import it.
 - `requests/Query_<hash>.ts` and `requests/Pet_<hash>.ts` each contain one query. The first part of the name is the query type or the type of the object of a nested `fn`. The hash is computed from the content, so a change of the query changes the name.
 
 The generated loadable for each entrypoint imports its queries from `requests`. [Generated files](../how-isograph-works/generated-artifacts.md) describes the rest of the folder.
@@ -400,14 +403,14 @@ If your pet was a superhero
 The errors about names appear also if no literal selects the type or the field.
 
 - `Expected colon (':'), found closing brace ('}').` and similar messages are syntax errors. The plugin reports the first one in each definition. The type with the error is then missing, so each selection that uses it has an error too. Correct the schema first.
-- ``Entity `Result` is defined more than once. The earlier definition is in the plugin `graphql`.`` An object type or an enum of the schema has the name of a built-in type, and the error is in `built_ins.iso`. The type needs another name in the schema. If the project declares a type with the name of an object type or an enum of the schema, such as its own `struct PageInfo`, the error is at the type of the project. If the two names differ only in case, such as `struct SPECIES` in the project and `enum Species` in the schema, the error there is ``The names of the entities `SPECIES` and `Species` differ only in case. The earlier definition is in the plugin `graphql`.`` Rename that type.
-- ``The names of these fields differ only in case: `Stats.Size` by the plugin `graphql`, `Stats.size` by the plugin `graphql`.`` An object type of the schema has two such fields, and the error is at the plugin in `isograph.config.json`. One of the fields needs another name in the schema.
-- ``The plugin `graphql` gives the field `Root.count` the target `Cell<Async<Result<Number>>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.`` An object type or an enum of the schema is called `Result` or `Async`, and a literal selects a field of the schema. The error is at the plugin in `isograph.config.json`, beside the previous one. The type needs another name in the schema.
+- ``Entity `Result` is defined more than once. The earlier definition is in the plugin `graphql`.`` An object type, an enum or an input object of the schema has the name of a built-in type, and the error is in `built_ins.iso`. The type needs another name in the schema. If the project declares a type with the name of an object type, an enum or an input object of the schema, such as its own `struct PageInfo`, the error is at the type of the project. If the two names differ only in case, such as `struct SPECIES` in the project and `enum Species` in the schema, the error there is ``The names of the entities `SPECIES` and `Species` differ only in case. The earlier definition is in the plugin `graphql`.`` Rename that type.
+- ``The names of these fields differ only in case: `Stats.Size` by the plugin `graphql`, `Stats.size` by the plugin `graphql`.`` An object type or an input object of the schema has two such fields, and the error is at the plugin in `isograph.config.json`. One of the fields needs another name in the schema.
+- ``The plugin `graphql` gives the field `Root.count` the target `Cell<Async<Result<Number>>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.`` An object type, an enum or an input object of the schema is called `Result` or `Async`, and a literal selects a field of the schema. The error is at the plugin in `isograph.config.json`, beside the previous one. The type needs another name in the schema.
 
 ### In an `iso` literal
 
 - `` `Pet.species` has the type `Species!`, which the GraphQL plugin does not support yet. `` The type is one of those under [The compiler reports an error](#the-compiler-reports-an-error). The message also appears if the object type is not in the schema or has a syntax error there.
-- `` `Root.pets` has an argument `filter` of the type `PetFilter`, which the GraphQL plugin does not support yet. `` The type of the argument is one of those under [The compiler reports an error](#the-compiler-reports-an-error). The field cannot be selected, even if the argument can be `null`.
+- `` `Pet.visits` has an argument `after` of the type `DateTime`, which the GraphQL plugin does not support yet. `` The type of the argument is one of those under [The compiler reports an error](#the-compiler-reports-an-error). The field cannot be selected, even if the argument can be `null`.
 - ``Field `Pet.taglin` is not defined.`` The type has no such field. This is also the message for `__typename` and for a field of `Mutation` on `Root`.
 - ``Field `Async<Result<Pet>>.name` is not defined.`` The selection of an object has no `match` around `name`. A scalar that has braces gives a similar message, such as ``Field `Async<Result<Number>>.id` is not defined.``
 - ``Field `Cell<Async<Result<Array<Pet>>>>.name` is not defined.`` The braces after a list have no unwraps, as in `potentialBestFriends { name }`. Write `Cell* Result* Async* potentialBestFriends { name }`.
@@ -436,8 +439,9 @@ A field cannot be selected if its type is one of these:
 
 A field cannot be selected either if the type of one of its arguments is one of these:
 
-- a custom scalar or an input object, or a list of them
+- a custom scalar, or a list of them
 - an enum with a value that does not start with an uppercase letter, or a list of them
+- an input object with a member of one of these types, or a list of them
 
 ### The page waits forever
 

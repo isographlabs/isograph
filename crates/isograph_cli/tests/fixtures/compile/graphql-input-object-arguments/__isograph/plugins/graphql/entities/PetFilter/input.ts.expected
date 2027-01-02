@@ -1,0 +1,10 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { ConvertInput } from '../../store';
+import { inputList } from '../../inputList';
+import { inputObject } from '../../inputObject';
+import { inputOption } from '../../inputOption';
+import { ClinicFilter$input } from '../../entities/ClinicFilter/input';
+import { Species$input } from '../../entities/Species/input';
+
+export const PetFilter$input: ConvertInput = (value) =>
+  inputObject(value, [{ name: 'clinic' as ArgumentName, convert: inputOption(ClinicFilter$input) }, { name: 'minimumAge' as ArgumentName, convert: (value) => value }, { name: 'name' as ArgumentName, convert: inputOption((value) => value) }, { name: 'or' as ArgumentName, convert: inputOption(inputList(inputOption(PetFilter$input))) }, { name: 'species' as ArgumentName, convert: inputOption(inputList(inputOption(Species$input))) }]);

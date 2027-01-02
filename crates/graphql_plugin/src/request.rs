@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Display;
 
 use common_lang_types::{
     DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, Location, SelectableName,
-    TextSource, VariableName, VariantName,
+    TextSource, ValueKeyName, VariableName, VariantName,
 };
 use intern::{Lookup, string_key::Intern};
 use iso_types::ROOT;
@@ -16,8 +17,8 @@ use prelude::{ErrClone, Postfix};
 use typescript_artifacts::TypeScriptArtifact;
 
 use crate::graphql_schema::{
-    GraphQLType, Identity, NonNullType, is_node, list_depth, nullability, object_field,
-    object_identity, query_type,
+    GraphQLType, Identity, NonNullType, input_members, is_node, list_depth, nullability,
+    object_field, object_identity, query_type,
 };
 use crate::{GraphQLConfig, defined_field, imports, input_conversion, linked_object};
 
@@ -170,12 +171,7 @@ fn written_selections(selections: &Selections) -> (String, String) {
                 text.push_str(nested.as_str());
                 written_link(link, metadata.as_str())
             });
-            let args = field
-                .arguments
-                .iter()
-                .map(|(name, value)| written_binding(*name, value))
-                .collect::<Vec<_>>()
-                .join(", ");
+            let args = written_bindings(field.arguments.as_slice());
             (
                 text,
                 written_selection(
@@ -255,6 +251,7 @@ enum RequestArgument {
     Literal(String),
     Enum(VariantName),
     List(Vec<RequestArgument>),
+    Object(Vec<(ValueKeyName, RequestArgument)>),
 }
 
 fn argument_text(argument: &RequestArgument) -> String {
@@ -271,7 +268,16 @@ fn argument_text(argument: &RequestArgument) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+        RequestArgument::Object(members) => format!("{{{}}}", arguments_text(members)),
     }
+}
+
+fn arguments_text<TName: Display>(arguments: &[(TName, RequestArgument)]) -> String {
+    arguments
+        .iter()
+        .map(|(name, argument)| format!("{name}: {}", argument_text(argument)))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn argument_alias(argument: &RequestArgument) -> String {
@@ -281,6 +287,7 @@ fn argument_alias(argument: &RequestArgument) -> String {
         RequestArgument::Literal(value) => format!("l_{}", escaped_alias(value)),
         RequestArgument::Enum(value) => format!("e_{}", escaped_alias(value.lookup())),
         RequestArgument::List(_) => format!("a_{}", escaped_alias(&argument_text(argument))),
+        RequestArgument::Object(_) => format!("o_{}", escaped_alias(&argument_text(argument))),
     }
 }
 
@@ -308,6 +315,11 @@ fn argument_metadata(argument: &RequestArgument) -> String {
                     .join(", ")
             ),
         ),
+        RequestArgument::Object(members) => (
+            "Object",
+            "fields",
+            format!("[{}]", written_bindings(members)),
+        ),
     };
     format!("{{ kind: 'GraphQLArgumentValue.{kind}', {property}: {value} }}")
 }
@@ -325,9 +337,15 @@ fn escaped_alias(value: &str) -> String {
         .collect()
 }
 
-fn written_binding(name: VariableName, argument: &RequestArgument) -> String {
-    let value = argument_metadata(argument);
-    format!("{{ name: '{name}' as ArgumentName, value: {value} }}")
+fn written_bindings<TName: Display>(arguments: &[(TName, RequestArgument)]) -> String {
+    arguments
+        .iter()
+        .map(|(name, argument)| {
+            let value = argument_metadata(argument);
+            format!("{{ name: '{name}' as ArgumentName, value: {value} }}")
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn uses_record_id(field: &SelectedField) -> bool {
@@ -377,12 +395,7 @@ impl SelectedField {
         if self.arguments.is_empty() {
             return self.name.to_string();
         }
-        let arguments = self
-            .arguments
-            .iter()
-            .map(|(name, index)| format!("{name}: {}", argument_text(index)))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let arguments = arguments_text(self.arguments.as_slice());
         if response_key == self.name.lookup() {
             format!("{}({arguments})", self.name)
         } else {
@@ -545,21 +558,21 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
     ) -> DiagnosticResult<()> {
         let Self {
             db, client, config, ..
-        } = self;
+        } = *self;
         let (owner, name) = (step.field.entity(), step.field.selectable);
         if owner != FieldOwner::Entity(entity) {
             return ().wrap_ok();
         }
-        let Some((_, field)) = defined_field(db, client.dereference(), config, entity, name) else {
+        let Some((_, field)) = defined_field(db, client, config, entity, name) else {
             return ().wrap_ok();
         };
-        let link = linked_object(db, client.dereference(), config, field.type_.reference());
+        let link = linked_object(db, client, config, field.type_.reference());
         let arguments = field
             .arguments
             .iter()
             .zip(step.arguments.reference())
             .filter_map(|(argument, value)| {
-                request_argument(&mut self.variables, value, &argument.type_)
+                self.request_argument(value, &argument.type_)
                     .map(|value| (argument.name, value))
             })
             .collect();
@@ -601,40 +614,57 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         }
         ().wrap_ok()
     }
-}
 
-fn request_argument(
-    variables: &mut Vec<RequestVariable>,
-    value: &ArgumentValue<LocalOrGlobal>,
-    type_: &GraphQLType,
-) -> Option<RequestArgument> {
-    let argument = match (value, type_) {
-        (ArgumentValue::Variant(variant), GraphQLType::Nullable(inner))
-            if variant.entity.lookup() == iso_types::OPTION =>
-        {
-            let payload = variant.payload.as_ref()?;
-            return request_argument(variables, payload, &GraphQLType::NonNull(inner.clone()));
-        }
-        (ArgumentValue::Variant(variant), _) => RequestArgument::Enum(variant.variant),
-        (ArgumentValue::List(values), GraphQLType::NonNull(NonNullType::List(item))) => {
-            RequestArgument::List(
-                values
-                    .iter()
-                    .map(|value| {
-                        request_argument(variables, value, item)
-                            .unwrap_or_else(|| RequestArgument::Literal("null".to_owned()))
-                    })
-                    .collect(),
-            )
-        }
-        (ArgumentValue::String(string), _) => RequestArgument::String(string.lookup().to_owned()),
-        (ArgumentValue::Number(number), _) => RequestArgument::Literal(number.text().to_string()),
-        (ArgumentValue::Boolean(boolean), _) => {
-            RequestArgument::Literal(<&'static str>::from(*boolean).to_owned())
-        }
-        _ => RequestArgument::Variable(request_variable(variables, value, type_)),
-    };
-    argument.wrap_some()
+    fn request_argument(
+        &mut self,
+        value: &ArgumentValue<LocalOrGlobal>,
+        type_: &GraphQLType,
+    ) -> Option<RequestArgument> {
+        let argument = match (value, type_) {
+            (ArgumentValue::Variant(variant), GraphQLType::Nullable(inner))
+                if variant.entity.lookup() == iso_types::OPTION =>
+            {
+                let payload = variant.payload.as_ref()?;
+                return self.request_argument(payload, &GraphQLType::NonNull(inner.clone()));
+            }
+            (ArgumentValue::Variant(variant), _) => RequestArgument::Enum(variant.variant),
+            (ArgumentValue::List(values), GraphQLType::NonNull(NonNullType::List(item))) => {
+                RequestArgument::List(
+                    values
+                        .iter()
+                        .map(|value| {
+                            self.request_argument(value, item)
+                                .unwrap_or_else(|| RequestArgument::Literal("null".to_owned()))
+                        })
+                        .collect(),
+                )
+            }
+            (ArgumentValue::Object(object), _) => {
+                let types = input_members(self.db, self.client, self.config, object.entity);
+                RequestArgument::Object(
+                    object
+                        .entries
+                        .iter()
+                        .filter_map(|(name, value)| {
+                            let value = self.request_argument(value, &types[name])?;
+                            (name.dereference(), value).wrap_some()
+                        })
+                        .collect(),
+                )
+            }
+            (ArgumentValue::String(string), _) => {
+                RequestArgument::String(string.lookup().to_owned())
+            }
+            (ArgumentValue::Number(number), _) => {
+                RequestArgument::Literal(number.text().to_string())
+            }
+            (ArgumentValue::Boolean(boolean), _) => {
+                RequestArgument::Literal(<&'static str>::from(*boolean).to_owned())
+            }
+            _ => RequestArgument::Variable(request_variable(&mut self.variables, value, type_)),
+        };
+        argument.wrap_some()
+    }
 }
 
 fn request_variable(

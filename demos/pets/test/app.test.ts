@@ -40,9 +40,7 @@ test('the home page shows the six pets, which one request asks for', async () =>
   onTestFinished(dispose);
   expect(globals.graphqlFetch).toHaveBeenCalledOnce();
   expect(globals.graphqlFetch).toHaveBeenCalledWith(
-    expect.stringContaining(
-      'petsById(ids: ["pet-1", "pet-2", "pet-3", "pet-4", "pet-5", "pet-6"])',
-    ),
+    expect.stringContaining('pets(orderBy: NAME, first: 6)'),
     {},
   );
   expect(renderToStaticMarkup(createElement(HomePage))).toContain('Loading…');
@@ -50,12 +48,12 @@ test('the home page shows the six pets, which one request asks for', async () =>
   expect(
     renderToStaticMarkup(createElement(HomePage)).match(/<strong>\w+/g),
   ).toEqual([
+    '<strong>Henry',
+    '<strong>Kiki',
     '<strong>Makayla',
     '<strong>Mimi',
-    '<strong>Henry',
-    '<strong>Tiberius',
-    '<strong>Kiki',
     '<strong>Rezor',
+    '<strong>Tiberius',
   ]);
 });
 

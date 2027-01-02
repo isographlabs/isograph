@@ -39,32 +39,36 @@ export const PetCard = iso(`
 `)(({ data }) => {
 ```
 
-The home page selects a `PetCard` for each pet. This is its literal, shortened to two of the six pets:
+The home page selects a `PetCard` for each pet. This is its literal:
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
   field Root.HomePage => {
-    Cell* Result* Async* petsById(["pet-1", "pet-2"]) {
-      when Some {
-        id
-        PetCard
+    Cell* Result* Async* pets(Option.None, PetOrder.NAME, 6, Option.None) {
+      edges {
+        node {
+          id
+          PetCard
+        }
       }
     }
   }
 `)(({ data }) => {
 ```
 
-From these two literals, the plugin generates the query of the home page. It writes the two pet IDs directly into the query and selects the `name`, `age` and `tagline` of each pet for its `PetCard`.
+From these two literals, the plugin generates the query of the home page. It writes `orderBy` and `first` directly into the query, leaves out the two arguments with `Option.None`, and selects the `name`, `age` and `tagline` of each pet for its `PetCard`.
 
 ```graphql
 query {
-  petsById____ids___a__5b_22pet_2d1_22_2c_20_22pet_2d2_22_5d: petsById(
-    ids: ["pet-1", "pet-2"]
-  ) {
-    id
-    age
-    name
-    tagline
+  pets____orderBy___e_NAME____first___l_6: pets(orderBy: NAME, first: 6) {
+    edges {
+      node {
+        id
+        age
+        name
+        tagline
+      }
+    }
   }
 }
 ```

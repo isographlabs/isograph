@@ -2,14 +2,14 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{
     DefinitionLocation, DescriptionValue, EntityName, FileSpan, RelativePathToSourceFile,
-    SelectableName, VariableName,
+    SelectableName, ValueKeyName, VariableName,
 };
 use graphql_schema_parser::{
     Description, EntityNameWrapper, EnumTypeDefinition, EnumValueDefinition, FieldDefinition,
-    ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation, NullableTypeAnnotation,
-    ObjectTypeDefinition, OperationType, ParsedSchema, TypeAnnotation, TypeDefinition,
-    TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension,
-    parse_schema,
+    InputObjectTypeDefinition, InputValueDefinition, ListTypeAnnotation, NamedTypeAnnotation,
+    NonNullTypeAnnotation, NullableTypeAnnotation, ObjectTypeDefinition, OperationType,
+    ParsedSchema, TypeAnnotation, TypeDefinition, TypeExtension, TypeSystemDefinition,
+    TypeSystemDefinitionOrExtension, TypeSystemExtension, parse_schema,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -68,6 +68,14 @@ pub(crate) fn nullability(type_: &GraphQLType) -> Vec<bool> {
     })
     .map(|type_| matches!(type_, GraphQLType::Nullable(_)))
     .collect()
+}
+
+pub(crate) fn named_type(type_: &GraphQLType) -> EntityName {
+    let (GraphQLType::Nullable(inner) | GraphQLType::NonNull(inner)) = type_;
+    match inner {
+        NonNullType::Named(name) => name.dereference(),
+        NonNullType::List(item) => named_type(item),
+    }
 }
 
 pub(crate) fn list_depth(type_: &GraphQLType) -> usize {
@@ -176,6 +184,9 @@ fn type_headers<'a, TProfile: CompilationProfile>(
             })
             | TypeDefinition::Enum(EnumTypeDefinition {
                 name, description, ..
+            })
+            | TypeDefinition::InputObject(InputObjectTypeDefinition {
+                name, description, ..
             }),
         )) => TypeHeader {
             path,
@@ -262,6 +273,60 @@ pub(crate) fn is_supported_enum<TProfile: CompilationProfile>(
     };
     let mut values = enum_values(db, client, config, name);
     values.next().is_some_and(is_variant_name) && values.all(is_variant_name)
+}
+
+pub(crate) fn input_member_definitions<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+    input: EntityName,
+) -> impl Iterator<Item = (RelativePathToSourceFile, &'a InputValueDefinition)> {
+    definitions_in_files(db, client, config)
+        .filter_map(|(path, definition)| match definition {
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                TypeDefinition::InputObject(input),
+            )) => (path, input.name.item.0, input.fields.reference()).wrap_some(),
+            TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                TypeExtension::InputObject(extension),
+            )) => (path, extension.name.item.0, extension.fields.reference()).wrap_some(),
+            _ => None,
+        })
+        .filter(move |(_, name, _)| *name == input)
+        .flat_map(|(path, _, members)| {
+            let members = members.iter();
+            members.map(move |member| (path, member.item.reference()))
+        })
+}
+
+#[memo]
+pub(crate) fn input_members<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    input: EntityName,
+) -> BTreeMap<ValueKeyName, GraphQLType> {
+    input_member_definitions(db, client, config, input)
+        .map(|(_, member)| {
+            let name = member.name.item.0.unchecked_conversion();
+            (name, member.type_.item.reference().to())
+        })
+        .collect()
+}
+
+pub(crate) fn input_member_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    input: EntityName,
+    name: ValueKeyName,
+) -> Option<DefinitionLocation> {
+    input_member_definitions(db, client, config, input)
+        .filter(|(_, member)| member.name.item.0.unchecked_conversion::<ValueKeyName>() == name)
+        .last()
+        .map(|(path, member)| DefinitionLocation {
+            path,
+            span: FileSpan(member.name.location),
+        })
 }
 
 fn field_definitions<'a, TProfile: CompilationProfile>(

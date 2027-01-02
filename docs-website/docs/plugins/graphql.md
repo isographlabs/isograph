@@ -82,33 +82,31 @@ export const PetCard = iso(`
 
 The unwraps in the literal give `useCell(data)` the type `Result<Async<{ id; name; age; tagline }>>`. The card checks `Result.Err` because the declared type includes that variant. `readAsync` from `@isograph/runtime` returns the value of an `Async.Ready`. While a field is missing, the value is `Async.Pending`, and `readAsync` suspends the card until the cell changes. React then shows the fallback of the nearest `Suspense`, which the page puts around the card. If a request fails while a selected field is missing, the fallback stays. When a response supplies the fields, the card renders their values. A later response can change the pet's name and render the card again.
 
-The literal also adds a field called `PetCard` to the type `Pet`. It exists only in your app, and its value is the component. The home page can therefore select `PetCard` on each pet that it shows. This is the page without its cover and its headings, shortened to two of the six pets:
+The literal also adds a field called `PetCard` to the type `Pet`. It exists only in your app, and its value is the component. The home page can therefore select `PetCard` on each pet that it shows. This is the page without its cover and its headings:
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
   field Root.HomePage => {
-    Cell* Result* Async* petsById(["pet-1", "pet-2"]) {
-      when Some {
-        id
-        PetCard
+    Cell* Result* Async* pets(Option.None, PetOrder.NAME, 6, Option.None) {
+      edges {
+        node {
+          id
+          PetCard
+        }
       }
     }
   }
 `)(({ data }) => {
   function Cards() {
-    const pets = useCell(data.petsById);
+    const pets = useCell(data.pets);
     if (pets.kind === 'Result.Err') {
       return <p>The request failed. Does the server run at port 4100?</p>;
     }
-    return readAsync(pets.value).map(({ Some: pet }, index) =>
-      pet == null ? (
-        <p key={index}>There is no pet with this ID.</p>
-      ) : (
-        <Suspense key={pet.id} fallback={<p>Loading…</p>}>
-          <pet.PetCard />
-        </Suspense>
-      ),
-    );
+    return readAsync(pets.value).edges.map(({ node: pet }) => (
+      <Suspense key={pet.id} fallback={<p>Loading…</p>}>
+        <pet.PetCard />
+      </Suspense>
+    ));
   }
 
   return function HomePageComponent() {
@@ -123,11 +121,13 @@ export const HomePage = iso(`
 });
 ```
 
-In the schema, `petsById(ids: [ID!]!): [Pet]!` is a list with `null` for each ID that no pet has. Its type in Isograph is `Cell<Async<Result<Array<Option<Pet>>>>>`. The unwraps `Cell* Result* Async*` before `petsById` remove the three types around the list, so the braces are on each item, and `data.petsById` is a cell with one array. `when Some` selects from an item that is a pet, and `Some` is `null` for an item without one.
+In the schema, `pets` returns a `PetConnection!`. Its `edges: [PetEdge!]!` is the list of pets on the page, and each edge has one pet in `node: Pet!`. All three are fields of the schema, so each one is a `Cell<Async<Result<…>>>`. The unwraps `Cell* Result* Async*` before `pets` are for the fields in its braces too, so `data.pets` is one cell with the whole list. The braces after `edges` are on each item.
 
-`Cards` checks `Result.Err` and waits for the list with `readAsync`. Then it maps over the array, with the `id` of each pet as its `key`. The `Suspense` around `Cards` shows `Loading…` until the list is there. Each card has a `Suspense` of its own, because `PetCard` waits for its own fields.
+You pass arguments by position, in the order of the schema, which is `filter`, `orderBy`, `first` and `after`. `PetOrder` is an enum of the schema, and `Option.None` leaves an argument out.
 
-`HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `petsById`.
+`Cards` checks `Result.Err` and waits for the list with `readAsync`. Then it maps over `edges`, with the `id` of each pet as its `key`. The `Suspense` around `Cards` shows `Loading…` until the list is there. Each card has a `Suspense` of its own, because `PetCard` waits for its own fields.
+
+`HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `pets`.
 
 ## Show the page
 
@@ -137,17 +137,19 @@ To get the page, the app calls an entrypoint with the store and the function fro
 iso(`fn() => HomePage`)({ graphqlStore, graphqlFetch });
 ```
 
-The call sends the query immediately, before React renders anything. It returns the page and a cleanup function, and [the introduction](../index.md#starting-the-app) shows what to do with them. The plugin puts the literal IDs in one query. This is the query for the two pets above.
+The call sends the query immediately, before React renders anything. It returns the page and a cleanup function, and [the introduction](../index.md#starting-the-app) shows what to do with them. The plugin writes the arguments from the literal into the query:
 
 ```graphql
 query {
-  petsById____ids___a__5b_22pet_2d1_22_2c_20_22pet_2d2_22_5d: petsById(
-    ids: ["pet-1", "pet-2"]
-  ) {
-    id
-    age
-    name
-    tagline
+  pets____orderBy___e_NAME____first___l_6: pets(orderBy: NAME, first: 6) {
+    edges {
+      node {
+        id
+        age
+        name
+        tagline
+      }
+    }
   }
 }
 ```
@@ -199,7 +201,7 @@ export const PetPage = iso(`
 
 `readAsync` has to run in a component below the `Suspense`, so `Profile` is a component of its own. `PetCard` has a second `Suspense`. Without it, the page can keep showing `Loading…` if `pet(id)` becomes another pet while `PetCard` waits for its fields.
 
-You pass arguments by position, in the order of the schema, so the selection is `pet(id)`. The app passes the ID when it calls the entrypoint. The plugin sends that ID as the GraphQL variable `$v0: ID!`.
+The app passes the ID when it calls the entrypoint. The plugin sends that ID as the GraphQL variable `$v0: ID!`.
 
 ```tsx title="demos/pets/src/PetsApp.tsx"
 iso(`fn(id: String) => PetPage(id)`)({ graphqlStore, graphqlFetch }, petId);
@@ -375,6 +377,6 @@ Field `Pet.taglin` is not defined.
 
 The plugin only makes queries. It has no mutations and no subscriptions. Each call loads its own data. If each of the 100 pets in a list loads its own details, the app sends 100 requests. A response with a non-null `errors` member counts as failed, even if most of its data is there.
 
-You can't select every field yet. Fields whose type is an enum, a custom scalar, an interface or a union are missing, and so are fields with an argument that is a custom scalar or an input object. The compiler reports an error if you try.
+You can't select every field yet. Fields whose type is an enum, a custom scalar, an interface or a union are missing, and so are fields with an argument that is a custom scalar. The compiler reports an error if you try.
 
 In a few cases, the compiler reports nothing and the page never stops loading. [The reference](./graphql-reference.md#what-does-not-work-yet) lists them, so look there first if that happens to you.

@@ -1,0 +1,67 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import type { GraphQLVariableIndex } from '../validateGraphqlResponse';
+import { sendRequest } from '../fetch';
+import { inputOption } from '../inputOption';
+import { PetFilter$input } from '../entities/PetFilter/input';
+
+export const request = sendRequest("query ($v0: PetFilter, $v1: PetFilter!, $v2: Int!, $v3: String) { filter__v1: filter(value: $v1) filter____value___o__7bclinic_3a_20_7bcity_3a_20_22Dreamland_22_2c_20patient_3a_20_7bminimumAge_3a_200_7d_7d_2c_20minimumAge_3a_208_2c_20or_3a_20_5bnull_2c_20_7bminimumAge_3a_200_7d_5d_2c_20species_3a_20_5bDOG_2c_20null_5d_7d: filter(value: {clinic: {city: \"Dreamland\", patient: {minimumAge: 0}}, minimumAge: 8, or: [null, {minimumAge: 0}], species: [DOG, null]}) filter____value___o__7bminimumAge_3a_20_24v2_2c_20name_3a_20_24v3_2c_20or_3a_20_5b_24v0_5d_7d: filter(value: {minimumAge: $v2, name: $v3, or: [$v0]}) filterOrDefault filterOrDefault__v0: filterOrDefault(value: $v0) filterOrNull filterOrNull__v0: filterOrNull(value: $v0) filters____value___a__5b_24v1_2c_20null_5d: filters(value: [$v1, null]) }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'filter__v1' as ResponseKey,
+    field: 'filter' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 1 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'filter____value___o__7bclinic_3a_20_7bcity_3a_20_22Dreamland_22_2c_20patient_3a_20_7bminimumAge_3a_200_7d_7d_2c_20minimumAge_3a_208_2c_20or_3a_20_5bnull_2c_20_7bminimumAge_3a_200_7d_5d_2c_20species_3a_20_5bDOG_2c_20null_5d_7d' as ResponseKey,
+    field: 'filter' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Object', fields: [{ name: 'clinic' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Object', fields: [{ name: 'city' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: "Dreamland" } }, { name: 'patient' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Object', fields: [{ name: 'minimumAge' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 0 } }] } }] } }, { name: 'minimumAge' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 8 } }, { name: 'or' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Literal', value: null }, { kind: 'GraphQLArgumentValue.Object', fields: [{ name: 'minimumAge' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Literal', value: 0 } }] }] } }, { name: 'species' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Enum', value: 'DOG' }, { kind: 'GraphQLArgumentValue.Literal', value: null }] } }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'filter____value___o__7bminimumAge_3a_20_24v2_2c_20name_3a_20_24v3_2c_20or_3a_20_5b_24v0_5d_7d' as ResponseKey,
+    field: 'filter' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Object', fields: [{ name: 'minimumAge' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 2 as GraphQLVariableIndex } }, { name: 'name' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 3 as GraphQLVariableIndex } }, { name: 'or' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Variable', value: 0 as GraphQLVariableIndex }] } }] } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'filterOrDefault' as ResponseKey,
+    field: 'filterOrDefault' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'filterOrDefault__v0' as ResponseKey,
+    field: 'filterOrDefault' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 0 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'filterOrNull' as ResponseKey,
+    field: 'filterOrNull' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'filterOrNull__v0' as ResponseKey,
+    field: 'filterOrNull' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.Variable', value: 0 as GraphQLVariableIndex } }],
+    nullable: [false],
+    link: null
+  },
+  {
+    responseKey: 'filters____value___a__5b_24v1_2c_20null_5d' as ResponseKey,
+    field: 'filters' as FieldName,
+    args: [{ name: 'value' as ArgumentName, value: { kind: 'GraphQLArgumentValue.List', items: [{ kind: 'GraphQLArgumentValue.Variable', value: 1 as GraphQLVariableIndex }, { kind: 'GraphQLArgumentValue.Literal', value: null }] } }],
+    nullable: [false],
+    link: null
+  }
+], [inputOption(PetFilter$input), PetFilter$input, (value) => value, inputOption((value) => value)]);

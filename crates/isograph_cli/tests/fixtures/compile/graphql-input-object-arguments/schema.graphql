@@ -1,0 +1,31 @@
+enum Species {
+  CAT
+  DOG
+}
+
+"""
+A pet has to satisfy every condition.
+"""
+input PetFilter {
+  "Null accepts every species."
+  species: [Species]
+  minimumAge: Int! = 0
+  clinic: ClinicFilter
+  or: [PetFilter]
+}
+
+extend input PetFilter {
+  name: String = "Makayla"
+}
+
+input ClinicFilter {
+  city: String
+  patient: PetFilter
+}
+
+type Query {
+  filter(value: PetFilter!): String!
+  filterOrNull(value: PetFilter): String!
+  filterOrDefault(value: PetFilter = { minimumAge: 3 }): String!
+  filters(value: [PetFilter]!): String!
+}

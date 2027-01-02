@@ -4,20 +4,17 @@ import type { Async, Result } from '../../../../types';
 
 export type Root__HomePage__param = {
   readonly data: {
-    /**
-     * Fetch several pets. The list has the order of `ids`, with null for each ID
-     * that is not the ID of a pet.
-     */
-    readonly petsById: ReadonlyCell<
+    /** All the pets! What more could you ask for? */
+    readonly pets: ReadonlyCell<
       Result<
-        Async<
-          ReadonlyArray<{
-            readonly Some: {
+        Async<{
+          readonly edges: ReadonlyArray<{
+            readonly node: {
               readonly PetCard: Pet__PetCard__output_type;
               readonly id: string;
-            } | null;
-          }>
-        >
+            };
+          }>;
+        }>
       >
     >;
   };

@@ -6,30 +6,26 @@ import makaylaPlaying from './portraits/makayla-playing.jpg';
 
 export const HomePage = iso(`
   field Root.HomePage => {
-    Cell* Result* Async* petsById(
-      ["pet-1", "pet-2", "pet-3", "pet-4", "pet-5", "pet-6"]
-    ) {
-      when Some {
-        id
-        PetCard
+    Cell* Result* Async* pets(Option.None, PetOrder.NAME, 6, Option.None) {
+      edges {
+        node {
+          id
+          PetCard
+        }
       }
     }
   }
 `)(({ data }) => {
   function Cards() {
-    const pets = useCell(data.petsById);
+    const pets = useCell(data.pets);
     if (pets.kind === 'Result.Err') {
       return <p>The request failed. Does the server run at port 4100?</p>;
     }
-    return readAsync(pets.value).map(({ Some: pet }, index) =>
-      pet == null ? (
-        <p key={index}>There is no pet with this ID.</p>
-      ) : (
-        <Suspense key={pet.id} fallback={<p>Loading…</p>}>
-          <pet.PetCard />
-        </Suspense>
-      ),
-    );
+    return readAsync(pets.value).edges.map(({ node: pet }) => (
+      <Suspense key={pet.id} fallback={<p>Loading…</p>}>
+        <pet.PetCard />
+      </Suspense>
+    ));
   }
 
   return function HomePageComponent() {

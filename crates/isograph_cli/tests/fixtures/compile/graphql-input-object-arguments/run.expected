@@ -1,0 +1,192 @@
+# fn(filter: PetFilter, age: Number, noName: Option<String>, noFilter: Option<PetFilter>) => Page(filter, age, noName, noFilter)
+
+Arguments: [
+  {
+    species: {
+      kind: 'Option.Some',
+      value: [
+        {
+          kind: 'Option.Some',
+          value: { kind: 'Species.DOG', value: null }
+        },
+        { kind: 'Option.None', value: null }
+      ]
+    },
+    or: {
+      kind: 'Option.Some',
+      value: [
+        { kind: 'Option.None', value: null },
+        {
+          kind: 'Option.Some',
+          value: {
+            clinic: { kind: 'Option.None', value: null },
+            minimumAge: 0,
+            name: { kind: 'Option.None', value: null },
+            or: { kind: 'Option.None', value: null },
+            species: { kind: 'Option.None', value: null }
+          }
+        }
+      ]
+    },
+    name: { kind: 'Option.None', value: null },
+    minimumAge: 8,
+    clinic: {
+      kind: 'Option.Some',
+      value: {
+        patient: {
+          kind: 'Option.Some',
+          value: {
+            clinic: { kind: 'Option.None', value: null },
+            minimumAge: 0,
+            name: { kind: 'Option.None', value: null },
+            or: { kind: 'Option.None', value: null },
+            species: { kind: 'Option.None', value: null }
+          }
+        },
+        city: { kind: 'Option.Some', value: 'Dreamland' }
+      }
+    }
+  },
+  4,
+  { kind: 'Option.None', value: null },
+  { kind: 'Option.None', value: null }
+]
+
+## The first call
+
+Request 1:
+query ($v0: PetFilter, $v1: PetFilter!, $v2: Int!, $v3: String) {
+  filter__v1: filter(value: $v1)
+  filter____value___o__7bclinic_3a_20_7bcity_3a_20_22Dreamland_22_2c_20patient_3a_20_7bminimumAge_3a_200_7d_7d_2c_20minimumAge_3a_208_2c_20or_3a_20_5bnull_2c_20_7bminimumAge_3a_200_7d_5d_2c_20species_3a_20_5bDOG_2c_20null_5d_7d: filter(
+    value: {
+      clinic: { city: "Dreamland", patient: { minimumAge: 0 } }
+      minimumAge: 8
+      or: [null, { minimumAge: 0 }]
+      species: [DOG, null]
+    }
+  )
+  filter____value___o__7bminimumAge_3a_20_24v2_2c_20name_3a_20_24v3_2c_20or_3a_20_5b_24v0_5d_7d: filter(
+    value: { minimumAge: $v2, name: $v3, or: [$v0] }
+  )
+  filterOrDefault
+  filterOrDefault__v0: filterOrDefault(value: $v0)
+  filterOrNull
+  filterOrNull__v0: filterOrNull(value: $v0)
+  filters____value___a__5b_24v1_2c_20null_5d: filters(value: [$v1, null])
+}
+Variables: {
+  v1: {
+    clinic: { city: 'Dreamland', patient: { minimumAge: 0 } },
+    minimumAge: 8,
+    or: [ null, { minimumAge: 0 } ],
+    species: [ 'DOG', null ]
+  },
+  v2: 4
+}
+Response: {
+  data: {
+    filter__v1: '{"species":["DOG",null],"minimumAge":8,"clinic":{"city":"Dreamland","patient":{"minimumAge":0,"name":"Makayla"}},"or":[null,{"minimumAge":0,"name":"Makayla"}],"name":"Makayla"}',
+    filter____value___o__7bclinic_3a_20_7bcity_3a_20_22Dreamland_22_2c_20patient_3a_20_7bminimumAge_3a_200_7d_7d_2c_20minimumAge_3a_208_2c_20or_3a_20_5bnull_2c_20_7bminimumAge_3a_200_7d_5d_2c_20species_3a_20_5bDOG_2c_20null_5d_7d: '{"species":["DOG",null],"minimumAge":8,"clinic":{"city":"Dreamland","patient":{"minimumAge":0,"name":"Makayla"}},"or":[null,{"minimumAge":0,"name":"Makayla"}],"name":"Makayla"}',
+    filter____value___o__7bminimumAge_3a_20_24v2_2c_20name_3a_20_24v3_2c_20or_3a_20_5b_24v0_5d_7d: '{"minimumAge":4,"or":[null],"name":"Makayla"}',
+    filterOrDefault: '{"minimumAge":3,"name":"Makayla"}',
+    filterOrDefault__v0: '{"minimumAge":3,"name":"Makayla"}',
+    filterOrNull: 'omitted',
+    filterOrNull__v0: 'omitted',
+    filters____value___a__5b_24v1_2c_20null_5d: '[{"species":["DOG",null],"minimumAge":8,"clinic":{"city":"Dreamland","patient":{"minimumAge":0,"name":"Makayla"}},"or":[null,{"minimumAge":0,"name":"Makayla"}],"name":"Makayla"},null]'
+  }
+}
+
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'filter:value={"clinic":{"city":"Dreamland","patient":{"minimumAge":0}},"minimumAge":8,"or":[null,{"minimumAge":0}],"species":["DOG",null]}': '{"species":["DOG",null],"minimumAge":8,"clinic":{"city":"Dreamland","patient":{"minimumAge":0,"name":"Makayla"}},"or":[null,{"minimumAge":0,"name":"Makayla"}],"name":"Makayla"}',
+      'filter:value={"minimumAge":4,"or":[null]}': '{"minimumAge":4,"or":[null],"name":"Makayla"}',
+      filterOrDefault: '{"minimumAge":3,"name":"Makayla"}',
+      filterOrNull: 'omitted',
+      'filters:value=[{"clinic":{"city":"Dreamland","patient":{"minimumAge":0}},"minimumAge":8,"or":[null,{"minimumAge":0}],"species":["DOG",null]},null]': '[{"species":["DOG",null],"minimumAge":8,"clinic":{"city":"Dreamland","patient":{"minimumAge":0,"name":"Makayla"}},"or":[null,{"minimumAge":0,"name":"Makayla"}],"name":"Makayla"},null]'
+    }
+  }
+}
+
+Page: {
+  defaultOfALiteral: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '{"minimumAge":3,"name":"Makayla"}' }
+  },
+  defaultOfAParameter: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: '{"minimumAge":3,"name":"Makayla"}' }
+  },
+  list: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: '[{"species":["DOG",null],"minimumAge":8,"clinic":{"city":"Dreamland","patient":{"minimumAge":0,"name":"Makayla"}},"or":[null,{"minimumAge":0,"name":"Makayla"}],"name":"Makayla"},null]'
+    }
+  },
+  literal: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: '{"species":["DOG",null],"minimumAge":8,"clinic":{"city":"Dreamland","patient":{"minimumAge":0,"name":"Makayla"}},"or":[null,{"minimumAge":0,"name":"Makayla"}],"name":"Makayla"}'
+    }
+  },
+  noLiteral: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
+  noParameter: {
+    kind: 'Async.Ready',
+    value: { kind: 'Result.Ok', value: 'omitted' }
+  },
+  parameter: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: '{"species":["DOG",null],"minimumAge":8,"clinic":{"city":"Dreamland","patient":{"minimumAge":0,"name":"Makayla"}},"or":[null,{"minimumAge":0,"name":"Makayla"}],"name":"Makayla"}'
+    }
+  },
+  parametersInMembers: {
+    kind: 'Async.Ready',
+    value: {
+      kind: 'Result.Ok',
+      value: '{"minimumAge":4,"or":[null],"name":"Makayla"}'
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'filter:value={"clinic":{"city":"Dreamland","patient":{"minimumAge":0}},"minimumAge":8,"or":[null,{"minimumAge":0}],"species":["DOG",null]}': '{"species":["DOG",null],"minimumAge":8,"clinic":{"city":"Dreamland","patient":{"minimumAge":0,"name":"Makayla"}},"or":[null,{"minimumAge":0,"name":"Makayla"}],"name":"Makayla"}',
+      'filter:value={"minimumAge":4,"or":[null]}': '{"minimumAge":4,"or":[null],"name":"Makayla"}',
+      filterOrDefault: '{"minimumAge":3,"name":"Makayla"}',
+      filterOrNull: 'omitted',
+      'filters:value=[{"clinic":{"city":"Dreamland","patient":{"minimumAge":0}},"minimumAge":8,"or":[null,{"minimumAge":0}],"species":["DOG",null]},null]': '[{"species":["DOG",null],"minimumAge":8,"clinic":{"city":"Dreamland","patient":{"minimumAge":0,"name":"Makayla"}},"or":[null,{"minimumAge":0,"name":"Makayla"}],"name":"Makayla"},null]'
+    }
+  }
+}
+
+Page: as after the first call

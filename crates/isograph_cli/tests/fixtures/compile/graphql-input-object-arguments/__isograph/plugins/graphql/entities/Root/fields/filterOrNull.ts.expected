@@ -1,0 +1,10 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { GraphQLField } from '../../../cellOf';
+import type { FieldName } from '../../../graphQLFieldKey';
+import { inputOption } from '../../../inputOption';
+import { readField } from '../../../readField';
+import { PetFilter$input } from '../../../entities/PetFilter/input';
+
+export const graphqlField = { type: 'Query' as TypeName, field: 'filterOrNull' as FieldName, args: [{ name: 'value' as ArgumentName, convert: inputOption(PetFilter$input) }], link: null, listDepth: 0 as ListDepth } satisfies GraphQLField;
+export const Root$filterOrNull = readField(graphqlField, (value) => value as string);

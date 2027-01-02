@@ -11,6 +11,7 @@ export const Page = iso(`
     filter
     filterOrNull
     filters
+    clinics
     second
   }
 `)(({ data }) => data);

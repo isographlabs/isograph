@@ -13,6 +13,7 @@ __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/graphQLFieldKey.ts
 __isograph/plugins/graphql/graphqlLinkValues.ts
 __isograph/plugins/graphql/inputList.ts
+__isograph/plugins/graphql/inputObject.ts
 __isograph/plugins/graphql/inputOption.ts
 __isograph/plugins/graphql/mapAsyncResult.ts
 __isograph/plugins/graphql/normalizeGraphQLResponse.ts

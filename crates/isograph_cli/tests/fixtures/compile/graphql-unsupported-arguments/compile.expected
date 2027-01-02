@@ -60,22 +60,30 @@ src/page.ts:12:5: `Root.filterOrNull` has an argument `value` of the type `PetFi
     filterOrNull
     ^^^^^^^^^^^^
     filters
-    second
+    clinics
 
 src/page.ts:13:5: `Root.filters` has an argument `value` of the type `[PetFilter!]!`, which the GraphQL plugin does not support yet.
     filter
     filterOrNull
     filters
     ^^^^^^^
+    clinics
+    second
+
+src/page.ts:14:5: `Root.clinics` has an argument `value` of the type `ClinicFilter`, which the GraphQL plugin does not support yet.
+    filterOrNull
+    filters
+    clinics
+    ^^^^^^^
     second
   }
 
-src/page.ts:14:5: `Root.second` has an argument `value` of the type `Time`, which the GraphQL plugin does not support yet.
-    filterOrNull
+src/page.ts:15:5: `Root.second` has an argument `value` of the type `Time`, which the GraphQL plugin does not support yet.
     filters
+    clinics
     second
     ^^^^^^
   }
 `)(({ data }) => data);
 
-10 errors
+11 errors

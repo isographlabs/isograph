@@ -37,7 +37,7 @@ export type Input = {
 
 type GraphQLArgumentValues = Readonly<Record<ArgumentName, unknown>>;
 
-type GraphQLArgument = {
+export type GraphQLArgument = {
   readonly name: ArgumentName;
   readonly convert: ConvertInput;
 };

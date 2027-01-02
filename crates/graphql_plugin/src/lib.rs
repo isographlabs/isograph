@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Display;
 use std::path::PathBuf;
 
 use common_lang_types::{
@@ -24,11 +25,11 @@ mod graphql_input;
 mod graphql_schema;
 mod request;
 
-use crate::graphql_input::{input_entity, input_file};
+use crate::graphql_input::{input_entity, is_supported_input, reached_input_files};
 use crate::graphql_schema::{
-    GraphQLType, Identity, NonNullType, ObjectField, has_id, is_supported_enum, list_depth,
-    object_field, object_field_description, object_field_location, object_fields, object_identity,
-    parsed_schema, query_type, type_description, type_location, type_names,
+    GraphQLType, Identity, NonNullType, ObjectField, has_id, input_member_location, list_depth,
+    named_type, object_field, object_field_description, object_field_location, object_fields,
+    object_identity, parsed_schema, query_type, type_description, type_location, type_names,
 };
 use crate::request::{Request, requests};
 
@@ -37,11 +38,12 @@ const STORE: &str = "GraphQLStore";
 const FETCH: &str = "GraphQLFetch";
 
 /// The files of `GraphQLStore`. The first one exports this type.
-const STORE_FILES: [(&str, &str); 11] = [
+const STORE_FILES: [(&str, &str); 12] = [
     ("store", include_str!("store.ts")),
     ("cellOf", include_str!("cellOf.ts")),
     ("graphQLFieldKey", include_str!("graphQLFieldKey.ts")),
     ("inputList", include_str!("inputList.ts")),
+    ("inputObject", include_str!("inputObject.ts")),
     ("inputOption", include_str!("inputOption.ts")),
     ("mapAsyncResult", include_str!("mapAsyncResult.ts")),
     ("outputList", include_str!("outputList.ts")),
@@ -79,10 +81,11 @@ const FETCH_FILES: [(&str, &str); 6] = [
 /// is the ID that the store makes from the path to the object. A field reads from
 /// the global `graphqlStore`. The plugin defines only fields whose type is a
 /// built-in scalar or an object type, or lists of them. The types of their
-/// arguments are built-in scalars, enums or lists of them. An enum of the schema
-/// is an enum in iso. A selection of another field of the schema is an error with
-/// the type that the plugin does not support. The types, the fields and their
-/// parameters have the descriptions of the schema.
+/// arguments are built-in scalars, enums, input objects or lists of them. An
+/// enum of the schema is an enum in iso, and an input object is a struct. A
+/// selection of another field of the schema is an error with the type that the
+/// plugin does not support. The types, the fields and their parameters have the
+/// descriptions of the schema.
 ///
 /// The first step of each plan of a `fn` that constructs a field of the query
 /// type sends a request with the global `graphqlFetch` and writes the response
@@ -193,7 +196,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         type_names(db, client, config)
             .filter(|name| {
                 object_identity(db, client, config, *name).is_some()
-                    || *is_supported_enum(db, client, config, *name)
+                    || *is_supported_input(db, client, config, *name)
             })
             .chain([STORE, FETCH].map(|name| name.intern().to()))
             .collect::<Vec<_>>()
@@ -244,22 +247,14 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             mut functions,
         } = output_conversion(db, client, config, type_);
         functions.insert(ConversionFunction::BuiltIn("readField"));
-        let args = field
-            .arguments
-            .iter()
-            .map(|argument| {
-                let Code {
-                    text,
-                    functions: imports,
-                } = input_conversion(argument.type_.reference());
-                functions.extend(imports);
-                format!(
-                    "{{ name: '{}' as ArgumentName, convert: {text} }}",
-                    argument.name
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
+        let arguments = field.arguments.iter();
+        let Code {
+            text: args,
+            functions: of_arguments,
+        } = input_conversions(
+            arguments.map(|argument| (argument.name, argument.type_.reference())),
+        );
+        functions.extend(of_arguments);
         let argument_import = if args.is_empty() {
             ""
         } else {
@@ -285,11 +280,11 @@ export const {export} = readField(graphqlField, {convert});
             format!("entities/{entity}/fields/{name}").as_str(),
             TypeScriptArtifact(text.to()),
         );
-        let input_files = functions.iter().filter_map(|function| match function {
-            ConversionFunction::BuiltIn(_) => None,
-            ConversionFunction::Input(name) => {
-                input_file(db, client, config, name.dereference()).wrap_some()
-            }
+        let input_files = field.arguments.iter().flat_map(|argument| {
+            let name = named_type(argument.type_.reference());
+            reached_input_files(db, client, config, name)
+                .iter()
+                .cloned()
         });
         let field = Field {
             description: descriptions.and_then(|descriptions| descriptions.field),
@@ -345,8 +340,10 @@ export const {export} = readField(graphqlField, {convert});
         let FieldOwner::Entity(entity) = owner else {
             return None;
         };
-        let object = object_of_entity(db, client, config, entity)?;
-        object_field_location(db, client, config, object, name)
+        match object_of_entity(db, client, config, entity) {
+            Some(object) => object_field_location(db, client, config, object, name),
+            None => input_member_location(db, client, config, entity, name.unchecked_conversion()),
+        }
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -542,7 +539,7 @@ fn input_type<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> Option<IsoType> {
     scalar_type(name).or_else(|| {
-        is_supported_enum(db, client, config, name)
+        is_supported_input(db, client, config, name)
             .dereference()
             .to_option()
             .map(|()| entity_type(name, Vec::new()))
@@ -642,6 +639,24 @@ fn input_conversion(type_: &GraphQLType) -> Code {
             },
         },
     )
+}
+
+fn input_conversions<'a, TName: Display>(
+    inputs: impl Iterator<Item = (TName, &'a GraphQLType)>,
+) -> Code {
+    let mut functions = BTreeSet::new();
+    let text = inputs
+        .map(|(name, type_)| {
+            let convert = input_conversion(type_);
+            functions.extend(convert.functions);
+            format!(
+                "{{ name: '{name}' as ArgumentName, convert: {} }}",
+                convert.text
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    Code { text, functions }
 }
 
 fn conversion(
@@ -857,7 +872,7 @@ export const Root$version = readField(graphqlField, (value) => value as string);
 
     #[test]
     fn a_type_and_a_field_are_defined_at_their_names_in_the_schema() {
-        let schema = "type Query { pet: Pet } type Pet { id: ID! }";
+        let schema = "type Query { pet: Pet } type Pet { id: ID! } input PetFilter { age: Int }";
         let extension = "extend type Pet { name: String }";
         let mut db = project();
         write(&mut db, "schema.graphql", schema);
@@ -880,6 +895,7 @@ export const Root$version = readField(graphqlField, (value) => value as string);
             ("Root", "pet", "schema.graphql", schema),
             ("Pet", "id", "schema.graphql", schema),
             ("Pet", "name", "extension.graphql", extension),
+            ("PetFilter", "age", "schema.graphql", schema),
         ] {
             let field = SelectableKey::bare(entity.intern().to(), name.intern().to());
             assert_eq!(
